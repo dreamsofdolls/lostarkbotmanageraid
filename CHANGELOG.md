@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-11-30
+
+### Changed
+- Updated dependencies: mongoose 9.13.1 and @napi-rs/canvas 1.2.1 (no runtime or config changes).
+
 ## 2026-11-25
 
 ### Changed
