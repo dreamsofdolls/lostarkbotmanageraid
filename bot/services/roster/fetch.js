@@ -89,27 +89,124 @@ function createRosterFetchService({ bibleLimiter }) {
     }));
   }
 
+  const HEADER_BLOCK_MARKER = "header:{";
+  const MAX_HEADER_BLOCK_CHARS = 65_536;
+  const BIBLE_TITLE_NAME_RE = /^(.+?)\s*\([A-Z]{2,3}\)\s*\|\s*lostark\.bible$/i;
+
+  // Slice the balanced `header:{...}` literal in linear time so header-only
+  // fields (id, ilvl, class, combatPower) never bleed across into `roster:[...]`.
+  function extractHeaderBlock(html) {
+    const start = html.indexOf(HEADER_BLOCK_MARKER);
+    if (start < 0) return "";
+    const openBrace = start + HEADER_BLOCK_MARKER.length - 1;
+    const limit = Math.min(html.length, openBrace + MAX_HEADER_BLOCK_CHARS);
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = openBrace; i < limit; i++) {
+      const ch = html[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+          continue;
+        }
+        if (ch === "\\") {
+          escaped = true;
+          continue;
+        }
+        if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+        continue;
+      }
+      if (ch === "{") depth += 1;
+      if (ch === "}" && --depth === 0) return html.slice(openBrace, i + 1);
+    }
+    return "";
+  }
+
+  function extractPageCharacterName(document) {
+    const heading = document?.querySelector?.("h1");
+    if (heading) {
+      const h1Name = [...heading.childNodes]
+        .filter((node) => node.nodeType === 3)
+        .map((node) => node.textContent.trim())
+        .find((text) => text.length > 0);
+      if (h1Name) return h1Name;
+    }
+    const titleText = document?.querySelector?.("title")?.textContent?.trim() || "";
+    const match = titleText.match(BIBLE_TITLE_NAME_RE);
+    return match ? match[1].trim() : "";
+  }
+
+  // Recover the queried character from the page's own `header:{...}` payload
+  // when lostark.bible renders a visible roster that omits the queried character.
+  function extractPageHeaderCharacter(html, document) {
+    const charName = extractPageCharacterName(document);
+    if (!charName) return null;
+    const headerBlock = extractHeaderBlock(html);
+    if (!headerBlock) return null;
+
+    const ilvlMatch = headerBlock.match(/\bilvl:([\d.]+)/);
+    const itemLevel = ilvlMatch ? roundPayloadNumber(ilvlMatch[1]) : 0;
+    if (!Number.isFinite(itemLevel) || itemLevel <= 0) return null;
+
+    const cidMatch = headerBlock.match(/^\{\s*id:(\d+)/);
+    const classMatch = headerBlock.match(/\bclass:"((?:[^"\\]|\\.)*)"/);
+    const scoreMatch =
+      headerBlock.match(/\bmaxCombatPower:\{id:\d+,score:([\d.]+)\}/) ||
+      headerBlock.match(/\bcombatPower:\{id:\d+,score:([\d.]+)\}/);
+    const isEstimate = /\bestimatedMaxCombatPower:\{/.test(headerBlock);
+    const combatScore = scoreMatch
+      ? `${isEstimate ? "≈" : ""}${roundPayloadNumber(scoreMatch[1])}`
+      : "?";
+
+    return {
+      charName,
+      className: getClassName(classMatch ? unescapeJsonLike(classMatch[1]) : ""),
+      itemLevel,
+      combatScore,
+      ...(cidMatch ? { cid: Number(cidMatch[1]) } : {}),
+    };
+  }
+
+  function insertByItemLevel(characters, listed, listedCids, record) {
+    const key = String(record?.charName || "").toLowerCase();
+    if (!key || listed.has(key) || !(record.itemLevel > 0)) return;
+    if (record.cid != null && listedCids.has(record.cid)) return;
+    listed.add(key);
+    if (record.cid != null) listedCids.add(record.cid);
+    const at = characters.findIndex((character) => character.itemLevel < record.itemLevel);
+    characters.splice(at < 0 ? characters.length : at, 0, record);
+  }
+
   // lostark.bible renders a card only for characters it updated recently, so
-  // an alt not refreshed for a few weeks is in the payload alone. It is
-  // inserted by item level, where its card would have been. A page with no
-  // cards (a hidden or missing roster) stays empty. Cards take their bible
-  // character id from the payload record of the same name.
-  function mergeRosterPayload(characters, html) {
+  // an alt not refreshed for a few weeks is in the payload alone, and on some
+  // rosters the queried character sits only in `header:{...}`. Missing records
+  // are inserted by item level. A page with no cards (hidden or missing roster)
+  // stays empty. Cards take their bible character id from the payload record.
+  function mergeRosterPayload(characters, html, document) {
     if (characters.length === 0) return characters;
     const payload = extractRosterPayloadFromHtml(html);
     const cidByName = new Map(payload.map((record) => [record.charName.toLowerCase(), record.cid]));
     const listed = new Set();
+    const listedCids = new Set();
     for (const character of characters) {
       const key = character.charName.toLowerCase();
       listed.add(key);
-      if (cidByName.has(key)) character.cid = cidByName.get(key);
+      if (cidByName.has(key)) {
+        character.cid = cidByName.get(key);
+        listedCids.add(character.cid);
+      }
     }
     for (const record of payload) {
-      const key = record.charName.toLowerCase();
-      if (!record.charName || listed.has(key) || !(record.itemLevel > 0)) continue;
-      listed.add(key);
-      const at = characters.findIndex((character) => character.itemLevel < record.itemLevel);
-      characters.splice(at < 0 ? characters.length : at, 0, record);
+      insertByItemLevel(characters, listed, listedCids, record);
+    }
+    const headerCharacter = extractPageHeaderCharacter(html, document);
+    if (headerCharacter) {
+      insertByItemLevel(characters, listed, listedCids, headerCharacter);
     }
     return characters;
   }
@@ -166,7 +263,7 @@ function createRosterFetchService({ bibleLimiter }) {
       });
     }
 
-    return mergeRosterPayload(characters, html);
+    return mergeRosterPayload(characters, html, document);
   }
 
   return {

@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-06
+
+### Fixed
+- Roster fetches from `lostark.bible` now recover the queried character (class, item level, combat power, and Bible `cid`) from the page `header` payload when a visible roster omits the queried character itself.
+
 ## 2026-12-05
 
 ### Changed

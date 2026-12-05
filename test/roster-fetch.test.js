@@ -7,11 +7,14 @@ const { createRosterFetchService } = require("../bot/services/roster/fetch");
 
 // lostark.bible renders a card only for characters it updated recently,
 // while the page's data payload lists the whole roster.
-function rosterPage({ cards, payload }) {
+function rosterPage({ cards, payload, heading = "", title = "", header = "" }) {
+  const headHtml = title ? `<head><title>${title}</title></head>` : "";
+  const headingHtml = heading ? `<h1>${heading}</h1>` : "";
   const cardHtml = cards.map(({ name, ilvl, cp }) =>
     `<a href="/character/NA/${name}"><div class="flex flex-row items-center gap-1 text-lg font-semibold">${name} `
     + `<span class="rounded-full">${ilvl}</span> <span class="inline-flex">${cp}</span></div></a>`).join("");
-  return `<html><body>${cardHtml}<script>data:{roster:[${payload.join(",")}]}</script></body></html>`;
+  const headerPart = header ? `header:${header},` : "";
+  return `<html>${headHtml}<body>${headingHtml}${cardHtml}<script>data:{${headerPart}roster:[${payload.join(",")}]}</script></body></html>`;
 }
 
 async function fetchRoster(t, html) {
@@ -83,4 +86,45 @@ test("every fetched character carries its bible character id, cards included", a
 
 test("a roster page with no character cards still fetches no characters", async (t) => {
   assert.deepEqual(await fetchRoster(t, rosterPage({ cards: [], payload: [ALPHA, BETA] })), []);
+});
+
+const VIBE_HEADER = '{id:154142614,sn:"200000078345568",rid:49956,ilvl:1770,combatPower:{id:2,score:4626.86},maxCombatPower:{id:2,score:4626.86},estimatedMaxCombatPower:{id:2,score:4626.86},combatPowerHistory:[],world:"Vairgrys",class:"yinyangshi",level:70,rosterLevel:318,stronghold:{badges:[101],level:70,name:"2312"}}';
+const SONGKANG = '{id:264316128,name:"Songkäng",class:"dimension_master",ilvl:1700,combatPower:{id:1,score:1083.2},combatPowerIsEstimate:true,lastUpdate:1796491542}';
+
+test("a queried character omitted from roster cards and payload is recovered from the page header", async (t) => {
+  const characters = await fetchRoster(t, rosterPage({
+    heading: "Vibeinfinita <!--[-1--><!--]-->",
+    title: "Vibeinfinita (NA) | lostark.bible",
+    header: VIBE_HEADER,
+    cards: [{ name: "Songkäng", ilvl: "1700", cp: "≈1083.2" }],
+    payload: [SONGKANG],
+  }));
+
+  assert.deepEqual(characters, [
+    { charName: "Vibeinfinita", className: "Artist", itemLevel: 1770, combatScore: "≈4626.86", cid: 154142614 },
+    { charName: "Songkäng", className: "Dimensionalist", itemLevel: 1700, combatScore: "≈1083.2", cid: 264316128 },
+  ]);
+});
+
+test("a header character whose bible cid is already in the roster is not duplicated", async (t) => {
+  const characters = await fetchRoster(t, rosterPage({
+    heading: "OldAlpha",
+    header: '{id:1,ilvl:1740.8334,combatPower:{id:1,score:3264.49},maxCombatPower:{id:1,score:3264.49},estimatedMaxCombatPower:{id:1,score:3264.49},class:"blade"}',
+    cards: [{ name: "Alpha", ilvl: "1740.83", cp: "≈3264.49" }],
+    payload: [ALPHA],
+  }));
+
+  assert.deepEqual(characters.map((c) => [c.charName, c.cid]), [["Alpha", 1]]);
+});
+
+test("a hidden-roster page with a header but no character cards still fetches no characters", async (t) => {
+  const characters = await fetchRoster(t, rosterPage({
+    heading: "Vibeinfinita",
+    title: "Vibeinfinita (NA) | lostark.bible",
+    header: VIBE_HEADER,
+    cards: [],
+    payload: [],
+  }));
+
+  assert.deepEqual(characters, []);
 });
