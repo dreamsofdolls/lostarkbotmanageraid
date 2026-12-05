@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-05
+
+### Changed
+- Updated dependencies: ws 8.23.1 (fixes GHSA-37g9-w4hg-h9qr), mongoose 9.13.2, and playwright 1.65.2 (Railway Docker build will install Chromium matching playwright 1.65.2).
+
 ## 2026-11-30
 
 ### Changed
