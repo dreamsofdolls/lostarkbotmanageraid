@@ -12,17 +12,33 @@ const { normalizeName } = require("../../../utils/raid/common/shared");
 
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MIN_SECRET_LENGTH = 16;
+const DEFAULT_MAX_PER_USER_PER_DAY = 8;
+const MAX_TRACKED_RATE_ENTRIES = 1024;
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function isLoopbackHost(hostname) {
+  const host = String(hostname || "").toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+}
 
 function normalizeBaseUrl(raw) {
   const text = String(raw || "").trim().replace(/\/+$/, "");
   if (!text) return "";
   try {
     const parsed = new URL(text);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+    // Require HTTPS for remote hosts so the shared Bearer secret never travels
+    // over plaintext HTTP; allow loopback HTTP for local development and tests.
+    const allowedProtocol = parsed.protocol === "https:"
+      || (parsed.protocol === "http:" && isLoopbackHost(parsed.hostname));
+    if (!allowedProtocol) return "";
     return parsed.origin + parsed.pathname.replace(/\/+$/, "");
   } catch {
     return "";
   }
+}
+
+function getVietnamDayKey(nowMs = Date.now()) {
+  return new Date(nowMs + VN_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 /**
@@ -83,6 +99,8 @@ function createSupportWhitelistForwarder({
   secret = "",
   fetchImpl = fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  maxPerUserPerDay = DEFAULT_MAX_PER_USER_PER_DAY,
+  nowFn = () => Date.now(),
   log = console,
 } = {}) {
   if (!User) throw new Error("[support-whitelist-forwarder] User model required");
@@ -90,8 +108,34 @@ function createSupportWhitelistForwarder({
   const resolvedBaseUrl = normalizeBaseUrl(baseUrl);
   const resolvedSecret = String(secret || "").trim();
   const configured = Boolean(resolvedBaseUrl && resolvedSecret.length >= MIN_SECRET_LENGTH);
+  const dailyUserCounts = new Map();
 
-  async function forwardCandidates({ source = "local", weekKey = "", candidates = [] } = {}) {
+  function remainingDailyBudget(discordId, dayKey) {
+    if (!discordId || !Number.isFinite(maxPerUserPerDay) || maxPerUserPerDay <= 0) {
+      return Infinity;
+    }
+    const used = dailyUserCounts.get(`${discordId}::${dayKey}`) || 0;
+    return Math.max(0, maxPerUserPerDay - used);
+  }
+
+  function recordDailyUsage(discordId, dayKey, count) {
+    if (!discordId || count <= 0) return;
+    if (dailyUserCounts.size >= MAX_TRACKED_RATE_ENTRIES) {
+      for (const key of dailyUserCounts.keys()) {
+        if (!key.endsWith(`::${dayKey}`)) dailyUserCounts.delete(key);
+      }
+      if (dailyUserCounts.size >= MAX_TRACKED_RATE_ENTRIES) dailyUserCounts.clear();
+    }
+    const key = `${discordId}::${dayKey}`;
+    dailyUserCounts.set(key, (dailyUserCounts.get(key) || 0) + count);
+  }
+
+  async function forwardCandidates({
+    source = "local",
+    weekKey = "",
+    reportedByDiscordId = "",
+    candidates = [],
+  } = {}) {
     if (!configured) {
       return { forwarded: false, reason: "not_configured", skippedGuildMembers: 0 };
     }
@@ -99,11 +143,22 @@ function createSupportWhitelistForwarder({
       return { forwarded: false, reason: "no_candidates", skippedGuildMembers: 0 };
     }
 
+    const reporterId = String(reportedByDiscordId || "").trim();
+    const dayKey = getVietnamDayKey(nowFn());
+    const budget = remainingDailyBudget(reporterId, dayKey);
+    if (budget <= 0) {
+      return { forwarded: false, reason: "daily_user_cap", skippedGuildMembers: 0 };
+    }
+
     const registeredKeys = await loadRegisteredGuildCharacterKeys(User);
     const { kept, skippedGuildMembers } = filterOutGuildRosterSupports(candidates, registeredKeys);
     if (kept.length === 0) {
       return { forwarded: false, reason: "all_guild_members", skippedGuildMembers };
     }
+
+    // Cap raw request batch size while letting a user with 1 proposal remaining
+    // still submit both G1 and G2 of one raid clear.
+    const batch = kept.slice(0, 64);
 
     try {
       const res = await fetchImpl(`${resolvedBaseUrl}/internal/whitelist-sup-auto/evaluate`, {
@@ -115,7 +170,8 @@ function createSupportWhitelistForwarder({
         body: JSON.stringify({
           source: source === "public" ? "public" : "local",
           weekKey: String(weekKey || ""),
-          candidates: kept,
+          reportedByDiscordId: reporterId,
+          candidates: batch,
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -128,11 +184,14 @@ function createSupportWhitelistForwarder({
           skippedGuildMembers,
         };
       }
+      const results = Array.isArray(data?.results) ? data.results : [];
+      const proposedCount = results.filter((entry) => entry?.status === "proposed").length;
+      recordDailyUsage(reporterId, dayKey, proposedCount);
       return {
         forwarded: true,
         skippedGuildMembers,
         enabled: data?.enabled === true,
-        results: Array.isArray(data?.results) ? data.results : [],
+        results,
       };
     } catch (err) {
       log.warn("[support-whitelist-forwarder] request failed:", err?.message || err);

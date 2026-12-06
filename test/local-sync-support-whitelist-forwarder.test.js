@@ -103,3 +103,60 @@ test("fails soft on LoaLogs HTTP or network failure so Local Sync is never broke
   });
   assert.deepEqual(out, { forwarded: false, reason: "network_error", skippedGuildMembers: 0 });
 });
+
+test("rejects plaintext http for remote hosts and enforces per-user daily proposal cap", async () => {
+  const remoteHttp = createSupportWhitelistForwarder({
+    User: fakeUserModel([]),
+    baseUrl: "http://loalogs.example",
+    secret: "shared-secret-value-1234567890",
+  });
+  assert.equal(remoteHttp.isConfigured(), false);
+
+  const loopbackHttp = createSupportWhitelistForwarder({
+    User: fakeUserModel([]),
+    baseUrl: "http://127.0.0.1:3000",
+    secret: "shared-secret-value-1234567890",
+  });
+  assert.equal(loopbackHttp.isConfigured(), true);
+
+  let fetchCalls = 0;
+  let nowMs = Date.parse("2026-12-06T06:00:00Z");
+  const capped = createSupportWhitelistForwarder({
+    User: fakeUserModel([]),
+    baseUrl: "https://loalogs.example",
+    secret: "shared-secret-value-1234567890",
+    maxPerUserPerDay: 2,
+    nowFn: () => nowMs,
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      return new Response(JSON.stringify({
+        ok: true,
+        enabled: true,
+        results: [{ status: "proposed" }, { status: "proposed" }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  });
+
+  const first = await capped.forwardCandidates({
+    reportedByDiscordId: "123456789012345678",
+    candidates: [{ support: { name: "SupA" } }, { support: { name: "SupB" } }],
+  });
+  assert.equal(first.forwarded, true);
+  assert.equal(fetchCalls, 1);
+
+  const blocked = await capped.forwardCandidates({
+    reportedByDiscordId: "123456789012345678",
+    candidates: [{ support: { name: "SupC" } }],
+  });
+  assert.deepEqual(blocked, { forwarded: false, reason: "daily_user_cap", skippedGuildMembers: 0 });
+  assert.equal(fetchCalls, 1);
+
+  // Next VN calendar day resets the cap.
+  nowMs = Date.parse("2026-12-07T06:00:00Z");
+  const nextDay = await capped.forwardCandidates({
+    reportedByDiscordId: "123456789012345678",
+    candidates: [{ support: { name: "SupC" } }],
+  });
+  assert.equal(nextDay.forwarded, true);
+  assert.equal(fetchCalls, 2);
+});
