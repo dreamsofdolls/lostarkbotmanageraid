@@ -25,7 +25,7 @@ const tierOf = entry => parseTier(headlinePercent(entry, entry.support, true));
 const fightName = entry => [entry.raidLabel, entry.gate].filter(Boolean).join(" ");
 
 // Bible's dashboard columns: percent, DPS and nDPS for a dealer; for a support
-// the two badges, AP/Brand/Identity/T uptime and rContribution.
+// the two badges, Brand/Atk/Identity/Hyper uptime and rContribution.
 function recentDetail(entry) {
   const clock = `⏱ ${formatClock(entry.duration)}`;
   if (entry.support) {

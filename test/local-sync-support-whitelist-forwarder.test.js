@@ -1,0 +1,105 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const {
+  createSupportWhitelistForwarder,
+} = require("../bot/services/local-sync/core/support-whitelist-forwarder");
+
+function fakeUserModel(docs) {
+  return {
+    find() {
+      return {
+        select() {
+          return {
+            lean: async () => docs,
+          };
+        },
+      };
+    },
+  };
+}
+
+test("unconfigured forwarder skips cleanly without touching DB or network", async () => {
+  let called = false;
+  const forwarder = createSupportWhitelistForwarder({
+    User: fakeUserModel([]),
+    baseUrl: "https://loalogs.example",
+    secret: "too-short",
+    fetchImpl: async () => {
+      called = true;
+      return new Response("{}");
+    },
+  });
+  assert.equal(forwarder.isConfigured(), false);
+  const out = await forwarder.forwardCandidates({
+    candidates: [{ support: { name: "PugSup" } }],
+  });
+  assert.deepEqual(out, { forwarded: false, reason: "not_configured", skippedGuildMembers: 0 });
+  assert.equal(called, false);
+});
+
+test("strips registered RaidManage guild roster characters before forwarding to LoaLogs", async () => {
+  const requests = [];
+  const User = fakeUserModel([
+    {
+      accounts: [
+        { characters: [{ name: "GuildBard" }, { name: "GuildAlt" }] },
+      ],
+    },
+  ]);
+  const forwarder = createSupportWhitelistForwarder({
+    User,
+    baseUrl: "https://loalogs.example/",
+    secret: "shared-secret-value-1234567890",
+    log: { warn() {} },
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      return new Response(JSON.stringify({ ok: true, enabled: true, results: [{ status: "gate_recorded" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  });
+
+  const out = await forwarder.forwardCandidates({
+    source: "local",
+    weekKey: "2026-12-02",
+    candidates: [
+      { support: { name: "guildbard" }, gate: "G1" },
+      { support: { name: "PugPaladin" }, gate: "G1" },
+    ],
+  });
+  assert.equal(out.forwarded, true);
+  assert.equal(out.skippedGuildMembers, 1);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "https://loalogs.example/internal/whitelist-sup-auto/evaluate");
+  assert.equal(requests[0].options.headers.Authorization, "Bearer shared-secret-value-1234567890");
+  const body = JSON.parse(requests[0].options.body);
+  assert.deepEqual(body.candidates.map((c) => c.support.name), ["PugPaladin"]);
+
+  // If every candidate belongs to a guild member, skip HTTP call completely.
+  const allGuild = await forwarder.forwardCandidates({
+    source: "local",
+    candidates: [{ support: { name: "GuildAlt" } }],
+  });
+  assert.deepEqual(allGuild, { forwarded: false, reason: "all_guild_members", skippedGuildMembers: 1 });
+  assert.equal(requests.length, 1);
+});
+
+test("fails soft on LoaLogs HTTP or network failure so Local Sync is never broken", async () => {
+  const forwarder = createSupportWhitelistForwarder({
+    User: fakeUserModel([]),
+    baseUrl: "https://loalogs.example",
+    secret: "shared-secret-value-1234567890",
+    log: { warn() {} },
+    fetchImpl: async () => {
+      throw new Error("ECONNREFUSED");
+    },
+  });
+  const out = await forwarder.forwardCandidates({
+    candidates: [{ support: { name: "PugArtist" } }],
+  });
+  assert.deepEqual(out, { forwarded: false, reason: "network_error", skippedGuildMembers: 0 });
+});
