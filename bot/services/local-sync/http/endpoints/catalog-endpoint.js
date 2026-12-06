@@ -20,15 +20,17 @@ const send = createJsonSender({
 });
 
 /**
- * Build the GET /api/local-sync/catalog handler. Factory shape kept for parity
- * with the other endpoints even though this one takes no deps.
+ * Build the GET /api/local-sync/catalog handler.
+ * @param {{ supportWhitelistEnabled?: boolean }} [options]
  * @returns {Function} async (req, res) handler
  */
-function createCatalogEndpoint() {
+function createCatalogEndpoint({ supportWhitelistEnabled = false } = {}) {
+  const enabled = Boolean(supportWhitelistEnabled);
   return async function handleCatalog(req, res) {
     if (!guardHttpMethod({ req, res, send, method: "GET" })) return;
     send(res, 200, {
       ok: true,
+      supportWhitelistEnabled: enabled,
       catalog: buildLocalSyncCatalog(),
     });
   };

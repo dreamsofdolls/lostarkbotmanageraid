@@ -81,8 +81,11 @@ const whoEl = $("who");
 // can POST it without accepting data from a superseded refresh.
 let lastDeltas = null;
 let lastPartyDeltas = null;
+let lastSupportCandidates = [];
+let lastSupportWeekKey = "";
 let lastClearCount = 0;
 let previewUtilsPromise = null;
+let supportBuffQueryPromise = null;
 let selectedLocalFile = null;
 let selectedFileHandle = null;
 let selectedFileRevision = null;
@@ -340,6 +343,16 @@ function loadPreviewUtils() {
   return previewUtilsPromise;
 }
 
+function loadSupportBuffQuery() {
+  if (!supportBuffQueryPromise) {
+    supportBuffQueryPromise = import("/sync/js/sync/support-buff-query.js").catch((err) => {
+      supportBuffQueryPromise = null;
+      throw err;
+    });
+  }
+  return supportBuffQueryPromise;
+}
+
 const previewRefreshRunner = createLatestOnlyRunner(runPreviewRefresh);
 
 function resetSyncSurface({ keepFile = true } = {}) {
@@ -352,6 +365,8 @@ function resetSyncSurface({ keepFile = true } = {}) {
   }
   lastDeltas = null;
   lastPartyDeltas = null;
+  lastSupportCandidates = [];
+  lastSupportWeekKey = "";
   lastRenderedRevision = null;
   lastClearCount = 0;
   pendingJobId = null;
@@ -744,7 +759,12 @@ async function runPreviewQuery(sqlite3, db, context, expectedSelection) {
   const playersSql = playersCol ? quoteIdent(playersCol) : null;
   // Lazy-load preview-utils once per preview. The reset-window helper is
   // needed before SQL so the DB scan only covers the active raid week.
-  const { currentWeeklyResetStartMs } = await loadPreviewUtils();
+  const {
+    currentWeeklyResetStartMs,
+    getRaidGateForBoss,
+    normalizeDifficulty,
+    isSupportWhitelistEnabled,
+  } = await loadPreviewUtils();
   throwIfPreviewSuperseded(context, expectedSelection);
   const currentWeekStartMs = currentWeeklyResetStartMs();
   if (syncScope === "solo" && !diffSql) {
@@ -772,7 +792,31 @@ async function runPreviewQuery(sqlite3, db, context, expectedSelection) {
   throwIfPreviewSuperseded(context, expectedSelection);
   const scopedRows = filterRowsForSyncScope(rows, syncScope);
   if (scopedRows.length === 0) return { kind: "none" };
-  return { kind: "rows", rows: scopedRows };
+
+  let supportCandidates = [];
+  const supportWeekKey = new Date(currentWeekStartMs).toISOString().slice(0, 10);
+  if (syncScope !== "solo" && isSupportWhitelistEnabled()) {
+    try {
+      const { querySupportBuffCandidates } = await loadSupportBuffQuery();
+      throwIfPreviewSuperseded(context, expectedSelection);
+      const extracted = await querySupportBuffCandidates(sqlite3, db, {
+        currentWeekStartMs,
+        resolveRaidGate: (boss, rawDifficulty) => {
+          const gateInfo = getRaidGateForBoss(boss);
+          const difficulty = normalizeDifficulty(rawDifficulty);
+          if (!gateInfo || !difficulty) return null;
+          return { raidKey: gateInfo.raidKey, difficulty, gate: gateInfo.gate };
+        },
+      });
+      if (extracted?.supported && Array.isArray(extracted.candidates)) {
+        supportCandidates = extracted.candidates;
+      }
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+      console.warn("[local-sync] support buff extraction failed (non-fatal):", err?.message || err);
+    }
+  }
+  return { kind: "rows", rows: scopedRows, supportCandidates, supportWeekKey };
 }
 
 // Pure-data half of the preview pipeline. It deliberately returns a state
@@ -905,6 +949,8 @@ function commitPreview(result) {
   if (result.kind === "problem") {
     lastDeltas = [];
     lastPartyDeltas = [];
+    lastSupportCandidates = [];
+    lastSupportWeekKey = "";
     lastClearCount = 0;
     if (!syncOwnsStage()) showProblem(result.key);
     return;
@@ -912,6 +958,8 @@ function commitPreview(result) {
   const state = result.kind === "rows" ? result.state : null;
   lastDeltas = state?.deltas || [];
   lastPartyDeltas = state?.partyDeltas || [];
+  lastSupportCandidates = Array.isArray(result.supportCandidates) ? result.supportCandidates : [];
+  lastSupportWeekKey = result.supportWeekKey || "";
   lastClearCount = state?.clearCount || 0;
   renderConflictWarning(state?.conflicts || []);
   if (syncOwnsStage()) return;
@@ -987,7 +1035,14 @@ async function runPreviewRefresh(request, context) {
   selectedLocalFile = file;
   selectedFileRevision = revision;
   renderFileLine(file, Boolean(handle));
-  commitPreview(previewState ? { kind: "rows", state: previewState } : queryResult);
+  commitPreview(previewState
+    ? {
+        kind: "rows",
+        state: previewState,
+        supportCandidates: queryResult.supportCandidates,
+        supportWeekKey: queryResult.supportWeekKey,
+      }
+    : queryResult);
   fileChangeMonitor?.setBaseline(revision);
 
   clearPreviewRetry();
@@ -1106,6 +1161,8 @@ function renderApplyOutcome(outcome) {
     pendingJobId = null;
     lastDeltas = [];
     lastPartyDeltas = [];
+    lastSupportCandidates = [];
+    lastSupportWeekKey = "";
     lastClearCount = 0;
     // Only a number is interpolated into the markup of done.title.
     doneTitle.innerHTML = t("done.title", { n: Number(outcome.written?.raids) || 0 });
@@ -1185,8 +1242,20 @@ syncBtn.addEventListener("click", async () => {
       if (clickSelection !== selectionSerial) return;
       pendingJobId = jobId;
     }
+    const supportCandidatesToSend = syncScope !== "solo" && Array.isArray(lastSupportCandidates)
+      ? lastSupportCandidates.slice(0, 64)
+      : [];
+    const supportWeekKeyToSend = lastSupportWeekKey;
     const outcome = await postJson("/api/local-sync/apply", { jobId: pendingJobId });
     if (clickSelection !== selectionSerial) return;
+    if (outcome?.state === "applied" && supportCandidatesToSend.length > 0) {
+      void postJson("/api/local-sync/support-whitelist", {
+        weekKey: supportWeekKeyToSend,
+        candidates: supportCandidatesToSend,
+      }).catch((err) => {
+        console.warn("[local-sync] support whitelist forward failed (non-fatal):", err?.message || err);
+      });
+    }
     renderApplyOutcome(outcome);
   } catch (err) {
     console.error("[local-sync] sync failed:", err);

@@ -19,6 +19,7 @@ let RAID_MODE_MANUAL_ONLY = {};
 let RAID_ORDER = [];
 let MODE_ORDER = [];
 let catalogLoaded = false;
+let supportWhitelistEnabled = false;
 const MAX_ENCOUNTER_PARTICIPANTS = 16;
 
 function buildRaidCatalogIndexes(raids) {
@@ -78,6 +79,10 @@ export function setCatalog(rawCatalog = {}) {
   return rawCatalog;
 }
 
+export function isSupportWhitelistEnabled() {
+  return supportWhitelistEnabled;
+}
+
 export async function loadCatalog() {
   if (catalogLoaded) return;
   const resp = await globalThis.fetch("/api/local-sync/catalog");
@@ -85,6 +90,7 @@ export async function loadCatalog() {
     throw new Error(`local-sync catalog failed: HTTP ${resp?.status || 0}`);
   }
   const data = await resp.json();
+  supportWhitelistEnabled = data?.supportWhitelistEnabled === true;
   setCatalog(data?.catalog || data);
 }
 

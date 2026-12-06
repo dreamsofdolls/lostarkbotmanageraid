@@ -16,6 +16,8 @@ const { createRosterEndpoint } = require("../services/local-sync/http/endpoints/
 const { createCatalogEndpoint } = require("../services/local-sync/http/endpoints/catalog-endpoint");
 const { createPreviewJobEndpoint } = require("../services/local-sync/http/endpoints/preview-job-endpoint");
 const { createApplyEndpoint } = require("../services/local-sync/http/endpoints/apply-endpoint");
+const { createSupportWhitelistEndpoint } = require("../services/local-sync/http/endpoints/support-whitelist-endpoint");
+const { createSupportWhitelistForwarder } = require("../services/local-sync/core/support-whitelist-forwarder");
 
 /**
  * Build the `<METHOD> <pathname>` → handler map used by
@@ -28,13 +30,24 @@ const { createApplyEndpoint } = require("../services/local-sync/http/endpoints/a
 function createLocalSyncApiHandlers({
   User,
   applyPreviewJob,
+  env = process.env,
+  log = console,
+  supportWhitelistForwarder = null,
 }) {
+  const forwarder = supportWhitelistForwarder || createSupportWhitelistForwarder({
+    User,
+    baseUrl: env?.LOALOGS_AUTO_WHITELIST_URL || "",
+    secret: env?.INTERNAL_API_SECRET || "",
+    log,
+  });
+  const supportWhitelistEnabled = Boolean(forwarder?.isConfigured?.());
+
   const rosterHandler = createRosterEndpoint({ User });
-  const catalogHandler = createCatalogEndpoint();
+  const catalogHandler = createCatalogEndpoint({ supportWhitelistEnabled });
   const previewJobHandler = createPreviewJobEndpoint({ User });
   const applyHandler = createApplyEndpoint({ User, applyPreviewJob });
 
-  return {
+  const handlers = {
     "GET /api/local-sync/catalog": catalogHandler,
     "OPTIONS /api/local-sync/catalog": catalogHandler,
     "GET /api/me/roster": rosterHandler,
@@ -44,6 +57,14 @@ function createLocalSyncApiHandlers({
     "POST /api/local-sync/apply": applyHandler,
     "OPTIONS /api/local-sync/apply": applyHandler,
   };
+
+  if (supportWhitelistEnabled) {
+    const supportWhitelistHandler = createSupportWhitelistEndpoint({ User, forwarder, log });
+    handlers["POST /api/local-sync/support-whitelist"] = supportWhitelistHandler;
+    handlers["OPTIONS /api/local-sync/support-whitelist"] = supportWhitelistHandler;
+  }
+
+  return handlers;
 }
 
 /**
@@ -69,14 +90,22 @@ function startLocalSyncWebCompanion({
   }
 
   try {
+    const apiHandlers = createLocalSyncApiHandlers({
+      User,
+      applyPreviewJob,
+      env,
+      log,
+    });
+    if (apiHandlers["POST /api/local-sync/support-whitelist"]) {
+      log.log("[support-whitelist] bridge enabled for Local Reader.");
+    } else {
+      log.log("[support-whitelist] bridge disabled (LOALOGS_AUTO_WHITELIST_URL or INTERNAL_API_SECRET not set).");
+    }
     const companion = startHttpServer({
       webDir: path.join(rootDir, "web"),
       classIconsDir: path.join(rootDir, "assets", "class-icons"),
       waSqliteDir: path.join(rootDir, "node_modules", "@journeyapps", "wa-sqlite"),
-      apiHandlers: createLocalSyncApiHandlers({
-        User,
-        applyPreviewJob,
-      }),
+      apiHandlers,
       log,
     });
     void companion.ready.catch((err) => {
