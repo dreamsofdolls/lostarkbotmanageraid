@@ -1,0 +1,142 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+test("classifyPartyMemberRole separates support builds, DPS builds on support classes, and Unknown specs", async () => {
+  const { classifyPartyMemberRole } = await import("../web/js/sync/support-buff-query.js");
+
+  assert.deepEqual(classifyPartyMemberRole("Bard", "Desperate Salvation"), { role: "support", canonicalClass: "Bard" });
+  assert.deepEqual(classifyPartyMemberRole("Paladin", "Blessed Aura"), { role: "support", canonicalClass: "Paladin" });
+  assert.deepEqual(classifyPartyMemberRole("Artist", "Full Bloom"), { role: "support", canonicalClass: "Artist" });
+  assert.deepEqual(classifyPartyMemberRole("Valkyrie", "Liberator"), { role: "support", canonicalClass: "Valkyrie" });
+
+  assert.deepEqual(classifyPartyMemberRole("Paladin", "Judgment"), { role: "dps" });
+  assert.deepEqual(classifyPartyMemberRole("Artist", "Recurrence"), { role: "dps" });
+  assert.deepEqual(classifyPartyMemberRole("Valkyrie", "Shining Knight"), { role: "dps" });
+  assert.deepEqual(classifyPartyMemberRole("Bard", "True Courage"), { role: "dps" });
+  assert.deepEqual(classifyPartyMemberRole("Deathblade", "Surge"), { role: "dps" });
+
+  assert.deepEqual(classifyPartyMemberRole("Bard", "Unknown"), { role: "ambiguous" });
+  assert.deepEqual(classifyPartyMemberRole("Artist", ""), { role: "ambiguous" });
+});
+
+test("extractSupportCandidatesFromEncounter handles DPS Paladin beside a real support and skips Unknown support specs", async () => {
+  const { extractSupportCandidatesFromEncounter } = await import("../web/js/sync/support-buff-query.js");
+
+  const miscJson = JSON.stringify({
+    partyInfo: {
+      // Party 0: real Liberator Valkyrie + Judgment Paladin (counts as DPS) + 2 DPS.
+      0: ["SupValk", "DpsPally", "DpsOne", "DpsTwo"],
+      // Party 1: real Blessed Aura Paladin + Unknown Bard -> ambiguous, must be skipped.
+      1: ["SupPally", "MysteryBard", "DpsThree", "DpsFour"],
+    },
+  });
+
+  const candidates = extractSupportCandidatesFromEncounter({
+    encounterId: 22251,
+    raidKey: "kazeros",
+    difficulty: "hard",
+    gate: "G1",
+    clearedAtMs: 1_765_000_000_000,
+    miscJson,
+    entities: [
+      { name: "SupValk", className: "Valkyrie", spec: "Liberator", dps: 10_000_000, supportAp: 0.1, supportBrand: 0.1, supportIdentity: 0.1 },
+      { name: "DpsPally", className: "Paladin", spec: "Judgment", dps: 120_000_000, supportAp: 0.9698, supportBrand: 0.9873, supportIdentity: 0.79 },
+      { name: "DpsOne", className: "Deathblade", spec: "Surge", dps: 115_000_000, supportAp: 0.9737, supportBrand: 0.9899, supportIdentity: 0.8094 },
+      { name: "DpsTwo", className: "Breaker", spec: "Asura", dps: 110_000_000, supportAp: 0.9713, supportBrand: 0.9801, supportIdentity: 0.8551 },
+      { name: "SupPally", className: "Paladin", spec: "Blessed Aura", dps: 9_000_000, supportAp: 0.1, supportBrand: 0.1, supportIdentity: 0.1 },
+      { name: "MysteryBard", className: "Bard", spec: "Unknown", dps: 90_000_000, supportAp: 0.95, supportBrand: 0.95, supportIdentity: 0.75 },
+      { name: "DpsThree", className: "Sorceress", spec: "Igniter", dps: 95_000_000, supportAp: 0.95, supportBrand: 0.95, supportIdentity: 0.75 },
+      { name: "DpsFour", className: "Soulfist", spec: "Energy Overflow", dps: 92_000_000, supportAp: 0.95, supportBrand: 0.95, supportIdentity: 0.75 },
+    ],
+  });
+
+  assert.equal(candidates.length, 1);
+  assert.deepEqual(candidates[0].support, {
+    name: "SupValk",
+    className: "Valkyrie",
+    spec: "Liberator",
+  });
+  assert.equal(candidates[0].dpsRows.length, 3);
+  assert.equal(candidates[0].dpsRows[0].brandFraction, 0.9873);
+  assert.equal(candidates[0].dpsRows[0].buffAtkFraction, 0.9698);
+  assert.equal(candidates[0].dpsRows[0].identityFraction, 0.79);
+});
+
+test("querySupportBuffCandidates skips older databases missing support_brand and extracts eligible Hard/NM encounters", async () => {
+  const { querySupportBuffCandidates } = await import("../web/js/sync/support-buff-query.js");
+
+  // Older DB without support_brand fails soft without querying encounter rows.
+  const oldSqlite = {
+    async exec(_db, sql, onRow) {
+      if (sql.includes("PRAGMA table_info(entity)")) {
+        for (const col of ["encounter_id", "name", "class", "spec", "entity_type", "dps"]) {
+          onRow([0, col, "TEXT", 0, null, 0]);
+        }
+      }
+    },
+  };
+  const oldResult = await querySupportBuffCandidates(oldSqlite, 1, {
+    currentWeekStartMs: 1000,
+    resolveRaidGate: () => ({ raidKey: "kazeros", difficulty: "hard", gate: "G1" }),
+  });
+  assert.equal(oldResult.supported, false);
+  assert.match(oldResult.reason, /missing_entity_column:support_/);
+  assert.deepEqual(oldResult.candidates, []);
+
+  // Modern DB returns eligible Hard/NM candidates and drops Normal/zero-DPS rows.
+  const queries = [];
+  const modernSqlite = {
+    async exec(_db, sql, onRow) {
+      queries.push(sql);
+      if (sql.includes("PRAGMA table_info(entity)")) {
+        for (const col of [
+          "encounter_id", "name", "class", "spec", "entity_type", "is_dead",
+          "dps", "support_ap", "support_brand", "support_identity",
+        ]) {
+          onRow([0, col, "REAL", 0, null, 0]);
+        }
+        return;
+      }
+      if (sql.includes("PRAGMA table_info(encounter)")) {
+        for (const col of ["id", "misc"]) onRow([0, col, "TEXT", 0, null, 0]);
+        return;
+      }
+      if (sql.includes("PRAGMA table_info(encounter_preview)")) {
+        for (const col of ["id", "current_boss", "fight_start", "difficulty", "cleared"]) {
+          onRow([0, col, "TEXT", 0, null, 0]);
+        }
+        return;
+      }
+      if (sql.includes('FROM "encounter_preview"')) {
+        onRow([22251, "Kazeros", "Hard", 2000]);
+        onRow([22252, "Kazeros", "Normal", 2500]);
+        return;
+      }
+      if (sql.includes('FROM "encounter" WHERE "id" IN (22251)')) {
+        onRow([22251, JSON.stringify({ partyInfo: { 0: ["Aurelia", "D1", "D2", "D3"] } })]);
+        return;
+      }
+      if (sql.includes('FROM "entity"')) {
+        onRow([22251, "Aurelia", "Paladin", "Blessed Aura", 0, 5_000_000, 0.2, 0.2, 0.2]);
+        onRow([22251, "D1", "Slayer", "Punisher", 0, 100_000_000, 0.96, 0.98, 0.78]);
+        onRow([22251, "D2", "Breaker", "Asura", 0, 110_000_000, 0.97, 0.99, 0.81]);
+        onRow([22251, "D3", "Souleater", "Night's Edge", 0, 105_000_000, 0.95, 0.97, 0.80]);
+      }
+    },
+  };
+
+  const result = await querySupportBuffCandidates(modernSqlite, 1, {
+    currentWeekStartMs: 1000,
+    resolveRaidGate: (boss, diff) => (
+      boss === "Kazeros" ? { raidKey: "kazeros", difficulty: diff.toLowerCase(), gate: "G2" } : null
+    ),
+  });
+
+  assert.equal(result.supported, true);
+  assert.equal(result.candidates.length, 1);
+  assert.equal(result.candidates[0].encounterId, 22251);
+  assert.equal(result.candidates[0].gate, "G2");
+  assert.equal(result.candidates[0].support.name, "Aurelia");
+  assert.equal(result.candidates[0].dpsRows.length, 3);
+  assert.ok(queries.some((sql) => sql.includes('AND "entity_type" = \'PLAYER\'')));
+});
