@@ -11,6 +11,11 @@ const ID_CHUNK_SIZE = 100;
 const MAX_FRACTION_TOLERANCE = 1.000001;
 const ANONYMOUS_NAME_PATTERN = /#\d+\s*$/;
 
+// LOA Logs buffedBy IDs for Bard's two separate identity columns:
+// Z1 = Serenade of Courage (5%/10%/15%), Z2 = Major Chord (1/2/3 bar).
+export const BARD_Z1_BUFF_IDS = Object.freeze(["211400", "211410", "211420"]);
+export const BARD_Z2_BUFF_IDS = Object.freeze(["214022", "214025", "214028"]);
+
 const ELIGIBLE_DIFFICULTY_SQL_VALUES = Object.freeze([
   "hard",
   "nightmare",
@@ -120,6 +125,7 @@ export function resolveSupportBuffSchema({ entityCols, encounterCols, previewCol
     supported: true,
     encounterSource,
     hasIsDead: Boolean(entityCols.has("is_dead")),
+    hasDamageStats: Boolean(entityCols.has("damage_stats")),
   };
 }
 
@@ -202,7 +208,7 @@ function parsePartyLists(miscJson) {
  * }} encounter
  * @returns {Array<object>}
  */
-export function extractSupportCandidatesFromEncounter(encounter) {
+export function extractSupportCandidatesFromEncounter(encounter, { includeDpsNames = false } = {}) {
   const raidKey = normalizeText(encounter?.raidKey);
   const difficulty = normalizeText(encounter?.difficulty);
   const gate = String(encounter?.gate || "").trim().toUpperCase();
@@ -278,6 +284,7 @@ export function extractSupportCandidatesFromEncounter(encounter) {
         brandFraction: dpsMember.supportBrand,
         buffAtkFraction: dpsMember.supportAp,
         identityFraction: dpsMember.supportIdentity,
+        ...(dpsMember.bardZ ? { bardZ: dpsMember.bardZ } : {}),
       });
     }
     if (!validDps) continue;
@@ -294,10 +301,150 @@ export function extractSupportCandidatesFromEncounter(encounter) {
         spec: String(supports[0].member.spec || "").trim(),
       },
       dpsRows,
+      ...(includeDpsNames && supports[0].canonicalClass === "Bard"
+        ? { _dpsNames: dpsMembers.map((member) => normalizeText(member.name)) }
+        : {}),
     });
   }
 
   return candidates;
+}
+
+function readNonNegativeInt(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Math.trunc(num);
+}
+
+/**
+ * Extract Bard Z1 (Serenade of Courage 1/2/3 bar) and Z2 (Major Chord 1/2/3 bar)
+ * raw damage totals and denominator (damageDealt - hyperAwakeningDamage) from
+ * a parsed entity.damage_stats object.
+ * @param {object} damageStats
+ * @returns {{ effectiveDenom: number, z1: { b1: number, b2: number, b3: number }, z2: { b1: number, b2: number, b3: number } } | null}
+ */
+export function extractBardZBreakdownFromDamageStats(damageStats) {
+  if (!damageStats || typeof damageStats !== "object") return null;
+  const damageDealt = readNonNegativeInt(damageStats.damageDealt);
+  const hyperDamage = readNonNegativeInt(damageStats.hyperAwakeningDamage ?? 0);
+  if (damageDealt === null || hyperDamage === null) return null;
+  const effectiveDenom = damageDealt - hyperDamage;
+  if (effectiveDenom <= 0) return null;
+
+  const buffedBy = damageStats.buffedBy && typeof damageStats.buffedBy === "object"
+    ? damageStats.buffedBy
+    : {};
+  const z1 = {
+    b1: readNonNegativeInt(buffedBy[BARD_Z1_BUFF_IDS[0]] ?? 0),
+    b2: readNonNegativeInt(buffedBy[BARD_Z1_BUFF_IDS[1]] ?? 0),
+    b3: readNonNegativeInt(buffedBy[BARD_Z1_BUFF_IDS[2]] ?? 0),
+  };
+  const z2 = {
+    b1: readNonNegativeInt(buffedBy[BARD_Z2_BUFF_IDS[0]] ?? 0),
+    b2: readNonNegativeInt(buffedBy[BARD_Z2_BUFF_IDS[1]] ?? 0),
+    b3: readNonNegativeInt(buffedBy[BARD_Z2_BUFF_IDS[2]] ?? 0),
+  };
+  if (
+    z1.b1 === null || z1.b2 === null || z1.b3 === null
+    || z2.b1 === null || z2.b2 === null || z2.b3 === null
+  ) {
+    return null;
+  }
+  return { effectiveDenom, z1, z2 };
+}
+
+async function decodeDamageStatsJson(raw) {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+  if (bytes.byteLength === 0) return null;
+  const isGzip = bytes.byteLength >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+  try {
+    if (isGzip) {
+      if (typeof globalThis.DecompressionStream !== "function") return null;
+      const stream = new globalThis.Blob([bytes]).stream().pipeThrough(
+        new globalThis.DecompressionStream("gzip"),
+      );
+      const text = await new globalThis.Response(stream).text();
+      return JSON.parse(text);
+    }
+    return JSON.parse(new globalThis.TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+}
+
+async function enrichBardCandidatesWithDamageStats(sqlite3, db, candidates, hasDamageStats) {
+  const bardCandidates = candidates.filter((candidate) => candidate.support?.className === "Bard");
+  if (bardCandidates.length === 0) return candidates;
+  if (!hasDamageStats) {
+    return candidates.filter((candidate) => candidate.support?.className !== "Bard");
+  }
+
+  const neededNamesByEnc = new Map();
+  for (const candidate of bardCandidates) {
+    if (!neededNamesByEnc.has(candidate.encounterId)) {
+      neededNamesByEnc.set(candidate.encounterId, new Set());
+    }
+    const nameSet = neededNamesByEnc.get(candidate.encounterId);
+    for (const key of candidate._dpsNames || []) nameSet.add(key);
+  }
+
+  const rawBlobByKey = new Map();
+  const bardEncIds = [...neededNamesByEnc.keys()];
+  for (const batch of chunkIds(bardEncIds)) {
+    const inClause = batch.join(", ");
+    await sqlite3.exec(
+      db,
+      `SELECT "encounter_id", "name", "damage_stats"
+       FROM "entity"
+       WHERE "encounter_id" IN (${inClause})
+         AND "entity_type" = 'PLAYER';`,
+      (row) => {
+        const encId = Number(row[0]);
+        const nameKey = normalizeText(row[1]);
+        if (!neededNamesByEnc.get(encId)?.has(nameKey)) return;
+        rawBlobByKey.set(`${encId}::${nameKey}`, row[2]);
+      },
+    );
+  }
+
+  const parsedCache = new Map();
+  async function getBardZ(encId, nameKey) {
+    const cacheKey = `${encId}::${nameKey}`;
+    if (parsedCache.has(cacheKey)) return parsedCache.get(cacheKey);
+    const decoded = await decodeDamageStatsJson(rawBlobByKey.get(cacheKey));
+    const breakdown = extractBardZBreakdownFromDamageStats(decoded);
+    parsedCache.set(cacheKey, breakdown);
+    return breakdown;
+  }
+
+  const finalCandidates = [];
+  for (const candidate of candidates) {
+    if (candidate.support?.className !== "Bard") {
+      finalCandidates.push(candidate);
+      continue;
+    }
+    const dpsNames = candidate._dpsNames || [];
+    if (dpsNames.length !== candidate.dpsRows.length) continue;
+    const breakdowns = await Promise.all(
+      dpsNames.map((nameKey) => getBardZ(candidate.encounterId, nameKey)),
+    );
+    if (breakdowns.some((entry) => !entry)) continue;
+    const enrichedRows = candidate.dpsRows.map((row, idx) => ({
+      ...row,
+      bardZ: breakdowns[idx],
+    }));
+    const { _dpsNames, ...cleanCandidate } = candidate;
+    finalCandidates.push({ ...cleanCandidate, dpsRows: enrichedRows });
+  }
+  return finalCandidates;
 }
 
 function chunkIds(ids) {
@@ -423,11 +570,17 @@ export async function querySupportBuffCandidates(
       clearedAtMs: encounter.clearedAtMs,
       miscJson: miscById.get(encounter.id) || "",
       entities: entitiesById.get(encounter.id) || [],
-    });
+    }, { includeDpsNames: true });
     candidates.push(...extracted);
   }
 
-  return { supported: true, candidates };
+  const enriched = await enrichBardCandidatesWithDamageStats(
+    sqlite3,
+    db,
+    candidates,
+    schema.hasDamageStats,
+  );
+  return { supported: true, candidates: enriched };
 }
 
 /**

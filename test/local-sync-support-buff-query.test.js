@@ -172,3 +172,85 @@ test("forwardSupportCandidatesInChunks posts all 88 candidates in 64-item chunks
   });
   assert.deepEqual(cappedSent, [64]);
 });
+
+test("querySupportBuffCandidates decompresses gzipped damage_stats for Bard clears and attaches Z1/Z2 breakdowns", async () => {
+  const zlib = require("node:zlib");
+  const { querySupportBuffCandidates } = await import("../web/js/sync/support-buff-query.js");
+
+  const makeGzipStats = (z1b2, z1b3, z2b2, z2b3) => zlib.gzipSync(Buffer.from(JSON.stringify({
+    damageDealt: 1050,
+    hyperAwakeningDamage: 50,
+    buffedBy: {
+      211400: 0,
+      211410: z1b2,
+      211420: z1b3,
+      214022: 0,
+      214025: z2b2,
+      214028: z2b3,
+    },
+  })));
+
+  const damageStatsByChar = {
+    D1: makeGzipStats(185, 618, 12, 737),
+    D2: makeGzipStats(100, 680, 50, 700),
+    D3: makeGzipStats(150, 620, 40, 710),
+  };
+
+  const sqlite = {
+    async exec(_db, sql, onRow) {
+      if (sql.includes("PRAGMA table_info(entity)")) {
+        for (const col of [
+          "encounter_id", "name", "class", "spec", "entity_type", "is_dead",
+          "dps", "support_ap", "support_brand", "support_identity", "damage_stats",
+        ]) {
+          onRow([0, col, "REAL", 0, null, 0]);
+        }
+        return;
+      }
+      if (sql.includes("PRAGMA table_info(encounter)")) {
+        for (const col of ["id", "misc"]) onRow([0, col, "TEXT", 0, null, 0]);
+        return;
+      }
+      if (sql.includes("PRAGMA table_info(encounter_preview)")) {
+        for (const col of ["id", "current_boss", "fight_start", "difficulty", "cleared"]) {
+          onRow([0, col, "TEXT", 0, null, 0]);
+        }
+        return;
+      }
+      if (sql.includes('FROM "encounter_preview"')) {
+        onRow([22343, "Kazeros", "Hard", 2000]);
+        return;
+      }
+      if (sql.includes('FROM "encounter" WHERE "id" IN (22343)')) {
+        onRow([22343, JSON.stringify({ partyInfo: { 0: ["Melody", "D1", "D2", "D3"] } })]);
+        return;
+      }
+      if (sql.includes('"damage_stats"')) {
+        for (const [name, blob] of Object.entries(damageStatsByChar)) {
+          onRow([22343, name, blob]);
+        }
+        return;
+      }
+      if (sql.includes('FROM "entity"')) {
+        onRow([22343, "Melody", "Bard", "Desperate Salvation", 0, 5_000_000, 0.2, 0.2, 0.2]);
+        onRow([22343, "D1", "Slayer", "Punisher", 0, 100_000_000, 0.96, 0.98, 0.803]);
+        onRow([22343, "D2", "Breaker", "Asura", 0, 110_000_000, 0.97, 0.99, 0.78]);
+        onRow([22343, "D3", "Souleater", "Night's Edge", 0, 105_000_000, 0.95, 0.97, 0.77]);
+      }
+    },
+  };
+
+  const result = await querySupportBuffCandidates(sqlite, 1, {
+    currentWeekStartMs: 1000,
+    resolveRaidGate: () => ({ raidKey: "kazeros", difficulty: "hard", gate: "G1" }),
+  });
+
+  assert.equal(result.supported, true);
+  assert.equal(result.candidates.length, 1);
+  assert.equal(result.candidates[0]._dpsNames, undefined);
+  assert.deepEqual(result.candidates[0].dpsRows[0].bardZ, {
+    effectiveDenom: 1000,
+    z1: { b1: 0, b2: 185, b3: 618 },
+    z2: { b1: 0, b2: 12, b3: 737 },
+  });
+});
