@@ -93,6 +93,7 @@ function createSupportWhitelistEndpoint({
       ok: true,
       forwarded: Number(result?.forwarded) || 0,
       skippedGuildMembers: Number(result?.skippedGuildMembers) || 0,
+      capReached: result?.capReached === true || result?.reason === "daily_user_cap",
       ...(result?.reason ? { reason: result.reason } : {}),
     });
   };

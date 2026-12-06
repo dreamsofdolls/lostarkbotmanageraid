@@ -140,3 +140,35 @@ test("querySupportBuffCandidates skips older databases missing support_brand and
   assert.equal(result.candidates[0].dpsRows.length, 3);
   assert.ok(queries.some((sql) => sql.includes('AND "entity_type" = \'PLAYER\'')));
 });
+
+test("forwardSupportCandidatesInChunks posts all 88 candidates in 64-item chunks and stops early on daily_user_cap", async () => {
+  const { forwardSupportCandidatesInChunks } = await import("../web/js/sync/support-buff-query.js");
+
+  const candidates = Array.from({ length: 88 }, (_, idx) => ({
+    encounterId: idx + 1,
+    gate: idx % 2 === 0 ? "G1" : "G2",
+    support: { name: `Sup${idx}` },
+  }));
+  const sent = [];
+  await forwardSupportCandidatesInChunks(candidates, {
+    weekKey: "2026-12-02",
+    postJson: async (path, body) => {
+      sent.push({ path, weekKey: body.weekKey, count: body.candidates.length, firstId: body.candidates[0].encounterId, lastId: body.candidates[body.candidates.length - 1].encounterId });
+      return { ok: true, forwarded: 1 };
+    },
+  });
+  assert.deepEqual(sent, [
+    { path: "/api/local-sync/support-whitelist", weekKey: "2026-12-02", count: 64, firstId: 1, lastId: 64 },
+    { path: "/api/local-sync/support-whitelist", weekKey: "2026-12-02", count: 24, firstId: 65, lastId: 88 },
+  ]);
+
+  const cappedSent = [];
+  await forwardSupportCandidatesInChunks(candidates, {
+    weekKey: "2026-12-02",
+    postJson: async (_path, body) => {
+      cappedSent.push(body.candidates.length);
+      return { ok: true, forwarded: 0, reason: "daily_user_cap" };
+    },
+  });
+  assert.deepEqual(cappedSent, [64]);
+});

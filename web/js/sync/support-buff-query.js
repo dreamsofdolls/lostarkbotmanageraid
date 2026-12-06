@@ -429,3 +429,42 @@ export async function querySupportBuffCandidates(
 
   return { supported: true, candidates };
 }
+
+/**
+ * Post extracted support candidates to RaidManage in consecutive chunks of at
+ * most 64 items so a full week (> 64 clears) never drops older clears or splits
+ * G1/G2 permanently across a truncation boundary. Stops early once the daily
+ * per-user proposal cap is reached.
+ * @param {Array<object>} candidates
+ * @param {{
+ *   weekKey?: string,
+ *   postJson: (path: string, body: object) => Promise<object>,
+ *   chunkSize?: number,
+ *   endpoint?: string,
+ * }} options
+ * @returns {Promise<void>}
+ */
+export async function forwardSupportCandidatesInChunks(
+  candidates,
+  {
+    weekKey = "",
+    postJson,
+    chunkSize = 64,
+    endpoint = "/api/local-sync/support-whitelist",
+  } = {},
+) {
+  if (!Array.isArray(candidates) || candidates.length === 0) return;
+  if (typeof postJson !== "function") {
+    throw new Error("postJson callback is required.");
+  }
+  const safeChunkSize = Math.max(1, Math.min(64, Math.trunc(Number(chunkSize) || 64)));
+  for (let i = 0; i < candidates.length; i += safeChunkSize) {
+    const response = await postJson(endpoint, {
+      weekKey,
+      candidates: candidates.slice(i, i + safeChunkSize),
+    });
+    if (response?.capReached === true || response?.reason === "daily_user_cap") {
+      break;
+    }
+  }
+}

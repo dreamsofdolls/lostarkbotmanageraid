@@ -298,7 +298,7 @@ flowchart LR
 | `PUBLIC_BASE_URL` | for Local Reader | - | Public HTTPS origin used to build `/sync#token=...` links |
 | `LOCAL_SYNC_HTTP_DISABLED` | | `false` | `true` turns the Local Reader HTTP server off |
 | `PORT` | | `3000` | Port of the Local Reader HTTP server (Railway sets it) |
-| `LOALOGS_AUTO_WHITELIST_URL` | | - | Optional HTTPS origin of `LostArk_LoaLogs` for forwarding Local Reader support buff logs; disabled unless set with `INTERNAL_API_SECRET` |
+| `LOALOGS_AUTO_WHITELIST_URL` | | - | Optional HTTPS origin of `LostArk_LoaLogs` for forwarding Local Reader support buff logs in 64-item chunks after a successful full sync apply; disabled unless set with `INTERNAL_API_SECRET` |
 | `INTERNAL_API_SECRET` | | - | Optional shared Bearer secret (at least 16 chars) matching `LostArk_LoaLogs` for the support auto-whitelist bridge |
 
 The bot refuses to start when `NODE_TLS_REJECT_UNAUTHORIZED=0` is set, since that turns off

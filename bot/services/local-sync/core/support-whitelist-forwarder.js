@@ -171,6 +171,7 @@ function createSupportWhitelistForwarder({
           source: source === "public" ? "public" : "local",
           weekKey: String(weekKey || ""),
           reportedByDiscordId: reporterId,
+          ...(Number.isFinite(budget) ? { maxProposals: budget } : {}),
           candidates: batch,
         }),
         signal: AbortSignal.timeout(timeoutMs),
@@ -191,6 +192,7 @@ function createSupportWhitelistForwarder({
         forwarded: true,
         skippedGuildMembers,
         enabled: data?.enabled === true,
+        capReached: remainingDailyBudget(reporterId, dayKey) <= 0,
         results,
       };
     } catch (err) {

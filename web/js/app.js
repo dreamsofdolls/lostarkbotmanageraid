@@ -1243,18 +1243,20 @@ syncBtn.addEventListener("click", async () => {
       pendingJobId = jobId;
     }
     const supportCandidatesToSend = syncScope !== "solo" && Array.isArray(lastSupportCandidates)
-      ? lastSupportCandidates.slice(0, 64)
+      ? [...lastSupportCandidates]
       : [];
     const supportWeekKeyToSend = lastSupportWeekKey;
     const outcome = await postJson("/api/local-sync/apply", { jobId: pendingJobId });
     if (clickSelection !== selectionSerial) return;
     if (outcome?.state === "applied" && supportCandidatesToSend.length > 0) {
-      void postJson("/api/local-sync/support-whitelist", {
-        weekKey: supportWeekKeyToSend,
-        candidates: supportCandidatesToSend,
-      }).catch((err) => {
-        console.warn("[local-sync] support whitelist forward failed (non-fatal):", err?.message || err);
-      });
+      void loadSupportBuffQuery()
+        .then(({ forwardSupportCandidatesInChunks }) => forwardSupportCandidatesInChunks(
+          supportCandidatesToSend,
+          { weekKey: supportWeekKeyToSend, postJson },
+        ))
+        .catch((err) => {
+          console.warn("[local-sync] support whitelist forward failed (non-fatal):", err?.message || err);
+        });
     }
     renderApplyOutcome(outcome);
   } catch (err) {

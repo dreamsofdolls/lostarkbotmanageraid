@@ -160,3 +160,33 @@ test("rejects plaintext http for remote hosts and enforces per-user daily propos
   assert.equal(nextDay.forwarded, true);
   assert.equal(fetchCalls, 2);
 });
+
+test("forwarder sends remaining daily budget as maxProposals to LoaLogs", async () => {
+  const sentBodies = [];
+  const forwarder = createSupportWhitelistForwarder({
+    User: fakeUserModel([]),
+    baseUrl: "https://loalogs.example",
+    secret: "shared-secret-value-1234567890",
+    maxPerUserPerDay: 3,
+    fetchImpl: async (_url, opts) => {
+      sentBodies.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({
+        ok: true,
+        enabled: true,
+        results: [{ status: "proposed" }, { status: "skipped" }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  });
+
+  await forwarder.forwardCandidates({
+    reportedByDiscordId: "123456789012345678",
+    candidates: [{ support: { name: "SupA" } }, { support: { name: "SupB" } }],
+  });
+  await forwarder.forwardCandidates({
+    reportedByDiscordId: "123456789012345678",
+    candidates: [{ support: { name: "SupC" } }],
+  });
+
+  assert.equal(sentBodies[0].maxProposals, 3);
+  assert.equal(sentBodies[1].maxProposals, 2);
+});
