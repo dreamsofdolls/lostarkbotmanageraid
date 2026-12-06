@@ -20,6 +20,7 @@ const {
   setAssignedRaidMode,
   toPlainAssignedRaid,
 } = require("../../../utils/raid/common/character/assigned-raids");
+const { getGoldOverride } = require("../../../utils/raid/common/character/gold-policy");
 const { resolveGuildChannel } = require("../../discord/resolve-guild-channel");
 const { isDuringArtistSleep } = require("../../../utils/raid/schedule/artist-clock");
 const {
@@ -98,13 +99,16 @@ function clearCharacterProgress(character, { preserveSinceMs = null } = {}) {
   const assignedRaids = character.assignedRaids || {};
   for (const raidKey of RAID_ORDER) {
     if (!assignedRaids[raidKey]) continue;
-    // assignedRaids is a strict:false subdoc: `delete` on the live subdoc
-    // never reaches what save() writes, so clear a plain copy and assign it
-    // back (the re-cast carries the removal through).
+    // assignedRaids is a strict:false subdoc: copy to a plain object before
+    // updating so gate resets and legacy gold-flag cleanup reach save().
+    // Canonical `goldOverride` persists across weekly resets (like `modeKey`
+    // and `hidden`); users clear it explicitly with the Gold view Reset button.
     const raid = toPlainAssignedRaid(assignedRaids[raidKey]);
-    delete raid.goldOverride;
+    const goldOverride = getGoldOverride(raid);
     delete raid.goldDisabled;
     delete raid.goldForced;
+    if (goldOverride) raid.goldOverride = goldOverride;
+    else delete raid.goldOverride;
     const gateKeys = getGateKeys(raid);
     for (const gate of gateKeys) {
       if (!raid[gate]) continue;

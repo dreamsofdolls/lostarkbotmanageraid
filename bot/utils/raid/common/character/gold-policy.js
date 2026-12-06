@@ -8,8 +8,11 @@
  * raid normalization and higher-level status projections need the same rule.
  */
 function getGoldOverride(source) {
-  if (source?.goldOverride === "include" || source?.goldForced === true) return "include";
-  if (source?.goldOverride === "exclude" || source?.goldDisabled === true) return "exclude";
+  if (source?.goldOverride === "include" || source?.goldOverride === "exclude") {
+    return source.goldOverride;
+  }
+  if (source?.goldForced === true) return "include";
+  if (source?.goldDisabled === true) return "exclude";
   return null;
 }
 

@@ -6,6 +6,9 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ## 2026-12-06
 
+### Changed
+- Weekly reset now preserves each character's manual gold raid choices (`goldOverride`, such as opting into Horizon's bound gold) instead of resetting them to automatic every Wednesday; use **🔄 Reset gold** in `/raid-status` when you want to return to automatic selection.
+
 ### Fixed
 - Roster fetches from `lostark.bible` now recover the queried character (class, item level, combat power, and Bible `cid`) from the page `header` payload when a visible roster omits the queried character itself.
 

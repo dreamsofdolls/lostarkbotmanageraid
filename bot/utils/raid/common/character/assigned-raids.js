@@ -114,7 +114,7 @@ function getAssignedRaidModeKey(assignedRaid, raidKey) {
 
 /**
  * Whether a character's assigned raid is hidden from raid-progress views.
- * Stored separately from goldOverride and preserved across weekly resets.
+ * Stored independently of goldOverride; both persist across weekly resets.
  * @param {object|null|undefined} assignedRaid
  * @returns {boolean}
  */

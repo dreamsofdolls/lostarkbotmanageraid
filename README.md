@@ -68,7 +68,7 @@ and `/raid-share`.
 - One roster per page. The 🗃️ Local Sync view is always listed, since Discord cannot disable a single select option; with no sync mode on it shows a "turn it on" card.
 - Roster iLvl and class refresh in the background and from the **Refresh roster** button. A refresh follows a character renamed in game to its new name by its `lostark.bible` character id and keeps its progress; the roster card notes the old name for a week, and any character that is new on the roster without being added. Bible auto-sync may record the renamed character's clears one sync later.
 - **Gold & difficulty**: weekly gold per character and per account, bound gold in the `🔒` tail; per-character gold is hidden while a raid filter is active. The view edits one or several characters at once (✏️ marks the selection):
-  - the gold dropdown pins up to 3 gold raids (3 ticked set exactly those; fewer leave the free slots to Artist), and 🔄 **Reset gold** returns them to automatic;
+  - the gold dropdown pins 1 to 3 gold raids and keeps the choice across weekly resets; 🔄 **Reset gold** returns them to automatic;
   - the difficulty dropdown sets raid modes, which apply at once before a raid has run and queue for the next weekly reset after it ran;
   - each save posts one summary;
   - ⚙️ **Raid visibility** opens a page where an unticked raid is hidden (💤) from the Raid tab and `/raid-check` while a shown one is marked 🔹; its gold is unchanged, the choice stays across weekly resets, and 🔄 **Show all** brings every raid back.

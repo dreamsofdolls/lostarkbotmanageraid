@@ -1295,33 +1295,41 @@ test("normalizeAssignedRaid: preserves raid-level goldOverride include", () => {
   assert.equal(result.modeKey, "hard");
 });
 
-test("clearCharacterProgress: clears weekly gold override setup flags", () => {
+test("clearCharacterProgress: preserves goldOverride across weekly reset and cleans legacy flags", () => {
   const character = {
     assignedRaids: {
       armoche: {
-        goldOverride: "include",
+        goldOverride: "exclude",
         goldDisabled: true,
         goldForced: true,
         G1: { difficulty: "Hard", completedDate: 111 },
         G2: { difficulty: "Hard", completedDate: 222 },
+      },
+      horizon: {
+        goldOverride: "include",
+        G1: { difficulty: "Nightmare", completedDate: 333 },
+        G2: { difficulty: "Nightmare", completedDate: 444 },
       },
     },
     tasks: [],
   };
 
   clearCharacterProgress(character);
-  assert.equal(character.assignedRaids.armoche.goldOverride, undefined);
+  assert.equal(character.assignedRaids.armoche.goldOverride, "exclude");
   assert.equal(character.assignedRaids.armoche.goldDisabled, undefined);
   assert.equal(character.assignedRaids.armoche.goldForced, undefined);
   assert.equal(character.assignedRaids.armoche.G1.completedDate, null);
   assert.equal(character.assignedRaids.armoche.G2.completedDate, null);
+  assert.equal(character.assignedRaids.horizon.goldOverride, "include");
+  assert.equal(character.assignedRaids.horizon.G1.completedDate, null);
+  assert.equal(character.assignedRaids.horizon.G2.completedDate, null);
 });
 
 // A real User document, because `delete` on the strict:false assignedRaids
 // subdoc behaves differently from a plain object: toObject() shows what save()
 // would write.
 for (const pendingModeKey of [undefined, "hard"]) {
-  test(`clearCharacterProgress clears gold override flags on a real User document (pending=${pendingModeKey || "none"})`, () => {
+  test(`clearCharacterProgress preserves goldOverride and clears legacy flags on a real User document (pending=${pendingModeKey || "none"})`, () => {
     const doc = new User({
       discordId: "reset-user",
       accounts: [{
@@ -1349,7 +1357,7 @@ for (const pendingModeKey of [undefined, "hard"]) {
     clearCharacterProgress(doc.accounts[0].characters[0]);
 
     const raid = doc.toObject().accounts[0].characters[0].assignedRaids.armoche;
-    assert.equal(raid.goldOverride, undefined);
+    assert.equal(raid.goldOverride, "exclude");
     assert.equal(raid.goldDisabled, undefined);
     assert.equal(raid.goldForced, undefined);
     assert.equal(raid.G1.completedDate, null);
@@ -1357,7 +1365,7 @@ for (const pendingModeKey of [undefined, "hard"]) {
   });
 }
 
-test("clearCharacterProgress puts the cleared gold flags in the save delta of a stored document", () => {
+test("clearCharacterProgress keeps goldOverride in the save delta while dropping legacy flags on a stored document", () => {
   const doc = User.hydrate({
     _id: "0123456789abcdef01234567",
     discordId: "reset-user",
@@ -1383,12 +1391,11 @@ test("clearCharacterProgress puts the cleared gold flags in the save delta of a 
 
   clearCharacterProgress(doc.accounts[0].characters[0]);
 
-  // The bug lived in what save() writes, not in the in-memory document.
   const sets = doc.$getChanges().$set || {};
   const raidPath = "accounts.0.characters.0.assignedRaids";
   const written = sets[raidPath]?.armoche ?? sets[`${raidPath}.armoche`];
-  assert.ok(written, "the save rewrites the raid so the cleared flags reach MongoDB");
-  assert.equal(written.goldOverride, undefined);
+  assert.ok(written, "the save rewrites the raid so gate resets and legacy cleanup reach MongoDB");
+  assert.equal(written.goldOverride, "exclude");
   assert.equal(written.goldDisabled, undefined);
   assert.equal(written.goldForced, undefined);
 });

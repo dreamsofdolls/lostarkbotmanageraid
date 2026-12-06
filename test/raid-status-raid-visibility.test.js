@@ -197,9 +197,11 @@ test("hidden flag survives normalizeAssignedRaid, mode switches, gold overrides,
 
   applyGoldReceive(char, { kind: "auto" });
   assert.equal(char.assignedRaids.armoche.hidden, true);
-
-  clearCharacterProgress(char);
   assert.equal(char.assignedRaids.armoche.goldOverride, undefined);
+
+  applyGoldReceive(char, { kind: "set", raidKeys: ["armoche"] });
+  clearCharacterProgress(char);
+  assert.equal(char.assignedRaids.armoche.goldOverride, "include");
   assert.equal(char.assignedRaids.armoche.hidden, true);
 
   const preview = projectSummary(
