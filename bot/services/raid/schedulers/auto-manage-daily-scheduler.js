@@ -507,7 +507,9 @@ function createAutoManageDailySchedulerService({
       void (async () => {
         for (const batch of collectedBatches) {
           if (getBibleBackoffRemainingMs() > 0) break;
-          await Promise.resolve(onAutoManageCollected(batch)).catch(() => {});
+          await Promise.resolve(onAutoManageCollected(batch)).catch((err) => {
+            console.warn("[support-whitelist-public] daily hook failed:", err?.message || err);
+          });
         }
       })();
     }

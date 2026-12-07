@@ -555,6 +555,21 @@ test("Phase 2 runner enforces single-flight, abort on 429/403 without marking se
   const res403 = await runner403.handleAutoManageCollected({ discordId: "111", weekResetStart: weekResetMs, collected });
   assert.equal(res403.abortedReason, "blocked_or_non_json");
   assert.equal(models6.SeenEncounterModel._docs.size, 0, "403 encounter must NOT be marked seen");
+
+  // 6. Forwarder logs once on /config HTTP 401 so a secret mismatch never stays silent
+  const { createSupportWhitelistForwarder } = require("../bot/services/local-sync/core/support-whitelist-forwarder");
+  const authWarnings = [];
+  const authForwarder = createSupportWhitelistForwarder({
+    User: makeUserModel([]),
+    baseUrl: "https://loalogs.example.com",
+    secret: "valid-secret-at-least-16-chars",
+    fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({ ok: false }) }),
+    log: { warn: (msg) => authWarnings.push(msg) },
+  });
+  assert.equal(await authForwarder.fetchConfigEnabled(), null);
+  assert.equal(await authForwarder.fetchConfigEnabled(), null);
+  assert.equal(authWarnings.length, 1, "logs 401 secret mismatch once");
+  assert.match(authWarnings[0], /HTTP 401/);
 });
 
 test("production wiring (createPublicSupportWhitelistWiring + commitAutoManageCollected) runs end-to-end with zero stubbed forwarder", async () => {

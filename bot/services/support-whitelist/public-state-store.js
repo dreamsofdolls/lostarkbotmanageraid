@@ -135,8 +135,5 @@ function createPublicSupportStateStore({
 }
 
 module.exports = {
-  DEFAULT_SEEN_ENCOUNTER_TTL_DAYS,
-  DEFAULT_PUBLIC_DAILY_CAP,
-  getVietnamDayKey,
   createPublicSupportStateStore,
 };

@@ -186,7 +186,9 @@ function createAutoManageCoreService({
         discordId,
         weekResetStart,
         collected,
-      })).catch(() => {});
+      })).catch((err) => {
+        console.warn("[support-whitelist-public] post-sync hook failed:", err?.message || err);
+      });
     }
 
     return { report: finalReport, userDoc: savedDoc };

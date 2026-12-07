@@ -109,6 +109,7 @@ function createSupportWhitelistForwarder({
   const resolvedSecret = String(secret || "").trim();
   const configured = Boolean(resolvedBaseUrl && resolvedSecret.length >= MIN_SECRET_LENGTH);
   const dailyUserCounts = new Map();
+  let warnedConfigAuthMismatch = false;
 
   function remainingDailyBudget(discordId, dayKey) {
     if (!discordId || !Number.isFinite(maxPerUserPerDay) || maxPerUserPerDay <= 0) {
@@ -140,7 +141,14 @@ function createSupportWhitelistForwarder({
         },
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        if (res.status === 401 && !warnedConfigAuthMismatch) {
+          warnedConfigAuthMismatch = true;
+          log.warn("[support-whitelist-forwarder] LoaLogs /config returned HTTP 401 (check INTERNAL_API_SECRET match)");
+        }
+        return null;
+      }
+      warnedConfigAuthMismatch = false;
       const data = await res.json().catch(() => null);
       if (!data || data.ok !== true) return null;
       return data.enabled === true;

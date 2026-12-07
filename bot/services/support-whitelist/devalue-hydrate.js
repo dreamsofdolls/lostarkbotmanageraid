@@ -10,7 +10,6 @@
 const DEFAULT_MAX_DEPTH = 32;
 const DEFAULT_MAX_RESOLVED_NODES = 100_000;
 
-// SvelteKit devalue sentinel table for negative slot indexes.
 const NEGATIVE_SENTINELS = Object.freeze({
   [-1]: undefined,
   [-2]: null,
@@ -20,10 +19,24 @@ const NEGATIVE_SENTINELS = Object.freeze({
   [-6]: -0,
 });
 
+const BLOCKED_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function reviveBigInt(raw) {
+  if (typeof raw !== "string" || !/^-?\d+$/.test(raw)) return null;
+  return BigInt(raw);
+}
+
 const TAGGED_ARRAY_REVIVERS = Object.freeze({
   Date: (raw) => (typeof raw === "string" ? new Date(raw) : null),
-  BigInt: (raw) => (typeof raw === "string" && /^-?\d+$/.test(raw) ? BigInt(raw) : null),
+  BigInt: reviveBigInt,
 });
+
+function resolveNegativeSentinel(slotIndex) {
+  if (Object.hasOwn(NEGATIVE_SENTINELS, slotIndex)) {
+    return NEGATIVE_SENTINELS[slotIndex];
+  }
+  throw new Error(`Unknown negative devalue sentinel: ${slotIndex}`);
+}
 
 /**
  * Hydrate a single entry from a SvelteKit `devalue` flat data array.
@@ -53,16 +66,26 @@ function hydrateDevalueIndex(
   const inStack = new Set();
   let resolvedCount = 0;
 
+  function reviveContainer(raw, nextDepth) {
+    if (Array.isArray(raw)) {
+      if (raw.length === 2 && typeof raw[0] === "string" && Object.hasOwn(TAGGED_ARRAY_REVIVERS, raw[0])) {
+        return TAGGED_ARRAY_REVIVERS[raw[0]](raw[1]);
+      }
+      return raw.map((refIndex) => resolveSlot(refIndex, nextDepth));
+    }
+    const obj = Object.create(null);
+    for (const [key, refIndex] of Object.entries(raw)) {
+      if (BLOCKED_OBJECT_KEYS.has(key)) continue;
+      obj[key] = resolveSlot(refIndex, nextDepth);
+    }
+    return obj;
+  }
+
   function resolveSlot(slotIndex, depth) {
     if (!Number.isInteger(slotIndex)) {
       throw new Error(`Non-integer devalue slot index: ${slotIndex}`);
     }
-    if (slotIndex < 0) {
-      if (Object.hasOwn(NEGATIVE_SENTINELS, slotIndex)) {
-        return NEGATIVE_SENTINELS[slotIndex];
-      }
-      throw new Error(`Unknown negative devalue sentinel: ${slotIndex}`);
-    }
+    if (slotIndex < 0) return resolveNegativeSentinel(slotIndex);
     if (slotIndex >= dataArray.length) {
       throw new Error(`Out-of-bounds devalue index: ${slotIndex}`);
     }
@@ -72,9 +95,7 @@ function hydrateDevalueIndex(
     if (depth > maxDepth) {
       throw new Error(`Max devalue hydration depth (${maxDepth}) exceeded`);
     }
-    if (memo.has(slotIndex)) {
-      return memo.get(slotIndex);
-    }
+    if (memo.has(slotIndex)) return memo.get(slotIndex);
 
     resolvedCount += 1;
     if (resolvedCount > maxResolvedNodes) {
@@ -90,26 +111,10 @@ function hydrateDevalueIndex(
     inStack.add(slotIndex);
     let value;
     try {
-      if (Array.isArray(raw)) {
-        if (raw.length === 2 && typeof raw[0] === "string" && Object.hasOwn(TAGGED_ARRAY_REVIVERS, raw[0])) {
-          value = TAGGED_ARRAY_REVIVERS[raw[0]](raw[1]);
-        } else {
-          value = new Array(raw.length);
-          for (let i = 0; i < raw.length; i += 1) {
-            value[i] = resolveSlot(raw[i], depth + 1);
-          }
-        }
-      } else {
-        value = Object.create(null);
-        for (const [key, refIndex] of Object.entries(raw)) {
-          if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
-          value[key] = resolveSlot(refIndex, depth + 1);
-        }
-      }
+      value = reviveContainer(raw, depth + 1);
     } finally {
       inStack.delete(slotIndex);
     }
-
     memo.set(slotIndex, value);
     return value;
   }
@@ -142,8 +147,6 @@ function extractEncounterInfoFromDataJson(payload, options = {}) {
 }
 
 module.exports = {
-  DEFAULT_MAX_DEPTH,
-  DEFAULT_MAX_RESOLVED_NODES,
   hydrateDevalueIndex,
   extractEncounterInfoFromDataJson,
 };
