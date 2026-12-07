@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-08
+
+### Changed
+- Locale wording polish across Vietnamese, English, and Japanese (`bot/locales/{vi,en,jp}.js` and `web/js/core/locales.js`): removed spaced-hyphen separators across commands, help, welcome cards, and scheduled announcements; unified Vietnamese spelling and fixed a stray `bạn` pronoun in text-parser partial notes; fixed an English double-negative in `/raid-auto-manage action:reset`; and aligned remaining Japanese bot and Local Reader copy with Artist's voice while keeping all key, placeholder, and warmth-guard invariants intact.
+
 ## 2026-12-07
 
 ### Changed

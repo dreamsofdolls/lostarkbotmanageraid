@@ -555,6 +555,6 @@ test("raid-channel message handler posts one fallback and one hint for a multi-r
   assert.equal(hints.length, 1);
   assert.deepEqual(hints[0].split("\n"), [
     "⚠️ Chưa đủ iLvl: **abc2** (iLvl 1725) · Act 4 Hard (cần 1720+), Kazeros Hard (cần 1730+)",
-    "_(Các character hợp lệ khác trong post của bạn đã được update rồi - check DM cho chi tiết.)_",
+    "_(Các character hợp lệ khác trong post của cậu đã được cập nhật rồi; xem DM để biết chi tiết.)_",
   ]);
 });

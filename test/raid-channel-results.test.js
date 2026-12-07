@@ -27,7 +27,7 @@ const ACCOUNTS = [{
     ],
   },
 }];
-const DM_OFF = "_(DM bị tắt - bật \"Allow DMs from server members\" để nhận biên nhận riêng.)_";
+const DM_OFF = "_(DM bị tắt; bật \"Allow DMs from server members\" để nhận biên nhận riêng.)_";
 
 function withClassIcons(t) {
   const saved = { Aeromancer: CLASS_EMOJI_MAP.Aeromancer, Bard: CLASS_EMOJI_MAP.Bard };
@@ -138,7 +138,7 @@ test("the error hint merges every raid of a character and ends with one note", (
 
   assert.equal(content, [
     `${UI.icons.warn} Chưa đủ iLvl: <:bard:2> **Bori** (iLvl 1725) · Final Hard (cần 1730+), Serca Hard (cần 1730+)`,
-    "_(Các character hợp lệ khác trong post của bạn đã được update rồi - check DM cho chi tiết.)_",
+    "_(Các character hợp lệ khác trong post của cậu đã được cập nhật rồi; xem DM để biết chi tiết.)_",
   ].join("\n"));
 });
 
