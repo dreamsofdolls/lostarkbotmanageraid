@@ -12,6 +12,7 @@ const {
   BIBLE_ERROR_KIND,
   classifyBibleError,
   isPublicLogDisabledError,
+  isRosterMismatchError,
 } = require("../bot/services/auto-manage/bible/error-kinds");
 
 // Trimmed from the live lostark.bible pages: an unknown name gets HTTP 200
@@ -153,4 +154,18 @@ test("an unreadable page, a 503 and a network failure stay other", async () => {
   );
   assertKind(unavailable, BIBLE_ERROR_KIND.other);
   assertKind(new TypeError("fetch failed"), BIBLE_ERROR_KIND.other);
+});
+
+test("HTTP 400 roster mismatch is recognized strictly for logs API errors", async () => {
+  const mismatch = await captureRejection(
+    clientAnswering(400, '{"error":"Character is not part of the given roster"}').fetchBibleLogsSinceWeekReset(LOGS_ARGS)
+  );
+  assert.equal(isRosterMismatchError(mismatch), true);
+  assert.equal(isRosterMismatchError(mismatch.message), true);
+
+  const other400 = await captureRejection(
+    clientAnswering(400, '{"error":"Invalid request"}').fetchBibleLogsSinceWeekReset(LOGS_ARGS)
+  );
+  assert.equal(isRosterMismatchError(other400), false);
+  assert.equal(isRosterMismatchError(null), false);
 });

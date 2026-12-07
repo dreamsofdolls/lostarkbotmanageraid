@@ -19,6 +19,9 @@ const {
 const {
   isBibleRateLimitError,
 } = require("../../bible/rate-limit");
+const {
+  isRosterMismatchError,
+} = require("../../bible/error-kinds");
 
 /**
  * Compose the auto-manage gather pipeline from its Bible and roster helpers.
@@ -192,7 +195,8 @@ function createAutoManageGatherer({
       let serial = character.bibleSerial;
       let cid = character.bibleCid;
       let rid = character.bibleRid;
-      if (!serial || !cid || !rid) {
+      const usedCachedMeta = Boolean(serial && cid && rid);
+      if (!usedCachedMeta) {
         const resolved = await resolveBibleMetaForEntry(
           character,
           entry,
@@ -211,13 +215,28 @@ function createAutoManageGatherer({
         entry.meta = { sn: serial, cid, rid };
       }
 
-      entry.logs = await fetchBibleLogsSinceWeekReset({
-        serial,
-        cid,
-        rid,
-        className: entry.className,
-        weekResetStart,
-      });
+      let refreshedMeta = false;
+      try {
+        entry.logs = await fetchBibleLogsSinceWeekReset({
+          serial,
+          cid,
+          rid,
+          className: entry.className,
+          weekResetStart,
+        });
+      } catch (logsErr) {
+        if (!usedCachedMeta || !isRosterMismatchError(logsErr)) throw logsErr;
+        console.warn(
+          `[auto-manage] bible metadata for "${entry.charName}" rejected by roster check (HTTP 400); refreshing metadata.`
+        );
+        refreshedMeta = true;
+        entry.logs = await refreshLogsForEntry({
+          character,
+          entry,
+          rosterFallbackContext,
+          weekResetStart,
+        });
+      }
 
       let filteredLogs = filterLogsForCharacter(
         entry.logs,
@@ -230,6 +249,7 @@ function createAutoManageGatherer({
         );
       }
       if (
+        !refreshedMeta &&
         filteredLogs.hadNamedLogs &&
         filteredLogs.logs.length === 0 &&
         filteredLogs.mismatchedNames.length > 0

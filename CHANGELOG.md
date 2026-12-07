@@ -9,6 +9,9 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 ### Changed
 - Support auto-whitelist raids (Local Reader and Auto Sync public logs): Act 4 Hard no longer counts, and Belgardin Normal now does; Belgardin Solo stays out.
 
+### Fixed
+- Auto Sync now refreshes cached `lostark.bible` character metadata (`sn`, `cid`, `rid`) once when the logs API rejects a stale roster pair with HTTP 400 ("Character is not part of the given roster"), persisting the refreshed metadata back to MongoDB instead of failing on every run.
+
 ## 2026-12-06
 
 ### Changed

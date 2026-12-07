@@ -23,6 +23,8 @@ const BIBLE_ERROR_KIND = Object.freeze({
 const CHARACTER_NOT_FOUND_PATTERN = /^lostark\.bible has no character "/;
 const PUBLIC_LOG_DISABLED_PATTERN =
   /^(?:Bible logs API returned HTTP \d{3} - .*)?logs\s*not\s*enabled/i;
+const ROSTER_MISMATCH_PATTERN =
+  /^(?:Bible logs API returned HTTP 400 - .*)?character\s+is\s+not\s+part\s+of\s+the\s+given\s+roster/i;
 
 function errorText(error) {
   return error?.message || String(error || "");
@@ -44,6 +46,14 @@ function createBibleCharacterNotFoundError(charName) {
  */
 function isPublicLogDisabledError(error) {
   return PUBLIC_LOG_DISABLED_PATTERN.test(errorText(error));
+}
+
+/**
+ * @param {unknown} error - an Error or an error message
+ * @returns {boolean} true when the logs API rejected a stale (cid, sn, rid) pair with HTTP 400
+ */
+function isRosterMismatchError(error) {
+  return ROSTER_MISMATCH_PATTERN.test(errorText(error));
 }
 
 // The first rule that matches decides. publicLogOff comes before blocked:
@@ -68,4 +78,5 @@ module.exports = {
   classifyBibleError,
   createBibleCharacterNotFoundError,
   isPublicLogDisabledError,
+  isRosterMismatchError,
 };
