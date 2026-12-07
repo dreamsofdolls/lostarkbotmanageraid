@@ -8,11 +8,13 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ### Changed
 - Support auto-whitelist raids (Local Reader and Auto Sync public logs): Act 4 Hard no longer counts, and Belgardin Normal now does; Belgardin Solo stays out.
+- `/raid-status` and single-user view piggyback Auto Sync staleness window lowered from 30 minutes to 10 minutes (`AUTO_MANAGE_STATUS_STALE_MS`).
 
 ### Fixed
 - Auto Sync now refreshes cached `lostark.bible` character metadata (`sn`, `cid`, `rid`) once when the logs API rejects a stale roster pair with HTTP 400 ("Character is not part of the given roster"), persisting the refreshed metadata back to MongoDB instead of failing on every run.
 - Daily Auto Sync rate-limit defers now back off `15m -> 30m -> 60m` without spending normal retries and settle the day as `rate-limited` after 3 defers (counted under failed rosters in the daily summary), stopping unbounded 10-minute retry loops.
 - Daily Auto Sync background log gathering now runs sequentially (`concurrency = 1`) with a `1.5s` gap between character and paginated log requests (matching daily roster refreshes) so large rosters do not trip `lostark.bible` HTTP 429 bursts, while interactive `/raid-status` sync keeps full speed.
+- Open `/raid-status` cards now reload and redraw automatically when Bible Auto Sync, daily sync, `/raid-set`, or raid-channel clears commit (including syncs already in flight when the card opened), without touching Local Sync previews; pagination reloads also rebuild sync timestamps and cooldown labels.
 
 ## 2026-12-06
 

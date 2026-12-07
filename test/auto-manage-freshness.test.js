@@ -29,4 +29,19 @@ test("auto-manage freshness gates recent attempts from view piggyback", () => {
     ),
     true
   );
+  // Pin the 10-minute open-view Auto Sync window: 9m is fresh, 11m is stale.
+  assert.equal(
+    isAutoManageAttemptStale(
+      { lastAutoManageAttemptAt: nowMs - 9 * 60 * 1000 },
+      { nowMs }
+    ),
+    false
+  );
+  assert.equal(
+    isAutoManageAttemptStale(
+      { lastAutoManageAttemptAt: nowMs - 11 * 60 * 1000 },
+      { nowMs }
+    ),
+    true
+  );
 });

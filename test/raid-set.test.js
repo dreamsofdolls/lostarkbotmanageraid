@@ -1954,3 +1954,67 @@ test("raid channel: `final done` finishes each character in the mode it already 
   assert.equal(channelPosts.length, 1, channelPosts.join("\n"));
   assert.match(channelPosts[0], /\*\*Cyrano\*\* · Final Hard; .*\*\*Lyra\*\* · Final Normal\./);
 });
+
+test("applyRaidSetForDiscordId publishes a progress update once after commit and skips no-ops or opt-outs", async () => {
+  const { subscribeLocalSyncApplied } = require("../bot/services/local-sync/core/apply-events");
+  const events = [];
+  const unsubscribe = subscribeLocalSyncApplied("raid-set-live-user", (event) => {
+    events.push(event);
+  });
+
+  try {
+    let saveAttempts = 0;
+    const { factory, docs } = makeFactory({
+      saveWithRetry: async (operation) => {
+        saveAttempts += 1;
+        // Simulate one optimistic retry before the commit succeeds.
+        if (saveAttempts === 1) {
+          await operation();
+          saveAttempts += 1;
+        }
+        return operation();
+      },
+    });
+    seedUserAccounts(docs, "raid-set-live-user", [
+      { accountName: "Main", characters: [makeChar("Senko", 1740)] },
+    ]);
+
+    const first = await factory.applyRaidSetForDiscordId({
+      discordId: "raid-set-live-user",
+      characterName: "Senko",
+      rosterName: "Main",
+      raidMeta: KAZEROS_HARD,
+      statusType: "complete",
+      effectiveGates: ["G1"],
+    });
+    assert.equal(first.updated, true);
+    assert.deepEqual(events, [{ discordId: "raid-set-live-user", jobId: "" }]);
+
+    // No-op repeat write must not publish.
+    const repeat = await factory.applyRaidSetForDiscordId({
+      discordId: "raid-set-live-user",
+      characterName: "Senko",
+      rosterName: "Main",
+      raidMeta: KAZEROS_HARD,
+      statusType: "complete",
+      effectiveGates: ["G1"],
+    });
+    assert.equal(repeat.alreadyComplete, true);
+    assert.equal(events.length, 1);
+
+    // Local Sync apply path opts out via publishProgressEvent: false.
+    const silent = await factory.applyRaidSetForDiscordId({
+      discordId: "raid-set-live-user",
+      characterName: "Senko",
+      rosterName: "Main",
+      raidMeta: KAZEROS_HARD,
+      statusType: "complete",
+      effectiveGates: ["G2"],
+      publishProgressEvent: false,
+    });
+    assert.equal(silent.updated, true);
+    assert.equal(events.length, 1);
+  } finally {
+    unsubscribe();
+  }
+});

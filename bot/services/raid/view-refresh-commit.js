@@ -4,6 +4,9 @@ const {
   stampAutoManageAttemptFromReport,
   toPlainUserDoc,
 } = require("../auto-manage/reports/utils");
+const {
+  publishRaidProgressUpdated: defaultPublishRaidProgressUpdated,
+} = require("../local-sync/core/apply-events");
 
 /**
  * Persist one collected raid-view refresh through the shared retry boundary.
@@ -25,15 +28,17 @@ async function commitCollectedRaidViewRefresh({
   autoManageWeekResetStart,
   autoManageBibleHit,
   onAutoManageReport = null,
+  publishRaidProgressUpdated = defaultPublishRaidProgressUpdated,
 }) {
-  return saveWithRetry(async () => {
+  const committed = await saveWithRetry(async () => {
     const doc = await User.findOne({ discordId });
-    if (!doc) return null;
+    if (!doc) return { snapshot: null, shouldPublish: false };
 
     const didFreshenWeek = ensureFreshWeek(doc);
     const didRefresh = applyStaleAccountRefreshes(doc, refreshCollected);
 
     let didAutoManage = false;
+    let didAutoManageProgress = false;
     if (autoManageCollected && doc.autoManageEnabled) {
       const autoReport = applyAutoManageCollected(
         doc,
@@ -43,14 +48,22 @@ async function commitCollectedRaidViewRefresh({
       stampAutoManageAttemptFromReport(doc, autoReport, Date.now());
       onAutoManageReport?.(autoReport);
       didAutoManage = true;
+      didAutoManageProgress = true;
     } else if (autoManageBibleHit) {
       doc.lastAutoManageAttemptAt = Date.now();
       didAutoManage = true;
     }
 
     if (didFreshenWeek || didRefresh || didAutoManage) await doc.save();
-    return toPlainUserDoc(doc);
+    return {
+      snapshot: toPlainUserDoc(doc),
+      shouldPublish: didFreshenWeek || didRefresh || didAutoManageProgress,
+    };
   });
+  if (committed.shouldPublish && committed.snapshot) {
+    publishRaidProgressUpdated({ discordId });
+  }
+  return committed.snapshot;
 }
 
 module.exports = {

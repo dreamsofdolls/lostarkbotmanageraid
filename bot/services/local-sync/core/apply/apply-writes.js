@@ -34,6 +34,7 @@ async function applySingleWrite({
       requireRaidUntouched,
       requiredCompanionScope,
       currentWeekStartMs,
+      publishProgressEvent: false,
     });
     appendApplyResult(result, bucket, effectiveGates, lists);
     return result;
@@ -76,6 +77,7 @@ async function applyBatchWrites({
       requireRaidUntouched,
       requiredCompanionScope,
       currentWeekStartMs,
+      publishProgressEvent: false,
       entries: pendingWrites.map(buildBatchEntry),
     });
     for (let i = 0; i < pendingWrites.length; i += 1) {

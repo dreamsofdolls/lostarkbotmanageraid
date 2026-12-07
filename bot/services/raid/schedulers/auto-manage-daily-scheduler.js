@@ -22,6 +22,9 @@ const {
 const { createNonOverlappingIntervalRunner } = require("./scheduler-runner");
 const { normalizeName } = require("../../../utils/raid/common/shared");
 const { hasRosterAccounts } = require("../../../utils/user-doc");
+const {
+  publishRaidProgressUpdated: defaultPublishRaidProgressUpdated,
+} = require("../../local-sync/core/apply-events");
 
 // Calendar settlement limits each user to one completed run per VN day.
 // Short ticks drain due users in small batches through the shared Bible limiter.
@@ -208,10 +211,13 @@ async function persistCollectedDailyReport({
   collected,
   refreshCollected,
   applyStaleAccountRefreshes,
+  publishRaidProgressUpdated = defaultPublishRaidProgressUpdated,
 }) {
   let report = null;
   let transition = { bucket: "skipped", outcome: "superseded" };
+  let didPublishableWrite = false;
   await saveWithRetry(async () => {
+    didPublishableWrite = false;
     const { fresh, settlement } = await loadDailyCandidateSettlement({
       User,
       discordId,
@@ -242,7 +248,7 @@ async function persistCollectedDailyReport({
     report = bibleAllowed
       ? applyAutoManageCollected(fresh, weekResetStart, collected)
       : { perChar: [] };
-    applyStaleAccountRefreshes(fresh, dueRefreshes);
+    const didRosterRefresh = Boolean(applyStaleAccountRefreshes(fresh, dueRefreshes));
     const failureKindByName = new Map(refreshCollected
       .filter(entry => entry?.accountName)
       .map(entry => [normalizeName(entry.accountName), entry.failureKind]));
@@ -278,7 +284,16 @@ async function persistCollectedDailyReport({
       fresh.lastAutoManageSyncAt = nowMs;
     }
     await fresh.save();
+    didPublishableWrite =
+      didRosterRefresh
+      || (bibleAllowed && (
+        transition.outcome === AUTO_MANAGE_DAILY_OUTCOME.success
+        || report.perChar.some((entry) => !entry?.error)
+      ));
   });
+  if (didPublishableWrite) {
+    publishRaidProgressUpdated({ discordId });
+  }
   return { report, transition };
 }
 
@@ -404,6 +419,7 @@ async function syncCandidate({
       collected,
       refreshCollected,
       applyStaleAccountRefreshes,
+      publishRaidProgressUpdated: deps.publishRaidProgressUpdated,
     });
 
     return { ...persisted.transition, collected };
@@ -451,6 +467,7 @@ function createAutoManageDailySchedulerService({
   onAutoManageCollected = null,
   getBibleBackoffRemainingMs = () => 0,
   waitFn = (ms) => new Promise(resolve => setTimeout(resolve, ms)),
+  publishRaidProgressUpdated = defaultPublishRaidProgressUpdated,
   processEnv = process.env,
 }) {
   async function runAutoManageDailyTick(client, now = new Date()) {
@@ -492,6 +509,7 @@ function createAutoManageDailySchedulerService({
           collectAccountRefresh,
           applyStaleAccountRefreshes,
           waitFn,
+          publishRaidProgressUpdated,
         },
       });
       applyOutcomeCounter(counters, outcome.bucket);

@@ -474,6 +474,13 @@ function createRaidStatusCommand(deps) {
       getVisibilitySelection: selectedVisibilityEntries,
     });
 
+    const rebuildStatusUserMeta = () => {
+      statusUserMeta = buildStatusUserMeta(
+        statusState.userDoc,
+        statusUserMeta?.piggybackOutcome || null
+      );
+    };
+
     const message = messageFromEdit?.createMessageComponentCollector
       ? messageFromEdit
       : await interaction.fetchReply();
@@ -493,7 +500,11 @@ function createRaidStatusCommand(deps) {
       buildEmbedAndCanvas,
       buildComponents,
       componentRouteHandlers,
-      refreshStateIfStale: () => statusState.refreshViewerAccountsIfStale(),
+      refreshStateIfStale: async () => {
+        const reloaded = await statusState.refreshViewerAccountsIfStale();
+        if (reloaded) rebuildStatusUserMeta();
+        return reloaded;
+      },
       redrawMessage,
       onEnd: () => liveApplyRefresh?.stop(),
     });
@@ -504,12 +515,7 @@ function createRaidStatusCommand(deps) {
       getCurrentView: () => statusState.currentView,
       isSessionEnded: () => Boolean(attachedCollector?.isEnded()),
       reloadViewerAccounts,
-      rebuildStatusUserMeta: () => {
-        statusUserMeta = buildStatusUserMeta(
-          statusState.userDoc,
-          statusUserMeta?.piggybackOutcome || null
-        );
-      },
+      rebuildStatusUserMeta,
       refreshLocalSyncSnapshot,
       setLocalSyncSnapshot: (snapshot) => {
         statusState.localSyncSnapshot = snapshot;

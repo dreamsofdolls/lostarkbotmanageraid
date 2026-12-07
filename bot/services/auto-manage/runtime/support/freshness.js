@@ -1,6 +1,6 @@
 "use strict";
 
-const AUTO_MANAGE_STATUS_STALE_MS = 30 * 60 * 1000;
+const AUTO_MANAGE_STATUS_STALE_MS = 10 * 60 * 1000;
 
 function getLastAutoManageAttemptAt(userDoc) {
   return Number(userDoc?.lastAutoManageAttemptAt) || 0;

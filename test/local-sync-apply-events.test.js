@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const {
   MAX_LOCAL_SYNC_APPLY_SUBSCRIBERS_PER_USER,
   publishLocalSyncApplied,
+  publishRaidProgressUpdated,
   subscribeLocalSyncApplied,
 } = require("../bot/services/local-sync/core/apply-events");
 
@@ -44,4 +45,18 @@ test("Local Sync apply subscriptions stay bounded per roster owner", () => {
 
   for (const cleanup of cleanups) cleanup();
   assert.equal(publishLocalSyncApplied({ discordId: owner, jobId: "after-cleanup" }), 0);
+});
+
+test("publishRaidProgressUpdated notifies subscribers without a Local Sync jobId", () => {
+  const seen = [];
+  const unsubscribe = subscribeLocalSyncApplied("progress-owner", (event) => {
+    seen.push(event);
+  });
+
+  try {
+    assert.equal(publishRaidProgressUpdated({ discordId: "progress-owner" }), 1);
+    assert.deepEqual(seen, [{ discordId: "progress-owner", jobId: "" }]);
+  } finally {
+    unsubscribe();
+  }
 });

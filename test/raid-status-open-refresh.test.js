@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createRaidStatusCommand } = require("../bot/handlers/raid-status");
+const { createAutoManageSyncService } = require("../bot/services/auto-manage/runtime/sync");
 const User = require("../bot/models/user");
 const { t: translate } = require("../bot/services/i18n");
 const {
@@ -171,4 +172,192 @@ test("Bible may finish persistence after the card expires without editing the ex
     assert.equal(fixture.stats().applies, 1);
     assert.equal(fixture.stats().releases, 1);
   } finally { await fixture.cleanup(); }
+});
+
+test("an open /raid-status redraws without a click when an in-flight Bible sync commits", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const originalBaseUrl = process.env.PUBLIC_BASE_URL;
+  process.env.PUBLIC_BASE_URL = "";
+  t.after(() => {
+    if (originalBaseUrl === undefined) delete process.env.PUBLIC_BASE_URL;
+    else process.env.PUBLIC_BASE_URL = originalBaseUrl;
+  });
+
+  let databaseDoc = {
+    discordId: "inflight-viewer",
+    language: "en",
+    autoManageEnabled: true,
+    localSyncEnabled: false,
+    lastAutoManageSyncAt: 0,
+    lastAutoManageAttemptAt: 0,
+    accounts: [{
+      accountName: "Roster",
+      characters: [{
+        name: "BeforeInFlight",
+        itemLevel: 1740,
+        raids: [{ raidKey: "armoche", modeKey: "normal", raidName: "Act 4 Normal", goldReceives: true, isCompleted: false }],
+      }],
+    }],
+  };
+  t.mock.method(User, "findOne", () => {
+    const snapshot = structuredClone(databaseDoc);
+    const doc = structuredClone(snapshot);
+    Object.defineProperties(doc, {
+      save: { value: async () => { databaseDoc = structuredClone(doc); } },
+      toObject: { value: () => structuredClone(doc) },
+    });
+    return {
+      select() { return this; },
+      lean: async () => snapshot,
+      then: (resolve, reject) => Promise.resolve(doc).then(resolve, reject),
+    };
+  });
+  mockStatusSideReads(t);
+
+  const syncService = createAutoManageSyncService({
+    User,
+    saveWithRetry: fn => fn(),
+    ensureFreshWeek: () => false,
+    applyAutoManageCollected: doc => {
+      doc.accounts[0].characters[0].name = "AfterInFlight";
+      doc.accounts[0].characters[0].raids[0].isCompleted = true;
+      return { perChar: [{ applied: ["G1", "G2"] }] };
+    },
+  });
+
+  const listeners = new Map();
+  const edits = [];
+  const message = createCollectorMessage(listeners);
+  const command = createRaidStatusCommand(createStatusCommandDeps({
+    collectStaleAccountRefreshes: async () => [],
+    applyStaleAccountRefreshes: () => false,
+    getStatusRaidsForCharacter: char => char.raids,
+    weekResetStartMs: () => 0,
+    // Slot is held by an already in-flight Bible sync when /raid-status opens.
+    acquireAutoManageSyncSlot: async () => ({ acquired: false, reason: "in-flight", release: () => {} }),
+    gatherAutoManageLogsForUserDoc: async () => assert.fail("must not gather while slot is in-flight"),
+    applyAutoManageCollected: () => ({ perChar: [] }),
+    commitAutoManageCollected: syncService.commitAutoManageCollected,
+    applyAutoManageCollectedForStatus: syncService.applyAutoManageCollectedForStatus,
+    stampAutoManageAttempt: async () => {},
+  }));
+
+  try {
+    await command.handleStatusCommand({
+      user: { id: "inflight-viewer" },
+      guildId: "guild",
+      deferReply: async () => {},
+      editReply: async payload => { edits.push(payload); return message; },
+    });
+    await flushBackground();
+    assert.match(embedText(edits.at(-1)), /BeforeInFlight/);
+
+    // External in-flight sync finishes and commits to MongoDB.
+    await syncService.commitAutoManageCollected("inflight-viewer", 0, [{ ok: true }]);
+    await flushBackground();
+
+    assert.match(embedText(edits.at(-1)), /AfterInFlight/);
+    assert.doesNotMatch(embedText(edits.at(-1)), /BeforeInFlight/);
+  } finally {
+    await listeners.get("end")?.();
+  }
+});
+
+test("an external Bible commit between first read and subscribe is caught by the open reload", async t => {
+  const fixture = createFixture(t, {
+    localSync: false,
+    slowRoster: true,
+    onFirstReply: update => update(),
+  });
+  try {
+    await fixture.open();
+    await flushBackground();
+    assert.match(embedText(fixture.edits.at(-1)), /After/);
+    assert.doesNotMatch(embedText(fixture.edits.at(-1)), /Before/);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("paginate refreshStateIfStale rebuilds statusUserMeta so sync timestamps update", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const originalBaseUrl = process.env.PUBLIC_BASE_URL;
+  process.env.PUBLIC_BASE_URL = "";
+  t.after(() => {
+    if (originalBaseUrl === undefined) delete process.env.PUBLIC_BASE_URL;
+    else process.env.PUBLIC_BASE_URL = originalBaseUrl;
+  });
+
+  const oldSyncAt = 1_000_000 - 120_000;
+  const newSyncAt = 1_000_000 + 4_000;
+  let databaseDoc = {
+    discordId: "meta-refresh-viewer",
+    language: "en",
+    autoManageEnabled: true,
+    localSyncEnabled: false,
+    lastAutoManageSyncAt: oldSyncAt,
+    lastAutoManageAttemptAt: oldSyncAt,
+    accounts: [
+      { accountName: "RosterA", characters: [{ name: "CharA", itemLevel: 1740, raids: [] }] },
+      { accountName: "RosterB", characters: [{ name: "CharB", itemLevel: 1740, raids: [] }] },
+    ],
+  };
+  t.mock.method(User, "findOne", () => {
+    const snapshot = structuredClone(databaseDoc);
+    const doc = structuredClone(snapshot);
+    Object.defineProperties(doc, {
+      save: { value: async () => { databaseDoc = structuredClone(doc); } },
+      toObject: { value: () => structuredClone(doc) },
+    });
+    return {
+      select() { return this; },
+      lean: async () => snapshot,
+      then: (resolve, reject) => Promise.resolve(doc).then(resolve, reject),
+    };
+  });
+  mockStatusSideReads(t);
+
+  const listeners = new Map();
+  const edits = [];
+  const message = createCollectorMessage(listeners);
+  const command = createRaidStatusCommand(createStatusCommandDeps({
+    collectStaleAccountRefreshes: async () => [],
+    applyStaleAccountRefreshes: () => false,
+    getStatusRaidsForCharacter: char => char.raids,
+    weekResetStartMs: () => 0,
+    acquireAutoManageSyncSlot: async () => ({ acquired: false, reason: "cooldown", release: () => {} }),
+    gatherAutoManageLogsForUserDoc: async () => [],
+    applyAutoManageCollected: () => ({ perChar: [] }),
+    stampAutoManageAttempt: async () => {},
+  }));
+
+  try {
+    await command.handleStatusCommand({
+      user: { id: "meta-refresh-viewer" },
+      guildId: "guild",
+      deferReply: async () => {},
+      editReply: async payload => { edits.push(payload); return message; },
+    });
+    await flushBackground();
+    assert.ok(embedText(edits.at(-1)).includes(`<t:${Math.floor(oldSyncAt / 1000)}:R>`));
+
+    // Another process updates MongoDB directly (no local event); after >5s paginate reloads.
+    databaseDoc.lastAutoManageSyncAt = newSyncAt;
+    databaseDoc.lastAutoManageAttemptAt = newSyncAt;
+    t.mock.timers.tick(6000);
+
+    await listeners.get("collect")({
+      user: { id: "meta-refresh-viewer" },
+      customId: "status:next",
+      deferUpdate: async () => {},
+    });
+    await flushBackground();
+
+    assert.ok(
+      embedText(edits.at(-1)).includes(`<t:${Math.floor(newSyncAt / 1000)}:R>`),
+      "paginate reload must rebuild statusUserMeta so the sync timestamp updates"
+    );
+  } finally {
+    await listeners.get("end")?.();
+  }
 });

@@ -21,6 +21,9 @@ const { createRaidSetApplyService } = require("./set/apply");
 const { createRaidSetAutocompleteService } = require("./set/autocomplete");
 const { createRaidSetInputHelpers } = require("./set/command-input");
 const { createRaidSetResultResponder } = require("./set/command-result");
+const {
+  publishRaidProgressUpdated: defaultPublishRaidProgressUpdated,
+} = require("../../services/local-sync/core/apply-events");
 
 // Local Sync passes the week start its clears were filtered against. When a
 // weekly reset has passed since then, the attempt would stamp those clears
@@ -43,6 +46,7 @@ function createRaidSetCommand(deps) {
     createCharacterId,
     loadUserForAutocomplete,
     loadAccountsRegisteredBy = async () => [],
+    publishRaidProgressUpdated = defaultPublishRaidProgressUpdated,
     loadCachedUserForAutocomplete = loadUserForAutocomplete,
     loadCachedAccountsRegisteredBy = loadAccountsRegisteredBy,
     getAccessibleAccounts = defaultGetAccessibleAccounts,
@@ -148,14 +152,17 @@ function createRaidSetCommand(deps) {
     requireRaidUntouched,
     requiredCompanionScope,
     currentWeekStartMs,
+    publishProgressEvent = true,
   }) {
     const refusedResults = (flag) => entries.map((entry) => ({
       ...makeRaidSetResult(entry?.raidMeta),
       [flag]: true,
     }));
     let results = [];
+    let didCommit = false;
     await saveWithRetry(async () => {
       results = [];
+      didCommit = false;
       const userDoc = await User.findOne({ discordId });
       if (!userDoc) {
         results = refusedResults("noRoster");
@@ -187,8 +194,14 @@ function createRaidSetCommand(deps) {
         if (result.updated) didUpdate = true;
       }
 
-      if (didUpdate) await userDoc.save();
+      if (didUpdate) {
+        await userDoc.save();
+        didCommit = true;
+      }
     });
+    if (didCommit && publishProgressEvent) {
+      publishRaidProgressUpdated({ discordId });
+    }
     return results;
   }
 
@@ -237,6 +250,7 @@ function createRaidSetCommand(deps) {
     requireRaidUntouched = false,
     requiredCompanionScope = null,
     currentWeekStartMs = 0,
+    publishProgressEvent = true,
   }) {
     const [result] = await applyRaidSetEntries({
       discordId,
@@ -245,6 +259,7 @@ function createRaidSetCommand(deps) {
       requireRaidUntouched,
       requiredCompanionScope,
       currentWeekStartMs,
+      publishProgressEvent,
     });
     return result;
   }
@@ -273,6 +288,7 @@ function createRaidSetCommand(deps) {
     requireRaidUntouched = false,
     requiredCompanionScope = null,
     currentWeekStartMs = 0,
+    publishProgressEvent = true,
   }) {
     return applyRaidSetEntries({
       discordId,
@@ -281,6 +297,7 @@ function createRaidSetCommand(deps) {
       requireRaidUntouched,
       requiredCompanionScope,
       currentWeekStartMs,
+      publishProgressEvent,
     });
   }
 

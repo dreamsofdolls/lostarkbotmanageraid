@@ -92,8 +92,20 @@ function publishLocalSyncApplied(event) {
   return snapshot.length;
 }
 
+/**
+ * Notify active views that one owner's raid progress or roster state
+ * committed outside Local Sync. Publishes without a jobId so open Local Sync
+ * previews stay untouched while rosters and sync metadata reload.
+ * @param {{discordId: string}} event
+ * @returns {number} Number of active listeners notified.
+ */
+function publishRaidProgressUpdated(event) {
+  return publishLocalSyncApplied({ discordId: event?.discordId });
+}
+
 module.exports = {
   MAX_LOCAL_SYNC_APPLY_SUBSCRIBERS_PER_USER,
   publishLocalSyncApplied,
+  publishRaidProgressUpdated,
   subscribeLocalSyncApplied,
 };

@@ -6,6 +6,9 @@ const {
   toPlainUserDoc,
 } = require("../reports/utils");
 const { hasRosterAccounts } = require("../../../utils/user-doc");
+const {
+  publishRaidProgressUpdated: defaultPublishRaidProgressUpdated,
+} = require("../../local-sync/core/apply-events");
 
 function createAutoManageSyncService(deps) {
   const {
@@ -14,6 +17,7 @@ function createAutoManageSyncService(deps) {
     ensureFreshWeek,
     applyAutoManageCollected,
     onAutoManageCollected = null,
+    publishRaidProgressUpdated = defaultPublishRaidProgressUpdated,
   } = deps;
 
   async function commitAutoManageCollected(
@@ -60,11 +64,17 @@ function createAutoManageSyncService(deps) {
       };
     });
 
+    const didCommitProgress =
+      committed?.status === "synced-with-delta" || committed?.status === "synced-no-delta";
+    if (didCommitProgress) {
+      publishRaidProgressUpdated({ discordId });
+    }
+
     if (
       typeof onAutoManageCollected === "function"
       && Array.isArray(collected)
       && collected.length > 0
-      && (committed?.status === "synced-with-delta" || committed?.status === "synced-no-delta")
+      && didCommitProgress
     ) {
       void Promise.resolve(onAutoManageCollected({
         discordId,
