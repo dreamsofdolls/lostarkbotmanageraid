@@ -22,11 +22,11 @@ const BARD_Z1_BUFF_IDS = Object.freeze(["211400", "211410", "211420"]);
 const BARD_Z2_BUFF_IDS = Object.freeze(["214022", "214025", "214028"]);
 
 const ELIGIBLE_RAID_MODES = Object.freeze(new Set([
-  "armoche::hard",
   "kazeros::hard",
   "serca::hard",
   "serca::nightmare",
   "horizon::nightmare",
+  "belgardin::normal",
   "belgardin::hard",
   "belgardin::nightmare",
 ]));
@@ -46,6 +46,7 @@ const KNOWN_DPS_SPECS_ON_SUPPORT_CLASSES = Object.freeze(new Set([
 ]));
 
 const DIFFICULTY_ALIASES = Object.freeze({
+  normal: "Normal",
   hard: "Hard",
   nightmare: "Nightmare",
   nm: "Nightmare",

@@ -254,3 +254,61 @@ test("querySupportBuffCandidates decompresses gzipped damage_stats for Bard clea
     z2: { b1: 0, b2: 12, b3: 737 },
   });
 });
+
+test("querySupportBuffCandidates counts Belgardin Normal, and drops Act 4 Hard and Belgardin Solo", async () => {
+  const { querySupportBuffCandidates } = await import("../web/js/sync/support-buff-query.js");
+  const queries = [];
+  const sqlite = {
+    async exec(_db, sql, onRow) {
+      queries.push(sql);
+      if (sql.includes("PRAGMA table_info(entity)")) {
+        for (const col of [
+          "encounter_id", "name", "class", "spec", "entity_type", "is_dead",
+          "dps", "support_ap", "support_brand", "support_identity",
+        ]) {
+          onRow([0, col, "REAL", 0, null, 0]);
+        }
+        return;
+      }
+      if (sql.includes("PRAGMA table_info(encounter)")) {
+        for (const col of ["id", "misc"]) onRow([0, col, "TEXT", 0, null, 0]);
+        return;
+      }
+      if (sql.includes("PRAGMA table_info(encounter_preview)")) {
+        for (const col of ["id", "current_boss", "fight_start", "difficulty", "cleared"]) {
+          onRow([0, col, "TEXT", 0, null, 0]);
+        }
+        return;
+      }
+      if (sql.includes('FROM "encounter_preview"')) {
+        onRow([30001, "Belgardin, Arbiter of Death", "Normal", 2000]);
+        onRow([30002, "Armoche, Sentinel of the Abyss", "Hard", 2100]);
+        onRow([30003, "Belgardin, Arbiter of Death", "Solo", 2200]);
+        return;
+      }
+      if (sql.includes('FROM "encounter" WHERE "id" IN')) {
+        onRow([30001, JSON.stringify({ partyInfo: { 0: ["Aurelia", "D1", "D2", "D3"] } })]);
+        return;
+      }
+      if (sql.includes('FROM "entity"')) {
+        onRow([30001, "Aurelia", "Paladin", "Blessed Aura", 0, 5_000_000, 0.2, 0.2, 0.2]);
+        onRow([30001, "D1", "Slayer", "Punisher", 0, 100_000_000, 0.96, 0.98, 0.78]);
+        onRow([30001, "D2", "Breaker", "Asura", 0, 110_000_000, 0.97, 0.99, 0.81]);
+        onRow([30001, "D3", "Souleater", "Night's Edge", 0, 105_000_000, 0.95, 0.97, 0.80]);
+      }
+    },
+  };
+  const gates = {
+    "Belgardin, Arbiter of Death": { raidKey: "belgardin", gate: "G1" },
+    "Armoche, Sentinel of the Abyss": { raidKey: "armoche", gate: "G2" },
+  };
+
+  const result = await querySupportBuffCandidates(sqlite, 1, {
+    currentWeekStartMs: 1000,
+    resolveRaidGate: (boss, diff) => (gates[boss] ? { ...gates[boss], difficulty: diff.toLowerCase() } : null),
+  });
+
+  const listing = queries.find((sql) => sql.includes('FROM "encounter_preview"'));
+  assert.ok(listing.includes("'normal'"), "the listing query reads Normal clears");
+  assert.deepEqual(result.candidates.map((entry) => [entry.encounterId, entry.gate]), [[30001, "G1"]]);
+});

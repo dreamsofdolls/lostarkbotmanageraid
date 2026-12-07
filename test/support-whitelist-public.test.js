@@ -694,3 +694,20 @@ test("production wiring (createPublicSupportWhitelistWiring + commitAutoManageCo
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("Phase 2 pre-filter counts Belgardin Normal, and drops Act 4 Hard and Belgardin Solo", () => {
+  const weekResetMs = Date.UTC(2026, 11, 2, 10, 0, 0);
+  const inWeekMs = Date.UTC(2026, 11, 6, 12, 0, 0);
+  const selected = selectEligiblePublicEncounterIds(
+    [{
+      logs: [
+        { id: "belNor", boss: "Belgardin, Arbiter of Death", difficulty: "Normal", timestamp: inWeekMs, isBus: false },
+        { id: "act4Hard", boss: "Armoche, Sentinel of the Abyss", difficulty: "Hard", timestamp: inWeekMs, isBus: false },
+        { id: "belSolo", boss: "Phaetus An Kragma", difficulty: "Solo", timestamp: inWeekMs, isBus: false },
+        { id: "belHard", boss: "Phaetus An Kragma", difficulty: "Hard", timestamp: inWeekMs, isBus: false },
+      ],
+    }],
+    { weekResetStartMs: weekResetMs, resolveRaidGate: getRaidGateForBoss }
+  );
+  assert.deepEqual(selected.encounterIds, ["belNor", "belHard"]);
+});

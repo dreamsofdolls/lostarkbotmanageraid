@@ -16,7 +16,10 @@ const ANONYMOUS_NAME_PATTERN = /#\d+\s*$/;
 export const BARD_Z1_BUFF_IDS = Object.freeze(["211400", "211410", "211420"]);
 export const BARD_Z2_BUFF_IDS = Object.freeze(["214022", "214025", "214028"]);
 
+// Normal is listed for Belgardin Normal only; ELIGIBLE_RAID_MODES drops other
+// raids' Normal clears after the read.
 const ELIGIBLE_DIFFICULTY_SQL_VALUES = Object.freeze([
+  "normal",
   "hard",
   "nightmare",
   "nm",
@@ -25,11 +28,11 @@ const ELIGIBLE_DIFFICULTY_SQL_VALUES = Object.freeze([
 ]);
 
 const ELIGIBLE_RAID_MODES = Object.freeze(new Set([
-  "armoche::hard",
   "kazeros::hard",
   "serca::hard",
   "serca::nightmare",
   "horizon::nightmare",
+  "belgardin::normal",
   "belgardin::hard",
   "belgardin::nightmare",
 ]));
@@ -141,7 +144,8 @@ function buildEncounterSourceConfig(table, cols) {
 }
 
 /**
- * Build SQL selecting cleared Hard/Nightmare encounter ids within the week.
+ * Build SQL selecting cleared Normal/Hard/Nightmare encounter ids within the week
+ * (Normal only for Belgardin; the raid-mode check drops the rest).
  * @param {{ tableSql: string, idSql: string, bossSql: string, tsSql: string, diffSql: string, clearedSql: string, limit?: number }} params
  * @returns {string}
  */
@@ -456,7 +460,7 @@ function chunkIds(ids) {
 }
 
 /**
- * Query a checkpointed LOA Logs SQLite database for eligible Hard/Nightmare
+ * Query a checkpointed LOA Logs SQLite database for eligible endgame
  * support candidates from the active raid week.
  * @param {object} sqlite3 - wa-sqlite API instance
  * @param {number} db - open database handle

@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-07
+
+### Changed
+- Support auto-whitelist raids (Local Reader and Auto Sync public logs): Act 4 Hard no longer counts, and Belgardin Normal now does; Belgardin Solo stays out.
+
 ## 2026-12-06
 
 ### Changed
