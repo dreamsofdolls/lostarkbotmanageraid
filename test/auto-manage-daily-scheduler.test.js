@@ -1229,9 +1229,86 @@ test("a rate-limited refresh hands its attempt back and stops the batch", async 
   assert.equal(doc.saves, 1);
   assert.equal(doc.autoManageDailyAttemptCount, 0, "a Bible throttle does not use up a retry");
   assert.equal(doc.lastAutoManageDailyOutcome, AUTO_MANAGE_DAILY_OUTCOME.rateLimited);
-  assert.equal(doc.autoManageDailyNextAttemptAt, null);
+  assert.equal(doc.autoManageDailyNextAttemptAt, now.getTime() + 15 * 60 * 1000);
+  assert.equal(doc.autoManageDailyRateLimitDeferCount, 1);
   assert.equal(doc.autoManageDailyLeaseToken, "");
   assert.equal(doc.lastAutoManageDailyFinishedDayKey, undefined);
+});
+
+test("a user that always hits HTTP 429 backs off and stops being claimed after the daily defer cap", async () => {
+  const startMs = Date.parse("2026-10-02T17:05:00.000Z");
+  const targetDayKey = getAutoManageDailyContext(new Date(startMs)).targetDayKey;
+  const doc = {
+    discordId: "throttled",
+    autoManageEnabled: true,
+    localSyncEnabled: false,
+    accounts: [{ accountName: "Imissherbro", lastRefreshedAt: startMs, characters: [{ name: "Imissherbro" }] }],
+    async save() { this.saves = (this.saves || 0) + 1; },
+  };
+  let claims = 0;
+  const isAvailable = (nowMs) =>
+    doc.lastAutoManageDailyFinishedDayKey !== targetDayKey
+    && (!doc.autoManageDailyLeaseUntil || doc.autoManageDailyLeaseUntil <= nowMs)
+    && (!doc.autoManageDailyNextAttemptAt || doc.autoManageDailyNextAttemptAt <= nowMs);
+
+  let currentNowMs = startMs;
+  const dynamicUser = {
+    find: () => createFindChain(isAvailable(currentNowMs) ? [{ discordId: "throttled" }] : [])(),
+    findOne: async () => doc,
+    updateOne: async (_filter, update) => {
+      if (!isAvailable(currentNowMs)) return { modifiedCount: 0 };
+      claims += 1;
+      Object.assign(doc, update.$set);
+      return { modifiedCount: 1 };
+    },
+  };
+  const liveService = createAutoManageDailySchedulerService({
+    User: dynamicUser,
+    saveWithRetry: operation => operation(),
+    ensureFreshWeek: () => {},
+    weekResetStartMs: () => 0,
+    acquireAutoManageSyncSlot: async () => ({ acquired: true, release: () => {} }),
+    gatherAutoManageLogsForUserDoc: async () => [{ error: "Bible logs API returned HTTP 429" }],
+    applyAutoManageCollected: () => ({ perChar: [{ error: "Bible logs API returned HTTP 429" }] }),
+    collectAccountRefresh: async () => assert.fail("fresh account should not refresh"),
+    applyStaleAccountRefreshes: () => {},
+    processEnv: {},
+  });
+
+  // 1st attempt at T+0 -> deferred 15m
+  await liveService.runAutoManageDailyTick({}, new Date(currentNowMs));
+  assert.equal(claims, 1);
+  assert.equal(doc.autoManageDailyNextAttemptAt, startMs + 15 * 60 * 1000);
+
+  // T+10m (before 15m) -> not claimed
+  currentNowMs = startMs + 10 * 60 * 1000;
+  await liveService.runAutoManageDailyTick({}, new Date(currentNowMs));
+  assert.equal(claims, 1);
+
+  // 2nd attempt at T+15m -> deferred 30m
+  currentNowMs = startMs + 15 * 60 * 1000;
+  await liveService.runAutoManageDailyTick({}, new Date(currentNowMs));
+  assert.equal(claims, 2);
+  assert.equal(doc.autoManageDailyNextAttemptAt, currentNowMs + 30 * 60 * 1000);
+
+  // 3rd attempt at T+45m -> deferred 60m
+  currentNowMs += 30 * 60 * 1000;
+  await liveService.runAutoManageDailyTick({}, new Date(currentNowMs));
+  assert.equal(claims, 3);
+  assert.equal(doc.autoManageDailyNextAttemptAt, currentNowMs + 60 * 60 * 1000);
+
+  // 4th attempt at T+105m -> hits daily cap and settles as rate-limited
+  currentNowMs += 60 * 60 * 1000;
+  await liveService.runAutoManageDailyTick({}, new Date(currentNowMs));
+  assert.equal(claims, 4);
+  assert.equal(doc.lastAutoManageDailyFinishedDayKey, targetDayKey);
+  assert.equal(doc.lastAutoManageDailyOutcome, AUTO_MANAGE_DAILY_OUTCOME.rateLimited);
+  assert.equal(doc.autoManageDailyNextAttemptAt, null);
+
+  // Later ticks the same day never claim this user again
+  currentNowMs += 2 * 60 * 60 * 1000;
+  await liveService.runAutoManageDailyTick({}, new Date(currentNowMs));
+  assert.equal(claims, 4);
 });
 
 test("a tick starts no roster while the Bible backoff is active", async () => {

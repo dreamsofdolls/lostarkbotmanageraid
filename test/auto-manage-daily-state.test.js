@@ -7,6 +7,8 @@ const {
   AUTO_MANAGE_DAILY_LEASE_MS,
   AUTO_MANAGE_DAILY_RETRY_DELAYS_MS,
   AUTO_MANAGE_DAILY_MAX_ATTEMPTS,
+  AUTO_MANAGE_DAILY_RATE_LIMIT_DELAYS_MS,
+  AUTO_MANAGE_DAILY_MAX_RATE_LIMIT_DEFERS,
   AUTO_MANAGE_DAILY_OUTCOME,
   buildAutoManageDailyAvailabilityFilter,
   getNextAutoManageDailyAttemptCount,
@@ -14,6 +16,7 @@ const {
   ownsAutoManageDailyLease,
   resetAutoManageDailyState,
   applyAutoManageDailyReportState,
+  deferAutoManageDailyAttempt,
 } = require("../bot/services/auto-manage/runtime/support/daily-state");
 
 const TARGET_DAY = "2026-07-13";
@@ -283,4 +286,83 @@ test("transient failures back off and finish only after bounded exhaustion", () 
   );
   assert.equal(exhaustedDoc.lastAutoManageDailyFinishedDayKey, TARGET_DAY);
   assert.equal(exhaustedDoc.autoManageDailyNextAttemptAt, null);
+});
+
+test("rate-limit defers back off 15m -> 30m -> 60m without spending a retry and settle after the daily cap", () => {
+  assert.deepEqual(AUTO_MANAGE_DAILY_RATE_LIMIT_DELAYS_MS, [
+    15 * 60 * 1000,
+    30 * 60 * 1000,
+    60 * 60 * 1000,
+  ]);
+  assert.equal(AUTO_MANAGE_DAILY_MAX_RATE_LIMIT_DEFERS, 3);
+
+  const doc = {
+    lastAutoManageDailyAttemptDayKey: TARGET_DAY,
+    autoManageDailyAttemptCount: 1,
+    autoManageDailyLeaseDayKey: TARGET_DAY,
+    autoManageDailyLeaseUntil: NOW_MS + 1000,
+    autoManageDailyLeaseToken: "lease-1",
+  };
+
+  let clock = NOW_MS;
+  for (let i = 0; i < AUTO_MANAGE_DAILY_MAX_RATE_LIMIT_DEFERS; i += 1) {
+    const transition = deferAutoManageDailyAttempt(doc, 1, {
+      targetDayKey: TARGET_DAY,
+      nowMs: clock,
+    });
+
+    assert.equal(transition.bucket, "skipped");
+    assert.equal(transition.outcome, AUTO_MANAGE_DAILY_OUTCOME.rateLimited);
+    assert.equal(
+      transition.nextAttemptAt,
+      clock + AUTO_MANAGE_DAILY_RATE_LIMIT_DELAYS_MS[i]
+    );
+    assert.equal(doc.autoManageDailyAttemptCount, 0, "throttle never spends a normal retry");
+    assert.equal(doc.autoManageDailyNextAttemptAt, transition.nextAttemptAt);
+    assert.equal(doc.autoManageDailyRateLimitDeferDayKey, TARGET_DAY);
+    assert.equal(doc.autoManageDailyRateLimitDeferCount, i + 1);
+    assert.equal(doc.lastAutoManageDailyFinishedDayKey, undefined);
+    assert.equal(doc.autoManageDailyLeaseToken, "");
+    clock = transition.nextAttemptAt;
+  }
+
+  const settled = deferAutoManageDailyAttempt(doc, 1, {
+    targetDayKey: TARGET_DAY,
+    nowMs: clock,
+  });
+
+  assert.equal(settled.bucket, "retry-exhausted");
+  assert.equal(settled.outcome, AUTO_MANAGE_DAILY_OUTCOME.rateLimited);
+  assert.equal(settled.nextAttemptAt, null);
+  assert.equal(doc.lastAutoManageDailyFinishedDayKey, TARGET_DAY);
+  assert.equal(doc.lastAutoManageDailyFinishedAt, clock);
+  assert.equal(doc.lastAutoManageDailyOutcome, AUTO_MANAGE_DAILY_OUTCOME.rateLimited);
+  assert.equal(doc.autoManageDailyNextAttemptAt, null);
+  assert.equal(doc.autoManageDailyRateLimitDeferDayKey, "");
+  assert.equal(doc.autoManageDailyRateLimitDeferCount, 0);
+});
+
+test("rate-limit defer budget resets on a new VN target day and on manual state reset", () => {
+  const doc = {
+    autoManageDailyRateLimitDeferDayKey: TARGET_DAY,
+    autoManageDailyRateLimitDeferCount: AUTO_MANAGE_DAILY_MAX_RATE_LIMIT_DEFERS,
+  };
+  const nextDay = "2026-07-14";
+  const transition = deferAutoManageDailyAttempt(doc, 1, {
+    targetDayKey: nextDay,
+    nowMs: NOW_MS,
+  });
+
+  assert.equal(transition.bucket, "skipped");
+  assert.equal(doc.autoManageDailyRateLimitDeferDayKey, nextDay);
+  assert.equal(doc.autoManageDailyRateLimitDeferCount, 1);
+  assert.equal(
+    doc.autoManageDailyNextAttemptAt,
+    NOW_MS + AUTO_MANAGE_DAILY_RATE_LIMIT_DELAYS_MS[0]
+  );
+  assert.equal(doc.lastAutoManageDailyFinishedDayKey, undefined);
+
+  resetAutoManageDailyState(doc);
+  assert.equal(doc.autoManageDailyRateLimitDeferDayKey, "");
+  assert.equal(doc.autoManageDailyRateLimitDeferCount, 0);
 });

@@ -11,6 +11,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ### Fixed
 - Auto Sync now refreshes cached `lostark.bible` character metadata (`sn`, `cid`, `rid`) once when the logs API rejects a stale roster pair with HTTP 400 ("Character is not part of the given roster"), persisting the refreshed metadata back to MongoDB instead of failing on every run.
+- Daily Auto Sync rate-limit defers now back off `15m -> 30m -> 60m` without spending normal retries and settle the day as `rate-limited` after 3 defers (counted under failed rosters in the daily summary), stopping unbounded 10-minute retry loops.
 
 ## 2026-12-06
 

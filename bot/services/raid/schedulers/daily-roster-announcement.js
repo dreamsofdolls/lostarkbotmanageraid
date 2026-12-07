@@ -82,7 +82,7 @@ function buildDailyRosterSummaryPipeline(targetDayKey) {
         rosterCount: { $sum: { $size: { $ifNull: ["$accounts", []] } } },
         syncedCount: { $sum: isOutcome(["success"]) },
         settledCount: { $sum: isOutcome(["all-private", "no-actionable"]) },
-        retryExhaustedCount: { $sum: isOutcome(["retry-exhausted"]) },
+        retryExhaustedCount: { $sum: isOutcome(["retry-exhausted", "rate-limited"]) },
       },
     },
     { $project: { _id: 0 } },

@@ -202,6 +202,10 @@ test("daily roster summary counts users and rosters in Mongo instead of loading 
     pipeline[1].$group.settledCount.$sum.$cond[0].$in[1],
     ["all-private", "no-actionable"]
   );
+  assert.deepEqual(
+    pipeline[1].$group.retryExhaustedCount.$sum.$cond[0].$in[1],
+    ["retry-exhausted", "rate-limited"]
+  );
 });
 
 test("overlapping replicas claim once and post one aggregate completion", async () => {

@@ -213,6 +213,8 @@ const userSchema = new mongoose.Schema(
     // no-actionable terminal result, or bounded transient retry exhaustion.
     lastAutoManageDailyAttemptDayKey: { type: String, default: "" },
     autoManageDailyAttemptCount: { type: Number, default: 0 },
+    autoManageDailyRateLimitDeferDayKey: { type: String, default: "" },
+    autoManageDailyRateLimitDeferCount: { type: Number, default: 0 },
     autoManageDailyNextAttemptAt: { type: Number, default: null },
     autoManageDailyLeaseDayKey: { type: String, default: "" },
     autoManageDailyLeaseUntil: { type: Number, default: null },

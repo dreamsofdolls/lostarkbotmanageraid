@@ -19,6 +19,13 @@ const AUTO_MANAGE_DAILY_RETRY_DELAYS_MS = Object.freeze([
 ]);
 const AUTO_MANAGE_DAILY_MAX_ATTEMPTS =
   AUTO_MANAGE_DAILY_RETRY_DELAYS_MS.length + 1;
+const AUTO_MANAGE_DAILY_RATE_LIMIT_DELAYS_MS = Object.freeze([
+  15 * 60 * 1000,
+  30 * 60 * 1000,
+  60 * 60 * 1000,
+]);
+const AUTO_MANAGE_DAILY_MAX_RATE_LIMIT_DEFERS =
+  AUTO_MANAGE_DAILY_RATE_LIMIT_DELAYS_MS.length;
 
 const AUTO_MANAGE_DAILY_OUTCOME = Object.freeze({
   inFlight: "in-flight",
@@ -117,9 +124,15 @@ function clearAutoManageDailyLease(userDoc) {
   userDoc.autoManageDailyLeaseToken = "";
 }
 
+function clearAutoManageDailyRateLimitDefer(userDoc) {
+  userDoc.autoManageDailyRateLimitDeferDayKey = "";
+  userDoc.autoManageDailyRateLimitDeferCount = 0;
+}
+
 /** Reset daily backoff and settlement state, invalidating any worker from before the user's reset. */
 function resetAutoManageDailyState(userDoc) {
   clearAutoManageDailyLease(userDoc);
+  clearAutoManageDailyRateLimitDefer(userDoc);
   userDoc.lastAutoManageDailyAttemptDayKey = "";
   userDoc.autoManageDailyAttemptCount = 0;
   userDoc.autoManageDailyNextAttemptAt = null;
@@ -128,18 +141,21 @@ function resetAutoManageDailyState(userDoc) {
   userDoc.lastAutoManageDailyOutcome = "";
 }
 
+const FINISH_BUCKET_BY_OUTCOME = new Map([
+  [AUTO_MANAGE_DAILY_OUTCOME.success, "synced"],
+  [AUTO_MANAGE_DAILY_OUTCOME.retryExhausted, "retry-exhausted"],
+  [AUTO_MANAGE_DAILY_OUTCOME.rateLimited, "retry-exhausted"],
+]);
+
 function finishAutoManageDailyAttempt(userDoc, targetDayKey, outcome, nowMs) {
-  let bucket = "settled";
-  if (outcome === AUTO_MANAGE_DAILY_OUTCOME.success) bucket = "synced";
-  else if (outcome === AUTO_MANAGE_DAILY_OUTCOME.retryExhausted) {
-    bucket = "retry-exhausted";
-  }
+  const bucket = FINISH_BUCKET_BY_OUTCOME.get(outcome) || "settled";
 
   userDoc.lastAutoManageDailyFinishedDayKey = targetDayKey;
   userDoc.lastAutoManageDailyFinishedAt = nowMs;
   userDoc.lastAutoManageDailyOutcome = outcome;
   userDoc.autoManageDailyNextAttemptAt = null;
   clearAutoManageDailyLease(userDoc);
+  clearAutoManageDailyRateLimitDefer(userDoc);
   return {
     bucket,
     outcome,
@@ -232,19 +248,52 @@ function applyAutoManageDailyReportState({
 }
 
 /**
- * Hand a claimed attempt back after Bible rate limiting. The throttle is not
- * the user's doing, so it must not use up one of their bounded retries; the
- * user stays due and the next tick after the backoff tries again.
+ * Hand a claimed attempt back after Bible rate limiting with escalating
+ * backoff and a per-day cap. Throttling does not spend a normal retry, but
+ * hitting the daily defer cap settles the day as rate-limited so one roster
+ * cannot spin every tick all day or block the daily summary.
  * @param {object} userDoc - the leased document
  * @param {number} attemptCount - the attempt number the claim wrote
- * @returns {{bucket: string, outcome: string, nextAttemptAt: null}}
+ * @param {{targetDayKey?: string, nowMs?: number}} [options]
+ * @returns {{bucket: string, outcome: string, nextAttemptAt: number|null}}
  */
-function deferAutoManageDailyAttempt(userDoc, attemptCount) {
+function deferAutoManageDailyAttempt(
+  userDoc,
+  attemptCount,
+  {
+    targetDayKey = userDoc?.autoManageDailyLeaseDayKey ||
+      userDoc?.lastAutoManageDailyAttemptDayKey ||
+      "",
+    nowMs = Date.now(),
+  } = {}
+) {
   userDoc.autoManageDailyAttemptCount = Math.max(0, attemptCount - 1);
+  const previousDefers =
+    targetDayKey && userDoc.autoManageDailyRateLimitDeferDayKey === targetDayKey
+      ? Math.max(0, Number(userDoc.autoManageDailyRateLimitDeferCount) || 0)
+      : 0;
+
+  if (targetDayKey && previousDefers >= AUTO_MANAGE_DAILY_MAX_RATE_LIMIT_DEFERS) {
+    return finishAutoManageDailyAttempt(
+      userDoc,
+      targetDayKey,
+      AUTO_MANAGE_DAILY_OUTCOME.rateLimited,
+      nowMs
+    );
+  }
+
+  const delayMs = AUTO_MANAGE_DAILY_RATE_LIMIT_DELAYS_MS[previousDefers];
+  const nextAttemptAt = nowMs + delayMs;
+  userDoc.autoManageDailyRateLimitDeferDayKey = targetDayKey;
+  userDoc.autoManageDailyRateLimitDeferCount = previousDefers + 1;
   userDoc.lastAutoManageDailyOutcome = AUTO_MANAGE_DAILY_OUTCOME.rateLimited;
-  userDoc.autoManageDailyNextAttemptAt = null;
+  userDoc.autoManageDailyNextAttemptAt = nextAttemptAt;
   clearAutoManageDailyLease(userDoc);
-  return { bucket: "skipped", outcome: AUTO_MANAGE_DAILY_OUTCOME.rateLimited, nextAttemptAt: null };
+  return {
+    bucket: "skipped",
+    outcome: AUTO_MANAGE_DAILY_OUTCOME.rateLimited,
+    nextAttemptAt,
+  };
 }
 
 function releaseAutoManageDailyLeaseWithoutFinishing(
@@ -260,6 +309,8 @@ module.exports = {
   AUTO_MANAGE_DAILY_LEASE_MS,
   AUTO_MANAGE_DAILY_RETRY_DELAYS_MS,
   AUTO_MANAGE_DAILY_MAX_ATTEMPTS,
+  AUTO_MANAGE_DAILY_RATE_LIMIT_DELAYS_MS,
+  AUTO_MANAGE_DAILY_MAX_RATE_LIMIT_DEFERS,
   AUTO_MANAGE_DAILY_OUTCOME,
   buildAutoManageDailyAvailabilityFilter,
   getNextAutoManageDailyAttemptCount,

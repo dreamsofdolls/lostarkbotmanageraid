@@ -260,7 +260,10 @@ async function persistCollectedDailyReport({
     const rateLimited = refreshCollected.some(entry => entry?.failureKind === BIBLE_ERROR_KIND.rateLimit)
       || dailyReport.perChar.some(entry => entry.error && classifyBibleError(entry.error) === BIBLE_ERROR_KIND.rateLimit);
     transition = rateLimited
-      ? deferAutoManageDailyAttempt(fresh, attemptCount)
+      ? deferAutoManageDailyAttempt(fresh, attemptCount, {
+        targetDayKey: dailyContext.targetDayKey,
+        nowMs,
+      })
       : applyAutoManageDailyReportState({
         userDoc: fresh,
         report: dailyReport,
