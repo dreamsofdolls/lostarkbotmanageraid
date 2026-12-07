@@ -1,0 +1,51 @@
+/**
+ * models/publicSupportWhitelistState.js
+ * Persistent state for Phase 2 public Bible support auto-whitelist:
+ *   - PublicSupportSeenEncounter: guild-wide per-encounter dedupe (14-day TTL)
+ *   - PublicSupportDailyBudget: global VN-day proposal counter (survives restarts)
+ */
+
+"use strict";
+
+const mongoose = require("mongoose");
+
+const seenEncounterSchema = new mongoose.Schema(
+  {
+    encounterId: { type: String, required: true, unique: true, index: true },
+    outcome: { type: String, required: true },
+    expiresAt: { type: Date, required: true },
+  },
+  {
+    timestamps: true,
+    collection: "publicsupportseenencounters",
+  }
+);
+
+seenEncounterSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+const dailyBudgetSchema = new mongoose.Schema(
+  {
+    dayKey: { type: String, required: true, unique: true, index: true },
+    proposedCount: { type: Number, default: 0, min: 0 },
+    expiresAt: { type: Date, required: true },
+  },
+  {
+    timestamps: true,
+    collection: "publicsupportdailybudgets",
+  }
+);
+
+dailyBudgetSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+const PublicSupportSeenEncounter =
+  mongoose.models.PublicSupportSeenEncounter ||
+  mongoose.model("PublicSupportSeenEncounter", seenEncounterSchema);
+
+const PublicSupportDailyBudget =
+  mongoose.models.PublicSupportDailyBudget ||
+  mongoose.model("PublicSupportDailyBudget", dailyBudgetSchema);
+
+module.exports = {
+  PublicSupportSeenEncounter,
+  PublicSupportDailyBudget,
+};

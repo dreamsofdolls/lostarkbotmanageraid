@@ -51,6 +51,7 @@ function createAutoManageCoreService({
   ensureAssignedRaids,
   bibleLimiter,
   getAutoManageCooldownMs = getAutoManageCooldownMsDefault,
+  onAutoManageCollected = null,
 }) {
   const {
     fetchBibleCharacterMetaWithLimiter,
@@ -174,6 +175,19 @@ function createAutoManageCoreService({
       await fresh.save();
       savedDoc = fresh;
     });
+
+    if (
+      typeof onAutoManageCollected === "function"
+      && savedDoc
+      && Array.isArray(collected)
+      && collected.length > 0
+    ) {
+      void Promise.resolve(onAutoManageCollected({
+        discordId,
+        weekResetStart,
+        collected,
+      })).catch(() => {});
+    }
 
     return { report: finalReport, userDoc: savedDoc };
   }

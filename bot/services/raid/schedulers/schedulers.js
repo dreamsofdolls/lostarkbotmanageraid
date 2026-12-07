@@ -61,6 +61,7 @@ function createRaidSchedulerService({
   applyAutoManageCollected,
   collectAccountRefresh,
   applyStaleAccountRefreshes,
+  onAutoManageCollected = null,
   getBibleBackoffRemainingMs,
 }) {
   const sideTaskResetService = createSideTaskResetService({
@@ -113,6 +114,7 @@ function createRaidSchedulerService({
     collectAccountRefresh,
     applyStaleAccountRefreshes,
     notifyDailyRosterSync,
+    onAutoManageCollected,
     getBibleBackoffRemainingMs,
   });
 

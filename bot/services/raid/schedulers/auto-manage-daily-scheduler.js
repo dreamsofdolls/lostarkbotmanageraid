@@ -397,7 +397,7 @@ async function syncCandidate({
       applyStaleAccountRefreshes,
     });
 
-    return persisted.transition;
+    return { ...persisted.transition, collected };
   } catch (err) {
     // Persist the retry/lease state before finally releases the shared sync slot.
     return await settleCandidateFailure({
@@ -439,6 +439,7 @@ function createAutoManageDailySchedulerService({
   collectAccountRefresh,
   applyStaleAccountRefreshes,
   notifyDailyRosterSync = null,
+  onAutoManageCollected = null,
   getBibleBackoffRemainingMs = () => 0,
   waitFn = (ms) => new Promise(resolve => setTimeout(resolve, ms)),
   processEnv = process.env,
@@ -459,6 +460,7 @@ function createAutoManageDailySchedulerService({
 
     const counters = createOutcomeCounters();
     const weekResetStart = weekResetStartMs();
+    const collectedBatches = [];
     for (const [index, { discordId }] of candidates.entries()) {
       // The backoff refuses every Bible request, so starting a roster now
       // would only fail it; the rest of the batch waits for a later tick.
@@ -484,6 +486,9 @@ function createAutoManageDailySchedulerService({
         },
       });
       applyOutcomeCounter(counters, outcome.bucket);
+      if (Array.isArray(outcome.collected) && outcome.collected.length > 0) {
+        collectedBatches.push({ discordId, weekResetStart, collected: outcome.collected });
+      }
     }
 
     if (candidates.length > 0) {
@@ -492,6 +497,20 @@ function createAutoManageDailySchedulerService({
       );
     }
     if (notifyDailyRosterSync) await notifyDailyRosterSync(client, dailyContext);
+    if (
+      typeof onAutoManageCollected === "function"
+      && collectedBatches.length > 0
+      && getBibleBackoffRemainingMs() <= 0
+    ) {
+      // Trigger strictly after the daily Auto Sync batch finishes so Phase 2
+      // never competes with daily raid progress writes or Bible slots.
+      void (async () => {
+        for (const batch of collectedBatches) {
+          if (getBibleBackoffRemainingMs() > 0) break;
+          await Promise.resolve(onAutoManageCollected(batch)).catch(() => {});
+        }
+      })();
+    }
   }
 
   const autoManageDailyRunner = createNonOverlappingIntervalRunner({

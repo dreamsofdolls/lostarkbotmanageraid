@@ -13,6 +13,7 @@ function createAutoManageSyncService(deps) {
     saveWithRetry,
     ensureFreshWeek,
     applyAutoManageCollected,
+    onAutoManageCollected = null,
   } = deps;
 
   async function commitAutoManageCollected(
@@ -21,7 +22,7 @@ function createAutoManageSyncService(deps) {
     collected,
     options = {}
   ) {
-    return saveWithRetry(async () => {
+    const committed = await saveWithRetry(async () => {
       const doc = await User.findOne({ discordId });
       if (!doc) {
         return { status: "missing-user", report: null, snapshot: null };
@@ -58,6 +59,21 @@ function createAutoManageSyncService(deps) {
         snapshot: toPlainUserDoc(doc),
       };
     });
+
+    if (
+      typeof onAutoManageCollected === "function"
+      && Array.isArray(collected)
+      && collected.length > 0
+      && (committed?.status === "synced-with-delta" || committed?.status === "synced-no-delta")
+    ) {
+      void Promise.resolve(onAutoManageCollected({
+        discordId,
+        weekResetStart,
+        collected,
+      })).catch(() => {});
+    }
+
+    return committed;
   }
 
   async function applyAutoManageCollectedForStatus(

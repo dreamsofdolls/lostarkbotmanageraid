@@ -1,0 +1,305 @@
+/**
+ * services/support-whitelist/public-runner.js
+ * Single-flight, rate-limit-aware Phase 2 runner that piggybacks on Auto Sync
+ * (and optional /raid-log) clears to evaluate public `lostark.bible` supports.
+ *
+ * Enforces all Spec Section 13.5 guards:
+ *   1. Cached LoaLogs `/config` enabled check (zero Bible fetches when OFF)
+ *   2. Guild-wide MongoDB seen-encounter dedupe (14-day TTL, terminal only)
+ *   3. Single-flight per process + max 5 encounters/pass + 1500ms spacing
+ *   4. Immediate pass abort on HTTP 429 or HTTP 403/Cloudflare challenge
+ *   5. Separate MongoDB-persisted global VN-day cap (24 proposals/day)
+ */
+
+"use strict";
+
+const { createPublicEncounterClient } = require("./public-encounter-client");
+const {
+  selectEligiblePublicEncounterIds,
+  extractPublicSupportCandidates,
+} = require("./public-support-extractor");
+const { createPublicSupportStateStore } = require("./public-state-store");
+const {
+  createSupportWhitelistForwarder,
+} = require("../local-sync/core/support-whitelist-forwarder");
+
+const DEFAULT_CONFIG_CACHE_TTL_MS = 60_000;
+const DEFAULT_MAX_ENCOUNTERS_PER_PASS = 5;
+const DEFAULT_ENCOUNTER_SPACING_MS = 1_500;
+
+function defaultWait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const TERMINAL_FETCH_KINDS = new Set([
+  "invalid_id",
+  "not_found",
+  "oversized",
+  "invalid_payload",
+]);
+
+const ABORT_PASS_FETCH_KINDS = new Set([
+  "rate_limited",
+  "blocked_or_non_json",
+]);
+
+/**
+ * Create the single-flight Phase 2 public support whitelist runner.
+ * @param {object} deps
+ * @param {object} deps.forwarder - support-whitelist-forwarder instance
+ * @param {object} deps.encounterClient - public-encounter-client instance
+ * @param {object} deps.stateStore - public-state-store instance
+ * @param {Function} deps.resolveRaidGate - boss -> { raidKey, gate }
+ * @param {number} [deps.configCacheTtlMs]
+ * @param {number} [deps.maxEncountersPerPass]
+ * @param {number} [deps.encounterSpacingMs]
+ * @param {Function} [deps.waitFn]
+ * @param {() => number} [deps.nowFn]
+ * @param {Console} [deps.log]
+ * @returns {object}
+ */
+function createPublicSupportWhitelistRunner({
+  forwarder,
+  encounterClient,
+  stateStore,
+  resolveRaidGate,
+  configCacheTtlMs = DEFAULT_CONFIG_CACHE_TTL_MS,
+  maxEncountersPerPass = DEFAULT_MAX_ENCOUNTERS_PER_PASS,
+  encounterSpacingMs = DEFAULT_ENCOUNTER_SPACING_MS,
+  waitFn = defaultWait,
+  nowFn = () => Date.now(),
+  log = console,
+}) {
+  if (!forwarder || typeof forwarder.forwardCandidates !== "function") {
+    throw new Error("[public-support-runner] forwarder is required");
+  }
+  if (!encounterClient || typeof encounterClient.fetchEncounterInfo !== "function") {
+    throw new Error("[public-support-runner] encounterClient is required");
+  }
+  if (!stateStore || typeof stateStore.filterUnseenEncounterIds !== "function") {
+    throw new Error("[public-support-runner] stateStore is required");
+  }
+  if (typeof resolveRaidGate !== "function") {
+    throw new Error("[public-support-runner] resolveRaidGate is required");
+  }
+
+  let runningPromise = null;
+  let cachedEnabled = null;
+  let cachedEnabledUntil = 0;
+
+  async function isFeatureEnabled() {
+    const now = nowFn();
+    if (cachedEnabled !== null && now < cachedEnabledUntil) {
+      return cachedEnabled;
+    }
+    const enabled = await forwarder.fetchConfigEnabled();
+    if (enabled === null) {
+      return false;
+    }
+    cachedEnabled = enabled;
+    cachedEnabledUntil = now + configCacheTtlMs;
+    return enabled;
+  }
+
+  async function executePass({ discordId, weekResetStart, collected }) {
+    const { weekKey, encounterIds } = selectEligiblePublicEncounterIds(collected, {
+      weekResetStartMs: weekResetStart,
+      resolveRaidGate,
+    });
+    if (encounterIds.length === 0) {
+      return { ran: false, reason: "no_eligible_logs", fetched: 0, proposed: 0 };
+    }
+
+    const enabled = await isFeatureEnabled();
+    if (!enabled) {
+      return { ran: false, reason: "feature_disabled", fetched: 0, proposed: 0 };
+    }
+
+    const unseenIds = await stateStore.filterUnseenEncounterIds(encounterIds);
+    if (unseenIds.length === 0) {
+      return { ran: false, reason: "all_seen", fetched: 0, proposed: 0 };
+    }
+
+    const batchIds = unseenIds.slice(0, maxEncountersPerPass);
+    let fetched = 0;
+    let proposed = 0;
+    let abortedReason = "";
+
+    for (let i = 0; i < batchIds.length; i += 1) {
+      const encounterId = batchIds[i];
+      if (i > 0 && encounterSpacingMs > 0) {
+        await waitFn(encounterSpacingMs);
+      }
+
+      const fetchOutcome = await encounterClient.fetchEncounterInfo(encounterId);
+      fetched += 1;
+
+      if (!fetchOutcome.ok) {
+        if (ABORT_PASS_FETCH_KINDS.has(fetchOutcome.kind)) {
+          abortedReason = fetchOutcome.kind;
+          log.warn(
+            `[support-whitelist-public] aborting pass on ${fetchOutcome.kind} (${fetchOutcome.message || encounterId})`
+          );
+          break;
+        }
+        if (TERMINAL_FETCH_KINDS.has(fetchOutcome.kind)) {
+          await stateStore.markEncounterSeen(encounterId, `fetch_${fetchOutcome.kind}`);
+        }
+        continue;
+      }
+
+      const extracted = extractPublicSupportCandidates(fetchOutcome.encounterInfo, {
+        encounterId,
+        resolveRaidGate,
+      });
+      if (!extracted.eligible || extracted.candidates.length === 0) {
+        await stateStore.markEncounterSeen(
+          encounterId,
+          extracted.eligible ? "no_candidates" : `ineligible_${extracted.reason || "unknown"}`
+        );
+        continue;
+      }
+
+      const budget = await stateStore.getPublicDailyBudget();
+      const forwarded = await forwarder.forwardCandidates({
+        source: "public",
+        weekKey,
+        reportedByDiscordId: String(discordId || ""),
+        candidates: extracted.candidates,
+        maxProposalsOverride: budget.remaining,
+        skipLocalDailyCap: true,
+      });
+
+      if (forwarded.forwarded) {
+        if (forwarded.enabled === false) {
+          cachedEnabled = false;
+          cachedEnabledUntil = nowFn() + configCacheTtlMs;
+          abortedReason = "feature_disabled";
+          break;
+        }
+        if (forwarded.proposedCount > 0) {
+          await stateStore.recordPublicDailyProposals(forwarded.proposedCount, budget.dayKey);
+          proposed += forwarded.proposedCount;
+        }
+        await stateStore.markEncounterSeen(encounterId, "forwarded");
+      } else if (forwarded.reason === "all_guild_members") {
+        await stateStore.markEncounterSeen(encounterId, "all_guild_members");
+      }
+      // Transient LoaLogs network/5xx errors stay unseen so a later pass can retry.
+    }
+
+    return {
+      ran: true,
+      fetched,
+      proposed,
+      ...(abortedReason ? { abortedReason } : {}),
+    };
+  }
+
+  /**
+   * Entry point invoked after an Auto Sync commit succeeds.
+   * Single-flight per process: if a pass is already running, skips immediately.
+   * Never throws into the Auto Sync caller.
+   * @param {{ discordId: string, weekResetStart: number, collected: object[] }} payload
+   * @returns {Promise<object>}
+   */
+  async function handleAutoManageCollected(payload) {
+    if (!forwarder.isConfigured()) {
+      return { ran: false, reason: "not_configured", fetched: 0, proposed: 0 };
+    }
+    if (runningPromise) {
+      return { ran: false, reason: "already_running", fetched: 0, proposed: 0 };
+    }
+
+    const passPromise = executePass(payload || {}).catch((err) => {
+      log.warn("[support-whitelist-public] pass failed (non-fatal):", err?.message || err);
+      return { ran: true, reason: "error", fetched: 0, proposed: 0 };
+    });
+    runningPromise = passPromise;
+    try {
+      return await passPromise;
+    } finally {
+      if (runningPromise === passPromise) {
+        runningPromise = null;
+      }
+    }
+  }
+
+  return {
+    isConfigured: () => forwarder.isConfigured(),
+    handleAutoManageCollected,
+    resetConfigCache: () => {
+      cachedEnabled = null;
+      cachedEnabledUntil = 0;
+    },
+  };
+}
+
+/**
+ * Production composition root for Phase 2 public support auto-whitelist.
+ * Wires the real forwarder, encounter client, MongoDB state store, and
+ * single-flight runner together with zero stubbed dependencies.
+ * @param {object} deps
+ * @returns {object}
+ */
+function createPublicSupportWhitelistWiring({
+  User,
+  bibleLimiter,
+  resolveRaidGate,
+  env = process.env,
+  fetchImpl = fetch,
+  waitFn = defaultWait,
+  nowFn = () => Date.now(),
+  log = console,
+  SeenEncounterModel,
+  DailyBudgetModel,
+  configCacheTtlMs = DEFAULT_CONFIG_CACHE_TTL_MS,
+  maxEncountersPerPass = DEFAULT_MAX_ENCOUNTERS_PER_PASS,
+  encounterSpacingMs = DEFAULT_ENCOUNTER_SPACING_MS,
+  maxBytes,
+  dailyCap,
+  seenTtlDays,
+  bibleOrigin,
+}) {
+  const forwarder = createSupportWhitelistForwarder({
+    User,
+    baseUrl: env?.LOALOGS_AUTO_WHITELIST_URL || "",
+    secret: env?.INTERNAL_API_SECRET || "",
+    fetchImpl,
+    nowFn,
+    log,
+  });
+  const encounterClient = createPublicEncounterClient({
+    bibleLimiter,
+    fetchImpl,
+    ...(maxBytes !== undefined ? { maxBytes } : {}),
+    ...(bibleOrigin !== undefined ? { origin: bibleOrigin } : {}),
+  });
+  const stateStore = createPublicSupportStateStore({
+    ...(SeenEncounterModel ? { SeenEncounterModel } : {}),
+    ...(DailyBudgetModel ? { DailyBudgetModel } : {}),
+    ...(dailyCap !== undefined ? { dailyCap } : {}),
+    ...(seenTtlDays !== undefined ? { seenTtlDays } : {}),
+    nowFn,
+  });
+  return createPublicSupportWhitelistRunner({
+    forwarder,
+    encounterClient,
+    stateStore,
+    resolveRaidGate,
+    configCacheTtlMs,
+    maxEncountersPerPass,
+    encounterSpacingMs,
+    waitFn,
+    nowFn,
+    log,
+  });
+}
+
+module.exports = {
+  DEFAULT_CONFIG_CACHE_TTL_MS,
+  DEFAULT_MAX_ENCOUNTERS_PER_PASS,
+  DEFAULT_ENCOUNTER_SPACING_MS,
+  createPublicSupportWhitelistRunner,
+  createPublicSupportWhitelistWiring,
+};

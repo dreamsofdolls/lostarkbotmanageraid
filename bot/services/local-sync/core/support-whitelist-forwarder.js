@@ -130,11 +130,32 @@ function createSupportWhitelistForwarder({
     dailyUserCounts.set(key, (dailyUserCounts.get(key) || 0) + count);
   }
 
+  async function fetchConfigEnabled() {
+    if (!configured) return null;
+    try {
+      const res = await fetchImpl(`${resolvedBaseUrl}/internal/whitelist-sup-auto/config`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${resolvedSecret}`,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (!data || data.ok !== true) return null;
+      return data.enabled === true;
+    } catch {
+      return null;
+    }
+  }
+
   async function forwardCandidates({
     source = "local",
     weekKey = "",
     reportedByDiscordId = "",
     candidates = [],
+    maxProposalsOverride = null,
+    skipLocalDailyCap = false,
   } = {}) {
     if (!configured) {
       return { forwarded: false, reason: "not_configured", skippedGuildMembers: 0 };
@@ -145,8 +166,13 @@ function createSupportWhitelistForwarder({
 
     const reporterId = String(reportedByDiscordId || "").trim();
     const dayKey = getVietnamDayKey(nowFn());
-    const budget = remainingDailyBudget(reporterId, dayKey);
-    if (budget <= 0) {
+    const useOverride = skipLocalDailyCap === true
+      && Number.isInteger(maxProposalsOverride)
+      && maxProposalsOverride >= 0;
+    const budget = useOverride
+      ? maxProposalsOverride
+      : remainingDailyBudget(reporterId, dayKey);
+    if (!useOverride && budget <= 0) {
       return { forwarded: false, reason: "daily_user_cap", skippedGuildMembers: 0 };
     }
 
@@ -187,12 +213,17 @@ function createSupportWhitelistForwarder({
       }
       const results = Array.isArray(data?.results) ? data.results : [];
       const proposedCount = results.filter((entry) => entry?.status === "proposed").length;
-      recordDailyUsage(reporterId, dayKey, proposedCount);
+      if (!useOverride) {
+        recordDailyUsage(reporterId, dayKey, proposedCount);
+      }
       return {
         forwarded: true,
         skippedGuildMembers,
         enabled: data?.enabled === true,
-        capReached: remainingDailyBudget(reporterId, dayKey) <= 0,
+        proposedCount,
+        capReached: useOverride
+          ? proposedCount >= budget
+          : remainingDailyBudget(reporterId, dayKey) <= 0,
         results,
       };
     } catch (err) {
@@ -207,6 +238,7 @@ function createSupportWhitelistForwarder({
 
   return {
     isConfigured: () => configured,
+    fetchConfigEnabled,
     forwardCandidates,
   };
 }

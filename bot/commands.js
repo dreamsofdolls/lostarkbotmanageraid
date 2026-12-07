@@ -84,6 +84,9 @@ const {
 const { createRaidViewSnapshotService } = require("./services/raid/view-snapshot");
 const { createRaidChannelMonitorService } = require("./services/raid/channel-monitor/channel-monitor");
 const { createRaidSchedulerService } = require("./services/raid/schedulers/schedulers");
+const {
+  createPublicSupportWhitelistWiring,
+} = require("./services/support-whitelist/public-runner");
 const { createDiscordIdentityCache } = require("./services/discord/user-identity-cache");
 const { createInFlightLoader } = require("./utils/async/in-flight-loader");
 
@@ -255,6 +258,16 @@ const cacheDiscordIdentityForExistingUser = createDiscordIdentityCache({
 // Services and command handlers below are built in dependency order, so
 // each one takes the functions it needs straight from an earlier factory.
 
+const publicSupportWhitelistRunner = createPublicSupportWhitelistWiring({
+  User,
+  bibleLimiter,
+  resolveRaidGate: getRaidGateForBoss,
+});
+
+function onAutoManageCollected(payload) {
+  return publicSupportWhitelistRunner.handleAutoManageCollected(payload);
+}
+
 const {
   AUTO_MANAGE_SYNC_COOLDOWN_MS,
   acquireAutoManageSyncSlot,
@@ -287,6 +300,7 @@ const {
   normalizeAssignedRaid,
   ensureAssignedRaids,
   bibleLimiter,
+  onAutoManageCollected,
 });
 
 const {
@@ -409,6 +423,7 @@ const {
   saveWithRetry,
   ensureFreshWeek,
   applyAutoManageCollected,
+  onAutoManageCollected,
 });
 
 const {
@@ -670,6 +685,7 @@ const {
   applyAutoManageCollected,
   collectAccountRefresh,
   applyStaleAccountRefreshes,
+  onAutoManageCollected,
   getBibleBackoffRemainingMs: () => bibleLimiter.getBackoffRemainingMs(),
 });
 
