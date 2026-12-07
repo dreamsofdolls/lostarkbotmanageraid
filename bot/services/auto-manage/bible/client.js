@@ -18,6 +18,10 @@ function defaultFetch(...args) {
   return fetch(...args);
 }
 
+function defaultWait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function createRequestSignal(signal) {
   const timeout = AbortSignal.timeout(BIBLE_REQUEST_TIMEOUT_MS);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -231,10 +235,14 @@ function createBibleClient({ bibleLimiter, fetchImpl = defaultFetch }) {
     className,
     weekResetStart,
     maxPages = DEFAULT_MAX_LOG_PAGES,
+    requestGapMs = 0,
+    waitFn = defaultWait,
   }) {
+    const gapMs = Number(requestGapMs) > 0 ? Number(requestGapMs) : 0;
     const all = [];
     const seenLogIds = new Set();
     for (let page = 1; page <= maxPages; page += 1) {
+      if (page > 1 && gapMs > 0) await waitFn(gapMs);
       const logs = await fetchBibleLogsWithLimiter({ serial, cid, rid, className, page });
       if (!Array.isArray(logs) || logs.length === 0) break;
       const freshLogs = freshUniqueLogs(logs, seenLogIds);

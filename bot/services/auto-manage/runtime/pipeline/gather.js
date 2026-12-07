@@ -23,6 +23,10 @@ const {
   isRosterMismatchError,
 } = require("../../bible/error-kinds");
 
+function defaultWait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
  * Compose the auto-manage gather pipeline from its Bible and roster helpers.
  * @param {object} deps - injected runtime dependencies
@@ -155,6 +159,7 @@ function createAutoManageGatherer({
     entry,
     rosterFallbackContext,
     weekResetStart,
+    logPagingOptions = null,
   }) {
     const resolved = await resolveBibleMetaForEntry(
       character,
@@ -170,6 +175,7 @@ function createAutoManageGatherer({
       rid: meta.rid,
       className: entry.className,
       weekResetStart,
+      ...(logPagingOptions || {}),
     });
   }
 
@@ -177,7 +183,8 @@ function createAutoManageGatherer({
     account,
     character,
     weekResetStart,
-    rosterFallbackContext
+    rosterFallbackContext,
+    logPagingOptions = null
   ) {
     const charName = getCharacterName(character);
     const entry = {
@@ -223,6 +230,7 @@ function createAutoManageGatherer({
           rid,
           className: entry.className,
           weekResetStart,
+          ...(logPagingOptions || {}),
         });
       } catch (logsErr) {
         if (!usedCachedMeta || !isRosterMismatchError(logsErr)) throw logsErr;
@@ -235,6 +243,7 @@ function createAutoManageGatherer({
           entry,
           rosterFallbackContext,
           weekResetStart,
+          logPagingOptions,
         });
       }
 
@@ -262,6 +271,7 @@ function createAutoManageGatherer({
           entry,
           rosterFallbackContext,
           weekResetStart,
+          logPagingOptions,
         });
         filteredLogs = filterLogsForCharacter(
           entry.logs,
@@ -322,16 +332,40 @@ function createAutoManageGatherer({
       }
     }
 
+    const rawConcurrency = Number(options?.concurrency);
+    const concurrency = Number.isInteger(rawConcurrency) && rawConcurrency > 0
+      ? rawConcurrency
+      : AUTO_MANAGE_GATHER_CHARACTER_CONCURRENCY;
+    const requestGapMs = Number(options?.requestGapMs) > 0
+      ? Number(options.requestGapMs)
+      : 0;
+    const sleep = typeof options?.waitFn === "function" ? options.waitFn : defaultWait;
+    const logPagingOptions = requestGapMs > 0
+      ? { requestGapMs, waitFn: sleep }
+      : null;
+    let rateLimited = false;
+
     return mapWithConcurrency(
       jobs,
-      AUTO_MANAGE_GATHER_CHARACTER_CONCURRENCY,
-      ({ account, character, rosterFallbackContext }) =>
-        gatherAutoManageLogsForCharacter(
+      concurrency,
+      async ({ account, character, rosterFallbackContext }, index) => {
+        // Once a 429 opens the shared backoff, later jobs fail immediately so
+        // sleeping between them only wastes lease time.
+        if (index > 0 && requestGapMs > 0 && !rateLimited) {
+          await sleep(requestGapMs);
+        }
+        const entry = await gatherAutoManageLogsForCharacter(
           account,
           character,
           weekResetStart,
-          rosterFallbackContext
-        )
+          rosterFallbackContext,
+          logPagingOptions
+        );
+        if (entry.error && isBibleRateLimitError(entry.error)) {
+          rateLimited = true;
+        }
+        return entry;
+      }
     );
   }
 

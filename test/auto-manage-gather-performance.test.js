@@ -6,6 +6,9 @@ const assert = require("node:assert/strict");
 const {
   createAutoManageGatherer,
 } = require("../bot/services/auto-manage/runtime/pipeline/gather");
+const {
+  createBibleClient,
+} = require("../bot/services/auto-manage/bible/client");
 
 test("auto-manage builds one fetched-roster index for every account fallback", async () => {
   const characters = Array.from({ length: 40 }, (_, index) => ({
@@ -188,4 +191,102 @@ test("auto-manage does not retry HTTP 400 roster mismatch when metadata was fres
   } finally {
     console.warn = originalWarn;
   }
+});
+
+test("auto-manage paced gather runs sequentially with requestGapMs and stops sleeping after HTTP 429", async () => {
+  const events = [];
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const receivedArgs = [];
+  const waitFn = async (ms) => { events.push(`wait:${ms}`); };
+
+  const gatherer = createAutoManageGatherer({
+    autoManageEntryKey: (accountName, charName) => `${accountName}:${charName}`,
+    buildFetchedRosterIndexes: () => new Map(),
+    fetchBibleCharacterMetaWithLimiter: async () => assert.fail("cached metadata should be used"),
+    fetchBibleLogsSinceWeekReset: async (args) => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      receivedArgs.push(args);
+      events.push(`logs:${args.cid}`);
+      await new Promise((resolve) => setImmediate(resolve));
+      inFlight -= 1;
+      if (args.cid === 2) {
+        const err = new Error("Bible logs API returned HTTP 429");
+        err.status = 429;
+        throw err;
+      }
+      if (args.cid === 3) {
+        const err = new Error("LostArk Bible HTTP 429 - global backoff active for 60s");
+        err.status = 429;
+        err.isBibleBackoff = true;
+        throw err;
+      }
+      return [];
+    },
+    fetchRosterCharacters: async () => [],
+    findFetchedRosterMatchForCharacter: () => null,
+    getCharacterClass: (character) => character.class,
+    getCharacterName: (character) => character.name,
+    normalizeName: (value) => String(value || "").trim().toLowerCase(),
+  });
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const entries = await gatherer.gatherAutoManageLogsForUserDoc(
+      {
+        accounts: [{
+          accountName: "Roster",
+          characters: [
+            { name: "Char1", class: "Bard", bibleSerial: "sn1", bibleCid: 1, bibleRid: 10 },
+            { name: "Char2", class: "Bard", bibleSerial: "sn2", bibleCid: 2, bibleRid: 10 },
+            { name: "Char3", class: "Bard", bibleSerial: "sn3", bibleCid: 3, bibleRid: 10 },
+          ],
+        }],
+      },
+      0,
+      { concurrency: 1, requestGapMs: 1500, waitFn }
+    );
+
+    assert.equal(maxInFlight, 1);
+    assert.deepEqual(events, ["logs:1", "wait:1500", "logs:2", "logs:3"]);
+    assert.equal(receivedArgs[0].requestGapMs, 1500);
+    assert.equal(receivedArgs[0].waitFn, waitFn);
+    assert.equal(entries[0].error, null);
+    assert.match(entries[1].error, /HTTP 429/);
+    assert.match(entries[2].error, /HTTP 429/);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test("fetchBibleLogsSinceWeekReset sleeps requestGapMs between pages only", async () => {
+  const events = [];
+  const fullPage = Array.from({ length: 25 }, (_, i) => ({
+    id: `p1-${i}`,
+    timestamp: 2000 + i,
+  }));
+  const client = createBibleClient({
+    bibleLimiter: { run: (fn) => fn() },
+    fetchImpl: async (_url, options) => {
+      const { page } = JSON.parse(options.body);
+      events.push(`page:${page}`);
+      const payload = page === 1 ? fullPage : [{ id: "p2-0", timestamp: 2100 }];
+      return new Response(JSON.stringify(payload), { status: 200 });
+    },
+  });
+
+  const logs = await client.fetchBibleLogsSinceWeekReset({
+    serial: "sn1",
+    cid: 1,
+    rid: 10,
+    className: "Bard",
+    weekResetStart: 1000,
+    requestGapMs: 1500,
+    waitFn: async (ms) => { events.push(`wait:${ms}`); },
+  });
+
+  assert.equal(logs.length, 26);
+  assert.deepEqual(events, ["page:1", "wait:1500", "page:2"]);
 });

@@ -30,6 +30,8 @@ const AUTO_MANAGE_DAILY_BATCH_SIZE = 6;
 // Every roster refreshes in the minutes after midnight. Back-to-back requests
 // tripped Bible's 429, whose backoff blocks every Bible feature for 1-5 min.
 const DAILY_ROSTER_REFRESH_GAP_MS = 1500;
+const DAILY_LOG_GATHER_CONCURRENCY = 1;
+const DAILY_LOG_REQUEST_GAP_MS = DAILY_ROSTER_REFRESH_GAP_MS;
 const OUTCOME_COUNTER_KEY_BY_BUCKET = new Map([
   ["synced", "syncedCount"],
   ["settled", "settledCount"],
@@ -381,7 +383,11 @@ async function syncCandidate({
     const rateLimited = refreshCollected.at(-1)?.failureKind === BIBLE_ERROR_KIND.rateLimit;
     bibleAttempted = !rateLimited && seedDoc.autoManageEnabled && !seedDoc.localSyncEnabled;
     const collected = bibleAttempted
-      ? await gatherAutoManageLogsForUserDoc(seedDoc, weekResetStart)
+      ? await gatherAutoManageLogsForUserDoc(seedDoc, weekResetStart, {
+        concurrency: DAILY_LOG_GATHER_CONCURRENCY,
+        requestGapMs: DAILY_LOG_REQUEST_GAP_MS,
+        waitFn,
+      })
       : null;
 
     const persisted = await persistCollectedDailyReport({

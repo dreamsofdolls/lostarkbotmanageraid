@@ -1344,3 +1344,48 @@ test("daily roster refreshes are spaced out so the midnight run does not trip Bi
     `wait:${DAILY_ROSTER_REFRESH_GAP_MS}`, "refresh:two-main",
   ]);
 });
+
+test("daily auto-manage log gathering passes sequential pacing options to gatherAutoManageLogsForUserDoc", async () => {
+  const now = new Date("2026-10-02T17:05:00.000Z");
+  const gatherCalls = [];
+  const waitFn = async () => {};
+  const doc = {
+    discordId: "paced-user",
+    autoManageEnabled: true,
+    localSyncEnabled: false,
+    accounts: [{ accountName: "Main", lastRefreshedAt: now.getTime(), characters: [{ name: "Main" }] }],
+    async save() { this.saves = (this.saves || 0) + 1; },
+  };
+  const service = createAutoManageDailySchedulerService({
+    User: {
+      find: createFindChain([{ discordId: "paced-user" }]),
+      findOne: async () => doc,
+      updateOne: async (_filter, update) => {
+        Object.assign(doc, update.$set);
+        return { modifiedCount: 1 };
+      },
+    },
+    saveWithRetry: operation => operation(),
+    ensureFreshWeek: () => {},
+    weekResetStartMs: () => 1234,
+    acquireAutoManageSyncSlot: async () => ({ acquired: true, release: () => {} }),
+    gatherAutoManageLogsForUserDoc: async (seedDoc, weekResetStart, options) => {
+      gatherCalls.push({ seedDoc, weekResetStart, options });
+      return [];
+    },
+    applyAutoManageCollected: () => ({ perChar: [{ error: null, applied: [] }] }),
+    collectAccountRefresh: async () => assert.fail("fresh account should not refresh"),
+    applyStaleAccountRefreshes: () => {},
+    waitFn,
+    processEnv: {},
+  });
+
+  await service.runAutoManageDailyTick({}, now);
+
+  assert.equal(gatherCalls.length, 1);
+  assert.deepEqual(gatherCalls[0].options, {
+    concurrency: 1,
+    requestGapMs: DAILY_ROSTER_REFRESH_GAP_MS,
+    waitFn,
+  });
+});
