@@ -6,6 +6,9 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ## 2026-12-08
 
+### Fixed
+- Support auto-whitelist public runner now triggers after fast within-budget `/raid-status` and `/raid-check` piggyback syncs and `/raid-auto-manage action:sync`, logs one concise pass summary (eligible, unseen, batch, forwarded, proposed, and guild-member skips), and warns once per error kind when LoaLogs `/config` fails.
+
 ### Changed
 - Updated `/raid-help` (`/raid-status` section) across Vietnamese, English, and Japanese so the **Gold & difficulty** guide matches current behavior: picking 1, 2, or 3 gold raids saves those exact choices across weekly resets, and **Raid visibility** notes **Hide all** beside **Show all**.
 - Locale wording polish across Vietnamese, English, and Japanese (`bot/locales/{vi,en,jp}.js` and `web/js/core/locales.js`): removed spaced-hyphen separators across commands, help, welcome cards, and scheduled announcements; unified Vietnamese spelling and fixed a stray `bạn` pronoun in text-parser partial notes; fixed an English double-negative in `/raid-auto-manage action:reset`; and aligned remaining Japanese bot and Local Reader copy with Artist's voice while keeping all key, placeholder, and warmth-guard invariants intact.

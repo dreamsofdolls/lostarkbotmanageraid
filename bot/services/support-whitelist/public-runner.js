@@ -203,7 +203,6 @@ function createPublicSupportWhitelistRunner(deps) {
       resolveRaidGate,
     });
     if (encounterIds.length === 0) {
-      logPassSummary({ outcome: "no_eligible_logs", eligible: 0, unseen: 0, batch: 0 });
       return { ran: false, reason: "no_eligible_logs", fetched: 0, proposed: 0 };
     }
     if (!(await isFeatureEnabled())) {
