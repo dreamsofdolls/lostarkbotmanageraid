@@ -367,3 +367,29 @@ test("raid-status card-open sync where every character has private logs is not a
 
   assert.equal(result.piggybackOutcome.outcome, "synced-no-new");
 });
+
+test("raid-status fast within-budget piggyback invokes onAutoManageCollected once", async () => {
+  const hookPayloads = [];
+  const collected = [{ logs: [{ id: "enc-fast-1" }] }];
+  const seedDoc = {
+    discordId: "user-1",
+    accounts: [{ accountName: "Roster", characters: [] }],
+    autoManageEnabled: true,
+  };
+  const freshDoc = { ...seedDoc, save: async () => {}, toObject: () => ({ ...seedDoc }) };
+  const sync = createSync({
+    User: { findOne: async () => freshDoc },
+    acquireAutoManageSyncSlot: async () => ({ acquired: true, release: () => {} }),
+    gatherAutoManageLogsForUserDoc: async () => collected,
+    applyAutoManageCollected: () => ({ perChar: [{ applied: [] }] }),
+    weekResetStartMs: () => 999,
+    onAutoManageCollected: (payload) => hookPayloads.push(payload),
+  });
+
+  await sync.loadStatusUserDoc("user-1", seedDoc);
+  await Promise.resolve();
+
+  assert.deepEqual(hookPayloads, [
+    { discordId: "user-1", weekResetStart: 999, collected },
+  ]);
+});

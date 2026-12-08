@@ -51,6 +51,7 @@ function createRaidViewSnapshotService({
   applyAutoManageCollected,
   stampAutoManageAttempt,
   weekResetStartMs,
+  onAutoManageCollected = null,
   log = console,
 }) {
   if (!User) throw new Error("[raid-view-snapshot] User model required");
@@ -128,6 +129,7 @@ function createRaidViewSnapshotService({
         autoManageCollected,
         autoManageWeekResetStart,
         autoManageBibleHit,
+        onAutoManageCollected,
       });
       return snapshot;
     } catch (err) {

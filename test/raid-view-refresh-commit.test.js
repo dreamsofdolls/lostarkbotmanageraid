@@ -75,3 +75,45 @@ test("raid view refresh commit stamps a completed Bible attempt even without col
   assert.equal(context.saves(), 1);
   assert.ok(Number(snapshot.lastAutoManageAttemptAt) > 0);
 });
+
+test("raid view refresh commit invokes onAutoManageCollected once after save succeeds", async () => {
+  const events = [];
+  const collected = [{ logs: [{ id: "enc-1" }] }];
+  const context = createCommit({
+    autoManageCollected: collected,
+    autoManageWeekResetStart: 456,
+    onAutoManageCollected: (payload) => {
+      events.push({ type: "hook", payload });
+    },
+  });
+  const baseSave = context.doc.save;
+  context.doc.save = async () => {
+    await baseSave();
+    events.push({ type: "save" });
+  };
+
+  await commitCollectedRaidViewRefresh(context.options);
+  await Promise.resolve();
+
+  assert.equal(events.length, 2);
+  assert.equal(events[0].type, "save");
+  assert.deepEqual(events[1], {
+    type: "hook",
+    payload: { discordId: "user-1", weekResetStart: 456, collected },
+  });
+
+  // Disabled autoManage or empty collected must not trigger the hook.
+  const skipped = [];
+  const disabledContext = createCommit({
+    autoManageCollected: collected,
+    onAutoManageCollected: (payload) => skipped.push(payload),
+  });
+  disabledContext.doc.autoManageEnabled = false;
+  await commitCollectedRaidViewRefresh(disabledContext.options);
+  await commitCollectedRaidViewRefresh(createCommit({
+    autoManageCollected: [],
+    onAutoManageCollected: (payload) => skipped.push(payload),
+  }).options);
+  await Promise.resolve();
+  assert.equal(skipped.length, 0);
+});

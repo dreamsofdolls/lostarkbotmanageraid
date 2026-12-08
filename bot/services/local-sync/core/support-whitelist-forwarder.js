@@ -109,7 +109,13 @@ function createSupportWhitelistForwarder({
   const resolvedSecret = String(secret || "").trim();
   const configured = Boolean(resolvedBaseUrl && resolvedSecret.length >= MIN_SECRET_LENGTH);
   const dailyUserCounts = new Map();
-  let warnedConfigAuthMismatch = false;
+  let lastConfigErrorKey = "";
+
+  function warnConfigErrorOnce(errorKey, ...args) {
+    if (lastConfigErrorKey === errorKey) return;
+    lastConfigErrorKey = errorKey;
+    log?.warn?.(...args);
+  }
 
   function remainingDailyBudget(discordId, dayKey) {
     if (!discordId || !Number.isFinite(maxPerUserPerDay) || maxPerUserPerDay <= 0) {
@@ -142,17 +148,35 @@ function createSupportWhitelistForwarder({
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) {
-        if (res.status === 401 && !warnedConfigAuthMismatch) {
-          warnedConfigAuthMismatch = true;
-          log.warn("[support-whitelist-forwarder] LoaLogs /config returned HTTP 401 (check INTERNAL_API_SECRET match)");
+        if (res.status === 401) {
+          warnConfigErrorOnce(
+            "http_401",
+            "[support-whitelist-forwarder] LoaLogs /config returned HTTP 401 (check INTERNAL_API_SECRET match)"
+          );
+        } else {
+          warnConfigErrorOnce(
+            `http_${res.status}`,
+            `[support-whitelist-forwarder] LoaLogs /config returned HTTP ${res.status}`
+          );
         }
         return null;
       }
-      warnedConfigAuthMismatch = false;
       const data = await res.json().catch(() => null);
-      if (!data || data.ok !== true) return null;
+      if (!data || data.ok !== true) {
+        warnConfigErrorOnce(
+          "invalid_body",
+          "[support-whitelist-forwarder] LoaLogs /config returned invalid response body"
+        );
+        return null;
+      }
+      lastConfigErrorKey = "";
       return data.enabled === true;
-    } catch {
+    } catch (err) {
+      warnConfigErrorOnce(
+        "network_error",
+        "[support-whitelist-forwarder] LoaLogs /config request failed:",
+        err?.message || err
+      );
       return null;
     }
   }

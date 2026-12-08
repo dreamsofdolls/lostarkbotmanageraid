@@ -65,6 +65,7 @@ function createRaidAutoManageCommand(deps) {
     buildAutoManageSyncReportEmbed,
     buildAutoManageHiddenCharsWarningEmbed,
     stampAutoManageAttempt,
+    onAutoManageCollected = null,
   } = deps;
   const basicActionHandlers = createAutoManageBasicActionHandlers({
     EmbedBuilder,
@@ -94,6 +95,7 @@ function createRaidAutoManageCommand(deps) {
     buildAutoManageSyncReportEmbed,
     buildAutoManageHiddenCharsWarningEmbed,
     stampAutoManageAttempt,
+    onAutoManageCollected,
   });
   const actionHandlers = {
     ...basicActionHandlers,

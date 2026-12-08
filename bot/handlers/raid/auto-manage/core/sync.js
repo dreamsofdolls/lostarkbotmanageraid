@@ -113,6 +113,7 @@ function createAutoManageSyncHandler({
   gatherAutoManageLogsForUserDoc,
   applyAutoManageCollected,
   buildAutoManageSyncReportEmbed,
+  onAutoManageCollected = null,
 }) {
   return async function handleSync({
     interaction,
@@ -165,6 +166,21 @@ function createAutoManageSyncHandler({
       if (report?.noRoster) {
         await editNoRosterNotice({ lang, editAutoNotice });
         return;
+      }
+
+      if (
+        typeof onAutoManageCollected === "function"
+        && userDoc
+        && Array.isArray(collected)
+        && collected.length > 0
+      ) {
+        void Promise.resolve(onAutoManageCollected({
+          discordId,
+          weekResetStart,
+          collected,
+        })).catch((err) => {
+          console.warn("[support-whitelist-public] post-sync hook failed:", err?.message || err);
+        });
       }
 
       await editAutoEmbed(buildAutoManageSyncReportEmbed(report, lang, { userDoc }));

@@ -66,6 +66,7 @@ function createRaidStatusSync(deps) {
     applyAutoManageCollectedForStatus,
     stampAutoManageAttempt,
     weekResetStartMs,
+    onAutoManageCollected = null,
     STATUS_AUTO_MANAGE_PIGGYBACK_BUDGET_MS,
   } = deps;
 
@@ -234,6 +235,7 @@ function createRaidStatusSync(deps) {
           onAutoManageReport: (autoReport) => {
             Object.assign(piggybackOutcome, autoManageReportOutcome(autoReport));
           },
+          onAutoManageCollected,
         });
       }
     } catch (err) {

@@ -30,6 +30,7 @@ function createAutoManageCoreActionHandlers({
   buildAutoManageSyncReportEmbed,
   buildAutoManageHiddenCharsWarningEmbed,
   stampAutoManageAttempt,
+  onAutoManageCollected = null,
 }) {
   return {
     reset: createAutoManageResetHandler({
@@ -73,6 +74,7 @@ function createAutoManageCoreActionHandlers({
       gatherAutoManageLogsForUserDoc,
       applyAutoManageCollected,
       buildAutoManageSyncReportEmbed,
+      onAutoManageCollected,
     }),
   };
 }

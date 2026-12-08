@@ -157,3 +157,30 @@ test("raid-view-snapshot stamps the attempt of a held slot before reading the st
 
   assert.deepEqual(events, ["log", "stamp", "read", "release"]);
 });
+
+test("raid-view-snapshot invokes onAutoManageCollected after a piggyback save succeeds", async () => {
+  const hookPayloads = [];
+  const collected = [{ logs: [{ id: "enc-snap-1" }] }];
+  const freshDoc = {
+    discordId: "user-1",
+    autoManageEnabled: true,
+    accounts: [{ accountName: "Main" }],
+    save: async () => {},
+    toObject: () => ({ discordId: "user-1", autoManageEnabled: true }),
+  };
+  const { service } = makeService({
+    User: { findOne: async () => freshDoc },
+    acquireAutoManageSyncSlot: async () => ({ acquired: true, release: () => {} }),
+    gatherAutoManageLogsForUserDoc: async () => collected,
+    applyAutoManageCollected: () => ({ perChar: [] }),
+    weekResetStartMs: () => 777,
+    onAutoManageCollected: (payload) => hookPayloads.push(payload),
+  });
+
+  await service.loadFreshUserSnapshotForRaidViews(userDoc(STALE_SYNC));
+  await Promise.resolve();
+
+  assert.deepEqual(hookPayloads, [
+    { discordId: "user-1", weekResetStart: 777, collected },
+  ]);
+});

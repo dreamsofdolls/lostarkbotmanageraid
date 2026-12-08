@@ -319,3 +319,66 @@ test("raid-auto-manage action:reset refuses while a bible sync is in flight", as
   assert.equal(saved, 0);
   assert.match(edits.at(-1).embeds[0].data.title, /^🚦 {2}Reset/);
 });
+
+test("raid-auto-manage action:sync invokes onAutoManageCollected after saving logs", async () => {
+  const events = [];
+  const collected = [{ logs: [{ id: "enc-manual-sync-1" }] }];
+  const doc = {
+    discordId: "u-sync",
+    language: "vi",
+    autoManageEnabled: true,
+    localSyncEnabled: false,
+    accounts: [{ accountName: "Main", characters: [{ name: "MainChar" }] }],
+    async save() {
+      events.push({ type: "save" });
+    },
+  };
+  const User = {
+    findOne() {
+      return {
+        lean: async () => ({
+          language: "vi",
+          autoManageEnabled: true,
+          localSyncEnabled: false,
+        }),
+        select() {
+          return { lean: async () => ({ language: "vi" }) };
+        },
+        then(resolve, reject) {
+          return Promise.resolve(doc).then(resolve, reject);
+        },
+      };
+    },
+  };
+  const edits = [];
+  const { handleRaidAutoManageCommand } = makeCommand(User, {
+    ensureFreshWeek: () => false,
+    weekResetStartMs: () => 555,
+    gatherAutoManageLogsForUserDoc: async () => collected,
+    applyAutoManageCollected: () => ({ perChar: [] }),
+    buildAutoManageSyncReportEmbed: () => new EmbedBuilder().setTitle("Synced"),
+    onAutoManageCollected: (payload) => {
+      events.push({ type: "hook", payload });
+    },
+  });
+
+  await handleRaidAutoManageCommand({
+    user: { id: "u-sync" },
+    options: {
+      getString: (name) => (name === "action" ? "sync" : null),
+    },
+    deferReply: async () => {},
+    editReply: async (payload) => {
+      edits.push(payload);
+    },
+  });
+  await Promise.resolve();
+
+  assert.equal(edits.length, 1);
+  assert.equal(events.length, 2);
+  assert.equal(events[0].type, "save");
+  assert.deepEqual(events[1], {
+    type: "hook",
+    payload: { discordId: "u-sync", weekResetStart: 555, collected },
+  });
+});

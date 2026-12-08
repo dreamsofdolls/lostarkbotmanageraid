@@ -711,3 +711,88 @@ test("Phase 2 pre-filter counts Belgardin Normal, and drops Act 4 Hard and Belga
   );
   assert.deepEqual(selected.encounterIds, ["belNor", "belHard"]);
 });
+
+test("Phase 2 runner emits one concise pass summary log with backlog and guild-member skip counts", async () => {
+  const weekResetMs = Date.UTC(2026, 11, 2, 10, 0, 0);
+  const inWeekMs = Date.UTC(2026, 11, 6, 12, 0, 0);
+  const models = createInMemoryMongoModels();
+  const infoLogs = [];
+  const forwardResponses = [
+    { forwarded: true, enabled: true, proposedCount: 1, skippedGuildMembers: 1 },
+    { forwarded: false, reason: "all_guild_members", skippedGuildMembers: 2 },
+    { forwarded: true, enabled: true, proposedCount: 0, skippedGuildMembers: 0 },
+    { forwarded: true, enabled: true, proposedCount: 0, skippedGuildMembers: 0 },
+  ];
+  let forwardIdx = 0;
+
+  const runner = createPublicSupportWhitelistRunner({
+    forwarder: {
+      isConfigured: () => true,
+      fetchConfigEnabled: async () => true,
+      forwardCandidates: async () => forwardResponses[forwardIdx++],
+    },
+    encounterClient: {
+      fetchEncounterInfo: async (id) => {
+        if (id === "eNoCand") {
+          const anon = makeBardEncounterInfo();
+          anon.encounter.encounterDamageStats.misc.partyInfo[0][3] = "Bard #1";
+          anon.encounter.entityList[3].name = "Bard #1";
+          return { ok: true, encounterId: id, encounterInfo: anon, bytes: 100 };
+        }
+        return { ok: true, encounterId: id, encounterInfo: makeBardEncounterInfo(), bytes: 100 };
+      },
+    },
+    stateStore: createPublicSupportStateStore({ ...models, nowFn: () => inWeekMs }),
+    resolveRaidGate: getRaidGateForBoss,
+    maxEncountersPerPass: 5,
+    encounterSpacingMs: 0,
+    waitFn: async () => {},
+    nowFn: () => inWeekMs,
+    log: {
+      log: (...args) => infoLogs.push(args.join(" ")),
+      warn: () => {},
+    },
+  });
+
+  // 1. no_eligible_logs
+  await runner.handleAutoManageCollected({
+    discordId: "998877665544332211",
+    weekResetStart: weekResetMs,
+    collected: [{ logs: [] }],
+  });
+  assert.equal(infoLogs.length, 1);
+  assert.match(infoLogs[0], /\[support-whitelist-public\] pass outcome=no_eligible_logs eligible=0 unseen=0 batch=0/);
+  assert.equal(infoLogs[0].includes("998877665544332211"), false, "never log Discord IDs");
+
+  // 2. 7 unseen eligible encounters capped to batch=5 with mixed outcomes
+  const sevenCollected = [{
+    logs: ["e1", "e2", "eNoCand", "e4", "e5", "e6", "e7"].map((id) => ({
+      id,
+      boss: "Corvus Tul Rak",
+      difficulty: "Nightmare",
+      timestamp: inWeekMs,
+      isBus: false,
+    })),
+  }];
+  await runner.handleAutoManageCollected({
+    discordId: "998877665544332211",
+    weekResetStart: weekResetMs,
+    collected: sevenCollected,
+  });
+  assert.equal(infoLogs.length, 2);
+  assert.match(infoLogs[1], /\[support-whitelist-public\] pass outcome=completed/);
+  assert.match(infoLogs[1], /eligible=7 unseen=7 batch=5/);
+  assert.match(infoLogs[1], /fetched=5 forwarded=3 proposed=1/);
+  assert.match(infoLogs[1], /allGuildMembers=1 skippedGuildMembers=3/);
+  assert.match(infoLogs[1], /noCandidates=1/);
+  assert.equal(infoLogs[1].includes("998877665544332211"), false, "never log Discord IDs");
+
+  // 3. Re-running with only already-seen encounters logs all_seen
+  await runner.handleAutoManageCollected({
+    discordId: "998877665544332211",
+    weekResetStart: weekResetMs,
+    collected: [{ logs: sevenCollected[0].logs.slice(0, 5) }],
+  });
+  assert.equal(infoLogs.length, 3);
+  assert.match(infoLogs[2], /\[support-whitelist-public\] pass outcome=all_seen eligible=5 unseen=0 batch=0/);
+});

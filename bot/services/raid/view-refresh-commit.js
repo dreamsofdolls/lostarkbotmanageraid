@@ -28,11 +28,12 @@ async function commitCollectedRaidViewRefresh({
   autoManageWeekResetStart,
   autoManageBibleHit,
   onAutoManageReport = null,
+  onAutoManageCollected = null,
   publishRaidProgressUpdated = defaultPublishRaidProgressUpdated,
 }) {
   const committed = await saveWithRetry(async () => {
     const doc = await User.findOne({ discordId });
-    if (!doc) return { snapshot: null, shouldPublish: false };
+    if (!doc) return { snapshot: null, shouldPublish: false, didAutoManageProgress: false };
 
     const didFreshenWeek = ensureFreshWeek(doc);
     const didRefresh = applyStaleAccountRefreshes(doc, refreshCollected);
@@ -58,10 +59,26 @@ async function commitCollectedRaidViewRefresh({
     return {
       snapshot: toPlainUserDoc(doc),
       shouldPublish: didFreshenWeek || didRefresh || didAutoManageProgress,
+      didAutoManageProgress,
     };
   });
   if (committed.shouldPublish && committed.snapshot) {
     publishRaidProgressUpdated({ discordId });
+  }
+  if (
+    committed.didAutoManageProgress
+    && committed.snapshot
+    && typeof onAutoManageCollected === "function"
+    && Array.isArray(autoManageCollected)
+    && autoManageCollected.length > 0
+  ) {
+    void Promise.resolve(onAutoManageCollected({
+      discordId,
+      weekResetStart: autoManageWeekResetStart,
+      collected: autoManageCollected,
+    })).catch((err) => {
+      console.warn("[support-whitelist-public] post-sync hook failed:", err?.message || err);
+    });
   }
   return committed.snapshot;
 }

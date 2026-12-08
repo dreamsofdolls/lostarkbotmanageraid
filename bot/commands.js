@@ -442,6 +442,7 @@ const {
   applyAutoManageCollected,
   stampAutoManageAttempt,
   weekResetStartMs,
+  onAutoManageCollected,
 });
 
 // /raid-set comes before everything that writes raid progress through it:
@@ -515,6 +516,7 @@ const {
   applyAutoManageCollectedForStatus,
   stampAutoManageAttempt,
   weekResetStartMs,
+  onAutoManageCollected,
   AUTO_MANAGE_SYNC_COOLDOWN_MS,
   getAutoManageCooldownMs,
   getRosterRefreshCooldownMs,
@@ -822,6 +824,7 @@ const {
   buildAutoManageSyncReportEmbed,
   buildAutoManageHiddenCharsWarningEmbed,
   stampAutoManageAttempt,
+  onAutoManageCollected,
 });
 
 const {

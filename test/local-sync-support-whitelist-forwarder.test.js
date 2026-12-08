@@ -190,3 +190,43 @@ test("forwarder sends remaining daily budget as maxProposals to LoaLogs", async 
   assert.equal(sentBodies[0].maxProposals, 3);
   assert.equal(sentBodies[1].maxProposals, 2);
 });
+
+test("fetchConfigEnabled warns once per distinct failure kind and resets after recovery", async () => {
+  const warnings = [];
+  const responses = [
+    () => new Response("not found", { status: 404 }),
+    () => new Response("not found", { status: 404 }),
+    () => Promise.reject(new Error("ECONNREFUSED")),
+    () => Promise.reject(new Error("ECONNREFUSED")),
+    () => new Response(JSON.stringify({ ok: false }), { status: 200, headers: { "Content-Type": "application/json" } }),
+    () => new Response(JSON.stringify({ ok: true, enabled: true }), { status: 200, headers: { "Content-Type": "application/json" } }),
+    () => new Response("not found", { status: 404 }),
+  ];
+  let idx = 0;
+  const forwarder = createSupportWhitelistForwarder({
+    User: fakeUserModel([]),
+    baseUrl: "https://loalogs.example",
+    secret: "shared-secret-value-1234567890",
+    log: { warn: (...args) => warnings.push(args.join(" ")) },
+    fetchImpl: async () => responses[idx++](),
+  });
+
+  assert.equal(await forwarder.fetchConfigEnabled(), null);
+  assert.equal(await forwarder.fetchConfigEnabled(), null);
+  assert.equal(warnings.length, 1, "repeat 404 is deduplicated");
+  assert.match(warnings[0], /HTTP 404/);
+
+  assert.equal(await forwarder.fetchConfigEnabled(), null);
+  assert.equal(await forwarder.fetchConfigEnabled(), null);
+  assert.equal(warnings.length, 2, "transition to network error warns once");
+  assert.match(warnings[1], /ECONNREFUSED/);
+
+  assert.equal(await forwarder.fetchConfigEnabled(), null);
+  assert.equal(warnings.length, 3, "invalid JSON payload warns once");
+  assert.match(warnings[2], /invalid response/i);
+
+  assert.equal(await forwarder.fetchConfigEnabled(), true);
+  assert.equal(await forwarder.fetchConfigEnabled(), null);
+  assert.equal(warnings.length, 4, "recovery resets dedupe so a later 404 warns again");
+  assert.match(warnings[3], /HTTP 404/);
+});

@@ -100,19 +100,54 @@ function createPublicSupportWhitelistRunner(deps) {
     return enabled;
   }
 
+  function logPassSummary({
+    outcome,
+    eligible = 0,
+    unseen = 0,
+    batch = 0,
+    fetched = null,
+    forwarded = 0,
+    proposed = 0,
+    allGuildMembers = 0,
+    skippedGuildMembers = 0,
+    noCandidates = 0,
+    fetchErrors = 0,
+    forwardErrors = 0,
+  }) {
+    const parts = [
+      `[support-whitelist-public] pass outcome=${outcome}`,
+      `eligible=${eligible}`,
+      `unseen=${unseen}`,
+      `batch=${batch}`,
+    ];
+    if (fetched !== null) {
+      parts.push(
+        `fetched=${fetched}`,
+        `forwarded=${forwarded}`,
+        `proposed=${proposed}`,
+        `allGuildMembers=${allGuildMembers}`,
+        `skippedGuildMembers=${skippedGuildMembers}`,
+        `noCandidates=${noCandidates}`
+      );
+      if (fetchErrors > 0) parts.push(`fetchErrors=${fetchErrors}`);
+      if (forwardErrors > 0) parts.push(`forwardErrors=${forwardErrors}`);
+    }
+    log?.log?.(parts.join(" "));
+  }
+
   async function processSingleEncounter(encounterId, { weekKey, discordId }) {
     const fetchOutcome = await encounterClient.fetchEncounterInfo(encounterId);
     if (!fetchOutcome.ok) {
       if (ABORT_PASS_FETCH_KINDS.has(fetchOutcome.kind)) {
-        log.warn(
+        log?.warn?.(
           `[support-whitelist-public] aborting pass on ${fetchOutcome.kind} (${fetchOutcome.message || encounterId})`
         );
-        return { proposed: 0, abortReason: fetchOutcome.kind };
+        return { outcome: "aborted", proposed: 0, skippedGuildMembers: 0, abortReason: fetchOutcome.kind };
       }
       if (TERMINAL_FETCH_KINDS.has(fetchOutcome.kind)) {
         await stateStore.markEncounterSeen(encounterId, `fetch_${fetchOutcome.kind}`);
       }
-      return { proposed: 0, abortReason: "" };
+      return { outcome: "fetch_error", proposed: 0, skippedGuildMembers: 0, abortReason: "" };
     }
 
     const extracted = extractPublicSupportCandidates(fetchOutcome.encounterInfo, {
@@ -124,7 +159,7 @@ function createPublicSupportWhitelistRunner(deps) {
         encounterId,
         extracted.eligible ? "no_candidates" : `ineligible_${extracted.reason || "unknown"}`
       );
-      return { proposed: 0, abortReason: "" };
+      return { outcome: "no_candidates", proposed: 0, skippedGuildMembers: 0, abortReason: "" };
     }
 
     const budget = await stateStore.getPublicDailyBudget();
@@ -136,19 +171,21 @@ function createPublicSupportWhitelistRunner(deps) {
       maxProposalsOverride: budget.remaining,
       skipLocalDailyCap: true,
     });
+    const skippedGuildMembers = Number(forwarded.skippedGuildMembers || 0);
 
     if (!forwarded.forwarded) {
       if (forwarded.reason === "all_guild_members") {
         await stateStore.markEncounterSeen(encounterId, "all_guild_members");
+        return { outcome: "all_guild_members", proposed: 0, skippedGuildMembers, abortReason: "" };
       }
       // Transient LoaLogs network/5xx errors stay unseen so a later pass can retry.
-      return { proposed: 0, abortReason: "" };
+      return { outcome: "forward_error", proposed: 0, skippedGuildMembers, abortReason: "" };
     }
 
     if (forwarded.enabled === false) {
       cachedEnabled = false;
       cachedEnabledUntil = nowFn() + configCacheTtlMs;
-      return { proposed: 0, abortReason: "feature_disabled" };
+      return { outcome: "feature_disabled", proposed: 0, skippedGuildMembers, abortReason: "feature_disabled" };
     }
 
     let proposed = 0;
@@ -157,7 +194,7 @@ function createPublicSupportWhitelistRunner(deps) {
       proposed = forwarded.proposedCount;
     }
     await stateStore.markEncounterSeen(encounterId, "forwarded");
-    return { proposed, abortReason: "" };
+    return { outcome: "forwarded", proposed, skippedGuildMembers, abortReason: "" };
   }
 
   async function executePass({ discordId, weekResetStart, collected }) {
@@ -166,20 +203,31 @@ function createPublicSupportWhitelistRunner(deps) {
       resolveRaidGate,
     });
     if (encounterIds.length === 0) {
+      logPassSummary({ outcome: "no_eligible_logs", eligible: 0, unseen: 0, batch: 0 });
       return { ran: false, reason: "no_eligible_logs", fetched: 0, proposed: 0 };
     }
     if (!(await isFeatureEnabled())) {
+      logPassSummary({ outcome: "feature_disabled", eligible: encounterIds.length, unseen: 0, batch: 0 });
       return { ran: false, reason: "feature_disabled", fetched: 0, proposed: 0 };
     }
 
     const unseenIds = await stateStore.filterUnseenEncounterIds(encounterIds);
     if (unseenIds.length === 0) {
+      logPassSummary({ outcome: "all_seen", eligible: encounterIds.length, unseen: 0, batch: 0 });
       return { ran: false, reason: "all_seen", fetched: 0, proposed: 0 };
     }
 
     const batchIds = unseenIds.slice(0, maxEncountersPerPass);
     let fetched = 0;
     let proposed = 0;
+    let skippedGuildMembers = 0;
+    const outcomeCounts = {
+      forwarded: 0,
+      all_guild_members: 0,
+      no_candidates: 0,
+      fetch_error: 0,
+      forward_error: 0,
+    };
     let abortedReason = "";
 
     for (let i = 0; i < batchIds.length; i += 1) {
@@ -189,16 +237,42 @@ function createPublicSupportWhitelistRunner(deps) {
       fetched += 1;
       const step = await processSingleEncounter(batchIds[i], { weekKey, discordId });
       proposed += step.proposed;
+      skippedGuildMembers += step.skippedGuildMembers || 0;
+      if (Object.hasOwn(outcomeCounts, step.outcome)) {
+        outcomeCounts[step.outcome] += 1;
+      }
       if (step.abortReason) {
         abortedReason = step.abortReason;
         break;
       }
     }
 
+    logPassSummary({
+      outcome: abortedReason ? `aborted(${abortedReason})` : "completed",
+      eligible: encounterIds.length,
+      unseen: unseenIds.length,
+      batch: batchIds.length,
+      fetched,
+      forwarded: outcomeCounts.forwarded,
+      proposed,
+      allGuildMembers: outcomeCounts.all_guild_members,
+      skippedGuildMembers,
+      noCandidates: outcomeCounts.no_candidates,
+      fetchErrors: outcomeCounts.fetch_error,
+      forwardErrors: outcomeCounts.forward_error,
+    });
+
     return {
       ran: true,
+      eligible: encounterIds.length,
+      unseen: unseenIds.length,
+      batch: batchIds.length,
       fetched,
+      forwarded: outcomeCounts.forwarded,
       proposed,
+      allGuildMembers: outcomeCounts.all_guild_members,
+      skippedGuildMembers,
+      noCandidates: outcomeCounts.no_candidates,
       ...(abortedReason ? { abortedReason } : {}),
     };
   }
