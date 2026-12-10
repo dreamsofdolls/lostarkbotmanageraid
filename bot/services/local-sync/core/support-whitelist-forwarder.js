@@ -297,7 +297,10 @@ function createSupportWhitelistForwarder({
           signal: AbortSignal.timeout(uploadTimeoutMs),
         }
       );
-      const data = await res.json().catch(() => null);
+      const data = await res.json().catch((err) => {
+        log.warn("[support-whitelist-forwarder] evidence response JSON parse failed:", err?.message || err);
+        return null;
+      });
       if (!res.ok) {
         log.warn(
           `[support-whitelist-forwarder] evidence upload HTTP ${res.status}: ${data?.error || data?.status || "failed"}`

@@ -240,6 +240,4 @@ module.exports = {
   hasEnoughMemoryForAutoCapture,
   stitchGateBuffImages,
   createProposalEvidenceCapturer,
-  DEFAULT_MEMORY_RESERVE_BYTES,
-  MAX_STITCHED_PNG_BYTES,
 };

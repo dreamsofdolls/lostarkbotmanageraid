@@ -33,6 +33,25 @@ function defaultWait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function runPendingEvidenceCaptures({
+  jobs,
+  captureProposalEvidence,
+  maxCaptures,
+  log,
+}) {
+  if (typeof captureProposalEvidence !== "function" || jobs.length === 0) return;
+  for (const job of jobs.slice(0, maxCaptures)) {
+    try {
+      const outcome = await captureProposalEvidence(job);
+      if (outcome?.reason === "rate_limited" || outcome?.reason === "low_memory") break;
+    } catch (err) {
+      log?.warn?.(
+        `[support-whitelist-public] evidence capture failed for ${job.requestId} (non-fatal): ${err?.message || err}`
+      );
+    }
+  }
+}
+
 const TERMINAL_FETCH_KINDS = new Set([
   "invalid_id",
   "not_found",
@@ -257,24 +276,13 @@ function createPublicSupportWhitelistRunner(deps) {
       }
     }
 
-    if (
-      typeof captureProposalEvidence === "function"
-      && pendingEvidenceJobs.length > 0
-      && !abortedReason
-    ) {
-      const jobsToRun = pendingEvidenceJobs.slice(0, maxEvidenceCapturesPerPass);
-      for (const job of jobsToRun) {
-        try {
-          const capOutcome = await captureProposalEvidence(job);
-          if (capOutcome?.reason === "rate_limited" || capOutcome?.reason === "low_memory") {
-            break;
-          }
-        } catch (err) {
-          log?.warn?.(
-            `[support-whitelist-public] evidence capture failed for ${job.requestId} (non-fatal): ${err?.message || err}`
-          );
-        }
-      }
+    if (!abortedReason) {
+      await runPendingEvidenceCaptures({
+        jobs: pendingEvidenceJobs,
+        captureProposalEvidence,
+        maxCaptures: maxEvidenceCapturesPerPass,
+        log,
+      });
     }
 
     logPassSummary({
