@@ -258,10 +258,13 @@ const cacheDiscordIdentityForExistingUser = createDiscordIdentityCache({
 // Services and command handlers below are built in dependency order, so
 // each one takes the functions it needs straight from an earlier factory.
 
+const captureRaidLog = createRaidLogCapture({ bibleLimiter, idleMs: 45_000 });
+
 const publicSupportWhitelistRunner = createPublicSupportWhitelistWiring({
   User,
   bibleLimiter,
   resolveRaidGate: getRaidGateForBoss,
+  captureRaidLog,
 });
 
 function onAutoManageCollected(payload) {
@@ -357,7 +360,7 @@ const { handleRaidAuctionCommand } = createRaidAuctionCommand({
 
 const { handleRaidLogCommand, handleRaidLogComponent } = createRaidLogCommand({
   EmbedBuilder, AttachmentBuilder, MessageFlags, UI, User,
-  captureRaidLog: createRaidLogCapture({ bibleLimiter, idleMs: 45_000 }),
+  captureRaidLog,
   logCatalog: createRaidLogCatalog({ bibleLimiter }),
   recentLogs: createRecentRaidLogs({ bibleLimiter }),
 });

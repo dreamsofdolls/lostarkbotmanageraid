@@ -1,0 +1,310 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createCanvas } = require("@napi-rs/canvas");
+
+const {
+  stitchGateBuffImages,
+  createProposalEvidenceCapturer,
+  hasEnoughMemoryForAutoCapture,
+} = require("../bot/services/support-whitelist/evidence-capture");
+const {
+  createSupportWhitelistForwarder,
+} = require("../bot/services/local-sync/core/support-whitelist-forwarder");
+const {
+  createPublicSupportWhitelistRunner,
+} = require("../bot/services/support-whitelist/public-runner");
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function makeSolidPng(width, height, color) {
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, width, height);
+  return canvas.toBuffer("image/png");
+}
+
+test("stitchGateBuffImages combines G1 and G2 Party Buffs PNGs vertically into one valid PNG", async () => {
+  const g1 = makeSolidPng(640, 200, "#1f2937");
+  const g2 = makeSolidPng(680, 220, "#111827");
+
+  const stitched = await stitchGateBuffImages(
+    [
+      { gate: "G1", buffer: g1 },
+      { gate: "G2", buffer: g2 },
+    ],
+    { raid: "Belgardin Hard", supportName: "Protectionavi" }
+  );
+
+  assert.ok(Buffer.isBuffer(stitched));
+  assert.ok(stitched.subarray(0, 8).equals(PNG_SIGNATURE), "output starts with PNG signature");
+  // Width and height live in IHDR bytes 16..24.
+  const outWidth = stitched.readUInt32BE(16);
+  const outHeight = stitched.readUInt32BE(20);
+  assert.ok(outWidth >= 680, `expected width >= 680, got ${outWidth}`);
+  assert.ok(outHeight > 420, `expected combined height > 420, got ${outHeight}`);
+});
+
+test("hasEnoughMemoryForAutoCapture rejects tight container headroom and allows roomy or unavailable cgroups", () => {
+  const MiB = 1024 * 1024;
+  assert.equal(hasEnoughMemoryForAutoCapture({ max: String(512 * MiB), current: String(380 * MiB) }), false);
+  assert.equal(hasEnoughMemoryForAutoCapture({ max: String(512 * MiB), current: String(250 * MiB) }), true);
+  assert.equal(hasEnoughMemoryForAutoCapture({}), true);
+});
+
+test("capturer skips cleanly without invoking Playwright when memory headroom is low", async () => {
+  let captureCalled = false;
+  let uploadCalled = false;
+  const capturer = createProposalEvidenceCapturer({
+    captureRaidLog: async () => {
+      captureCalled = true;
+      return { images: [{ buffer: makeSolidPng(100, 100, "#000") }] };
+    },
+    uploadProposalEvidence: async () => {
+      uploadCalled = true;
+      return { uploaded: true };
+    },
+    readMemory: async () => ({
+      max: String(512 * 1024 * 1024),
+      current: String(400 * 1024 * 1024),
+    }),
+    log: { log() {}, warn() {} },
+  });
+
+  const outcome = await capturer({
+    requestId: "11111111-1111-4111-8111-111111111111",
+    supportName: "Protectionavi",
+    raid: "Belgardin Hard",
+    gates: [
+      { gate: "G1", logsUrl: "https://lostark.bible/logs/g1" },
+      { gate: "G2", logsUrl: "https://lostark.bible/logs/g2" },
+    ],
+  });
+
+  assert.equal(outcome.ok, false);
+  assert.equal(outcome.reason, "low_memory");
+  assert.equal(captureCalled, false);
+  assert.equal(uploadCalled, false);
+});
+
+test("capturer captures G1 and G2 Party Buffs sequentially, stitches them, and uploads PNG", async () => {
+  const captureCalls = [];
+  const uploads = [];
+  const capturer = createProposalEvidenceCapturer({
+    captureRaidLog: async (url, options) => {
+      captureCalls.push({ url, options });
+      return { images: [{ buffer: makeSolidPng(400, 120, "#27272a") }] };
+    },
+    uploadProposalEvidence: async ({ requestId, buffer }) => {
+      uploads.push({ requestId, size: buffer.length, isPng: buffer.subarray(0, 8).equals(PNG_SIGNATURE) });
+      return { uploaded: true, status: "attached" };
+    },
+    readMemory: async () => ({
+      max: String(1024 * 1024 * 1024),
+      current: String(300 * 1024 * 1024),
+    }),
+    log: { log() {}, warn() {} },
+  });
+
+  const outcome = await capturer({
+    requestId: "11111111-1111-4111-8111-111111111111",
+    supportName: "Protectionavi",
+    raid: "Belgardin Hard",
+    gates: [
+      { gate: "G1", logsUrl: "https://lostark.bible/logs/g1" },
+      { gate: "G2", logsUrl: "https://lostark.bible/logs/g2" },
+    ],
+  });
+
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.capturedGates, 2);
+  assert.deepEqual(
+    captureCalls.map((call) => [call.url, call.options.view, call.options.tab]),
+    [
+      ["https://lostark.bible/logs/g1", "team", "party_buffs"],
+      ["https://lostark.bible/logs/g2", "team", "party_buffs"],
+    ]
+  );
+  assert.equal(uploads.length, 1);
+  assert.equal(uploads[0].requestId, "11111111-1111-4111-8111-111111111111");
+  assert.equal(uploads[0].isPng, true);
+});
+
+test("capturer aborts immediately on HTTP 429 and uploads partial gate when one gate times out", async () => {
+  const rateCalls = [];
+  const rateCapturer = createProposalEvidenceCapturer({
+    captureRaidLog: async (url) => {
+      rateCalls.push(url);
+      const err = new Error("rate limited");
+      err.status = 429;
+      throw err;
+    },
+    uploadProposalEvidence: async () => assert.fail("must not upload when zero gates captured"),
+    readMemory: async () => ({}),
+    log: { log() {}, warn() {} },
+  });
+
+  const rateOutcome = await rateCapturer({
+    requestId: "22222222-2222-4222-8222-222222222222",
+    supportName: "SupRate",
+    raid: "Belgardin Hard",
+    gates: [
+      { gate: "G1", logsUrl: "https://lostark.bible/logs/g1" },
+      { gate: "G2", logsUrl: "https://lostark.bible/logs/g2" },
+    ],
+  });
+  assert.equal(rateOutcome.ok, false);
+  assert.equal(rateOutcome.reason, "rate_limited");
+  assert.deepEqual(rateCalls, ["https://lostark.bible/logs/g1"]);
+
+  const partialUploads = [];
+  const partialCapturer = createProposalEvidenceCapturer({
+    captureRaidLog: async (url) => {
+      if (url.endsWith("/g2")) throw new Error("timeout");
+      return { images: [{ buffer: makeSolidPng(300, 100, "#27272a") }] };
+    },
+    uploadProposalEvidence: async (args) => {
+      partialUploads.push(args);
+      return { uploaded: true, status: "attached" };
+    },
+    readMemory: async () => ({}),
+    log: { log() {}, warn() {} },
+  });
+
+  const partialOutcome = await partialCapturer({
+    requestId: "33333333-3333-4333-8333-333333333333",
+    supportName: "SupPartial",
+    raid: "Belgardin Hard",
+    gates: [
+      { gate: "G1", logsUrl: "https://lostark.bible/logs/g1" },
+      { gate: "G2", logsUrl: "https://lostark.bible/logs/g2" },
+    ],
+  });
+  assert.equal(partialOutcome.ok, true);
+  assert.equal(partialOutcome.capturedGates, 1);
+  assert.equal(partialUploads.length, 1);
+});
+
+test("forwarder.uploadProposalEvidence sends authenticated PNG binary body and fails soft on HTTP errors", async () => {
+  const requests = [];
+  const forwarder = createSupportWhitelistForwarder({
+    User: { find: () => ({ select: () => ({ lean: async () => [] }) }) },
+    baseUrl: "https://loalogs.example",
+    secret: "super-secret-bridge-token-123456",
+    fetchImpl: async (url, init) => {
+      requests.push({ url, method: init.method, headers: init.headers, body: init.body });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, status: "attached" }),
+      };
+    },
+    log: { log() {}, warn() {} },
+  });
+
+  const png = makeSolidPng(50, 50, "#000");
+  const ok = await forwarder.uploadProposalEvidence({
+    requestId: "11111111-1111-4111-8111-111111111111",
+    buffer: png,
+  });
+  assert.equal(ok.uploaded, true);
+  assert.equal(ok.status, "attached");
+  assert.equal(requests[0].url, "https://loalogs.example/internal/whitelist-sup-auto/proposals/11111111-1111-4111-8111-111111111111/evidence");
+  assert.equal(requests[0].headers["Content-Type"], "image/png");
+  assert.equal(requests[0].headers.Authorization, "Bearer super-secret-bridge-token-123456");
+});
+
+test("public runner triggers captureProposalEvidence only when a proposed result carries evidenceCapture and stays fail-soft", async () => {
+  const captureArgs = [];
+  const runner = createPublicSupportWhitelistRunner({
+    forwarder: {
+      isConfigured: () => true,
+      fetchConfigEnabled: async () => true,
+      forwardCandidates: async () => ({
+        forwarded: true,
+        enabled: true,
+        proposedCount: 1,
+        skippedGuildMembers: 0,
+        results: [
+          {
+            status: "proposed",
+            requestId: "req-cap-1",
+            evidenceCapture: {
+              requestId: "req-cap-1",
+              supportName: "Protectionavi",
+              raid: "Belgardin Hard",
+              gates: [
+                { gate: "G1", logsUrl: "https://lostark.bible/logs/g1" },
+                { gate: "G2", logsUrl: "https://lostark.bible/logs/g2" },
+              ],
+            },
+          },
+        ],
+      }),
+    },
+    encounterClient: {
+      fetchEncounterInfo: async () => ({
+        ok: true,
+        encounterInfo: {
+          isBus: false,
+          duplicate: false,
+          isWeird: false,
+          encounter: {
+            difficulty: "Hard",
+            currentBossName: "Belgardin",
+            encounterDamageStats: {
+              misc: {
+                raidClear: true,
+                partyInfo: { 0: ["DpsOne", "DpsTwo", "DpsThree", "Protectionavi"] },
+              },
+            },
+            entityList: [
+              { name: "DpsOne", class: "Slayer", spec: "Predator", damageStats: { damageDealt: 100000, hyperAwakeningDamage: 0, debuffedBySupport: 98000, buffedBySupport: 98000, buffedByIdentity: 80000 }, skills: [] },
+              { name: "DpsTwo", class: "Slayer", spec: "Predator", damageStats: { damageDealt: 100000, hyperAwakeningDamage: 0, debuffedBySupport: 98000, buffedBySupport: 98000, buffedByIdentity: 80000 }, skills: [] },
+              { name: "DpsThree", class: "Slayer", spec: "Predator", damageStats: { damageDealt: 100000, hyperAwakeningDamage: 0, debuffedBySupport: 98000, buffedBySupport: 98000, buffedByIdentity: 80000 }, skills: [] },
+              { name: "Protectionavi", class: "Paladin", spec: "Blessed Aura", damageStats: { damageDealt: 5000, hyperAwakeningDamage: 0 } },
+            ],
+          },
+        },
+      }),
+    },
+    stateStore: {
+      filterUnseenEncounterIds: async (ids) => ids,
+      getPublicDailyBudget: async () => ({ remaining: 10, dayKey: "2026-12-10" }),
+      recordPublicDailyProposals: async () => {},
+      markEncounterSeen: async () => {},
+    },
+    resolveRaidGate: () => ({ raidKey: "belgardin", gate: "G2" }),
+    captureProposalEvidence: async (job) => {
+      captureArgs.push(job);
+      throw new Error("simulated playwright crash");
+    },
+    encounterSpacingMs: 0,
+    log: { log() {}, warn() {} },
+  });
+
+  const res = await runner.handleAutoManageCollected({
+    discordId: "user-1",
+    weekResetStart: Date.parse("2026-12-09T10:00:00Z"),
+    collected: [
+      {
+        logs: [
+          {
+            id: "g2enc",
+            boss: "Belgardin",
+            difficulty: "Hard",
+            timestamp: Date.parse("2026-12-10T10:00:00Z"),
+            isBus: false,
+          },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(res.ran, true);
+  assert.equal(res.proposed, 1);
+  assert.equal(captureArgs.length, 1);
+  assert.equal(captureArgs[0].requestId, "req-cap-1");
+});

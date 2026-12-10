@@ -268,10 +268,57 @@ function createSupportWhitelistForwarder({
     }
   }
 
+  /**
+   * Upload a stitched Party Buffs PNG screenshot for a pending auto-whitelist
+   * proposal. Always fails soft so an upload error never blocks Auto Sync.
+   * @param {{ requestId: string, buffer: Buffer, uploadTimeoutMs?: number }} input
+   * @returns {Promise<{ uploaded: boolean, status?: string, reason?: string }>}
+   */
+  async function uploadProposalEvidence({
+    requestId,
+    buffer,
+    uploadTimeoutMs = 20_000,
+  } = {}) {
+    if (!configured) return { uploaded: false, reason: "not_configured" };
+    const trimmedId = String(requestId || "").trim();
+    if (!trimmedId || !Buffer.isBuffer(buffer) || buffer.length === 0) {
+      return { uploaded: false, reason: "invalid_input" };
+    }
+    try {
+      const res = await fetchImpl(
+        `${resolvedBaseUrl}/internal/whitelist-sup-auto/proposals/${encodeURIComponent(trimmedId)}/evidence`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "image/png",
+            Authorization: `Bearer ${resolvedSecret}`,
+          },
+          body: buffer,
+          signal: AbortSignal.timeout(uploadTimeoutMs),
+        }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        log.warn(
+          `[support-whitelist-forwarder] evidence upload HTTP ${res.status}: ${data?.error || data?.status || "failed"}`
+        );
+        return { uploaded: false, reason: `http_${res.status}` };
+      }
+      return {
+        uploaded: data?.ok === true,
+        status: String(data?.status || "attached"),
+      };
+    } catch (err) {
+      log.warn("[support-whitelist-forwarder] evidence upload failed:", err?.message || err);
+      return { uploaded: false, reason: "network_error" };
+    }
+  }
+
   return {
     isConfigured: () => configured,
     fetchConfigEnabled,
     forwardCandidates,
+    uploadProposalEvidence,
   };
 }
 

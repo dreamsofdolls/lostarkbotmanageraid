@@ -22,10 +22,12 @@ const { createPublicSupportStateStore } = require("./public-state-store");
 const {
   createSupportWhitelistForwarder,
 } = require("../local-sync/core/support-whitelist-forwarder");
+const { createProposalEvidenceCapturer } = require("./evidence-capture");
 
 const DEFAULT_CONFIG_CACHE_TTL_MS = 60_000;
 const DEFAULT_MAX_ENCOUNTERS_PER_PASS = 5;
 const DEFAULT_ENCOUNTER_SPACING_MS = 1_500;
+const DEFAULT_MAX_EVIDENCE_CAPTURES_PER_PASS = 2;
 
 function defaultWait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -79,6 +81,8 @@ function createPublicSupportWhitelistRunner(deps) {
     configCacheTtlMs = DEFAULT_CONFIG_CACHE_TTL_MS,
     maxEncountersPerPass = DEFAULT_MAX_ENCOUNTERS_PER_PASS,
     encounterSpacingMs = DEFAULT_ENCOUNTER_SPACING_MS,
+    captureProposalEvidence = null,
+    maxEvidenceCapturesPerPass = DEFAULT_MAX_EVIDENCE_CAPTURES_PER_PASS,
     waitFn = defaultWait,
     nowFn = () => Date.now(),
     log = console,
@@ -194,7 +198,10 @@ function createPublicSupportWhitelistRunner(deps) {
       proposed = forwarded.proposedCount;
     }
     await stateStore.markEncounterSeen(encounterId, "forwarded");
-    return { outcome: "forwarded", proposed, skippedGuildMembers, abortReason: "" };
+    const evidenceJobs = (Array.isArray(forwarded.results) ? forwarded.results : [])
+      .filter((entry) => entry?.status === "proposed" && entry?.evidenceCapture?.requestId)
+      .map((entry) => entry.evidenceCapture);
+    return { outcome: "forwarded", proposed, skippedGuildMembers, abortReason: "", evidenceJobs };
   }
 
   async function executePass({ discordId, weekResetStart, collected }) {
@@ -228,6 +235,7 @@ function createPublicSupportWhitelistRunner(deps) {
       forward_error: 0,
     };
     let abortedReason = "";
+    const pendingEvidenceJobs = [];
 
     for (let i = 0; i < batchIds.length; i += 1) {
       if (i > 0 && encounterSpacingMs > 0) {
@@ -237,12 +245,35 @@ function createPublicSupportWhitelistRunner(deps) {
       const step = await processSingleEncounter(batchIds[i], { weekKey, discordId });
       proposed += step.proposed;
       skippedGuildMembers += step.skippedGuildMembers || 0;
+      if (Array.isArray(step.evidenceJobs) && step.evidenceJobs.length > 0) {
+        pendingEvidenceJobs.push(...step.evidenceJobs);
+      }
       if (Object.hasOwn(outcomeCounts, step.outcome)) {
         outcomeCounts[step.outcome] += 1;
       }
       if (step.abortReason) {
         abortedReason = step.abortReason;
         break;
+      }
+    }
+
+    if (
+      typeof captureProposalEvidence === "function"
+      && pendingEvidenceJobs.length > 0
+      && !abortedReason
+    ) {
+      const jobsToRun = pendingEvidenceJobs.slice(0, maxEvidenceCapturesPerPass);
+      for (const job of jobsToRun) {
+        try {
+          const capOutcome = await captureProposalEvidence(job);
+          if (capOutcome?.reason === "rate_limited" || capOutcome?.reason === "low_memory") {
+            break;
+          }
+        } catch (err) {
+          log?.warn?.(
+            `[support-whitelist-public] evidence capture failed for ${job.requestId} (non-fatal): ${err?.message || err}`
+          );
+        }
       }
     }
 
@@ -326,6 +357,7 @@ function createPublicSupportWhitelistWiring({
   User,
   bibleLimiter,
   resolveRaidGate,
+  captureRaidLog = null,
   env = process.env,
   fetchImpl = fetch,
   waitFn = defaultWait,
@@ -362,11 +394,20 @@ function createPublicSupportWhitelistWiring({
     ...(seenTtlDays !== undefined ? { seenTtlDays } : {}),
     nowFn,
   });
+  const captureProposalEvidence = typeof captureRaidLog === "function"
+    ? createProposalEvidenceCapturer({
+        captureRaidLog,
+        uploadProposalEvidence: forwarder.uploadProposalEvidence,
+        nowFn,
+        log,
+      })
+    : null;
   return createPublicSupportWhitelistRunner({
     forwarder,
     encounterClient,
     stateStore,
     resolveRaidGate,
+    captureProposalEvidence,
     configCacheTtlMs,
     maxEncountersPerPass,
     encounterSpacingMs,

@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-10
+
+### Added
+- Support auto-whitelist opt-in buff screenshot capture: when LoaLogs has `captureEvidence` enabled (OFF by default) and raises a public proposal, RaidManage reuses the shared `captureRaidLog` Playwright queue (guarded by a 192 MiB cgroup memory headroom check and HTTP 429 abort) to capture each cleared gate's `Party Buffs` table, stitches G1+G2 vertically into one PNG, and uploads it fail-soft to LoaLogs' authenticated `/internal/whitelist-sup-auto/proposals/:requestId/evidence` route.
+
 ## 2026-12-08
 
 ### Fixed
