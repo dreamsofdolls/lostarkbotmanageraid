@@ -382,9 +382,9 @@ function createRaidLogCapture({
     if (!Object.hasOwn(tabsForPlayer(player), tab) || typeof bracketed !== "boolean" || typeof supportName !== "string"
       || (player && (view !== "full" || !/^\d+-\d+$/.test(player.id) || typeof player.label !== "string"))) throw new RaidLogError("invalid_selection");
     const focusedSupport = supportName.trim();
-    const scopeKey = player
-      ? JSON.stringify([player.id, player.label])
-      : (focusedSupport ? `support:${focusedSupport.normalize("NFC").toLowerCase()}` : "team");
+    let scopeKey = "team";
+    if (player) scopeKey = JSON.stringify([player.id, player.label]);
+    else if (focusedSupport) scopeKey = `support:${focusedSupport.normalize("NFC").toLowerCase()}`;
     const key = `${log.id}:${view}:${tab}:${bracketed}:${scopeKey}`;
     const prefix = `${log.id}:`;
     const fromCache = () => {

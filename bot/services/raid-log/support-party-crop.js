@@ -2,7 +2,7 @@
  * services/raid-log/support-party-crop.js
  * Crops a lostark.bible Party Buffs view down to the single party containing
  * one target support and only that support's own buff columns (preserving
- * class damage bars and restoring all inline DOM tweaks in finally).
+ * class damage bars and restoring inline DOM styles on exit).
  */
 
 "use strict";
@@ -185,6 +185,40 @@ function restoreSupportPartyCrop() {
   table.removeAttribute("data-focus-crop-target");
 }
 
+async function collectSupportTooltips(page, { thCount, className, signal }) {
+  if (!className) return [];
+  const partyTable = page.locator('table[data-focus-crop-target="1"]');
+  const ths = partyTable.locator("thead th");
+  const prefix = `${className.toLowerCase()}:`;
+  const tooltips = [];
+
+  for (let thIdx = FIRST_BUFF_TH_INDEX; thIdx < thCount; thIdx += 1) {
+    signal?.throwIfAborted();
+    const firstImg = ths.nth(thIdx).locator("img").first();
+    if ((await firstImg.count()) === 0) {
+      tooltips.push("");
+      break;
+    }
+    await page.mouse.move(0, 0);
+    await waitForTooltipEmpty(page);
+    try {
+      await firstImg.hover({ timeout: HOVER_TIMEOUT_MS });
+    } catch (err) {
+      if (err?.name !== "TimeoutError") throw err;
+      tooltips.push("");
+      break;
+    }
+    const tipText = await waitForTooltipText(page);
+    tooltips.push(tipText);
+    const lines = tipText.split(/\r?\n/).map((line) => line.trim().toLowerCase()).filter(Boolean);
+    if (!lines.some((line) => line.startsWith(prefix))) break;
+  }
+
+  await page.mouse.move(0, 0);
+  await waitForTooltipEmpty(page);
+  return tooltips;
+}
+
 /**
  * Capture a tightly cropped PNG of the single party containing `supportName`,
  * hiding non-support buff columns and collapsing the flexible spacer while
@@ -206,37 +240,7 @@ async function captureFocusedSupportParty(page, supportName, { signal } = {}) {
     const { className, thCount } = found;
     if (thCount <= FIRST_BUFF_TH_INDEX) return null;
 
-    const partyTable = page.locator('table[data-focus-crop-target="1"]');
-    const ths = partyTable.locator("thead th");
-
-    const tooltips = [];
-    if (className) {
-      const prefix = `${className.toLowerCase()}:`;
-      for (let thIdx = FIRST_BUFF_TH_INDEX; thIdx < thCount; thIdx += 1) {
-        signal?.throwIfAborted();
-        const firstImg = ths.nth(thIdx).locator("img").first();
-        if ((await firstImg.count()) === 0) {
-          tooltips.push("");
-          break;
-        }
-        await page.mouse.move(0, 0);
-        await waitForTooltipEmpty(page);
-        try {
-          await firstImg.hover({ timeout: HOVER_TIMEOUT_MS });
-        } catch (err) {
-          if (err?.name !== "TimeoutError") throw err;
-          tooltips.push("");
-          break;
-        }
-        const tipText = await waitForTooltipText(page);
-        tooltips.push(tipText);
-        const lines = tipText.split(/\r?\n/).map((line) => line.trim().toLowerCase()).filter(Boolean);
-        if (!lines.some((line) => line.startsWith(prefix))) break;
-      }
-      await page.mouse.move(0, 0);
-      await waitForTooltipEmpty(page);
-    }
-
+    const tooltips = await collectSupportTooltips(page, { thCount, className, signal });
     const stopThIndex = resolveSupportColumnCutoff(tooltips, className, thCount);
     const clip = await page.evaluate(applySupportPartyCrop, stopThIndex);
     if (!clip) return null;
@@ -264,8 +268,5 @@ async function captureFocusedSupportParty(page, supportName, { signal } = {}) {
 
 module.exports = {
   resolveSupportColumnCutoff,
-  markSupportPartyTable,
-  applySupportPartyCrop,
-  restoreSupportPartyCrop,
   captureFocusedSupportParty,
 };
