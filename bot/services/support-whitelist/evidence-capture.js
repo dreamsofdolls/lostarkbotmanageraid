@@ -190,7 +190,8 @@ function createProposalEvidenceCapturer({
             view: "team",
             tab: "party_buffs",
             bracketed: true,
-            useCache: true,
+            supportName: job.supportName || "",
+            useCache: false,
           });
           const buffer = result?.images?.[0]?.buffer;
           if (Buffer.isBuffer(buffer) && buffer.length > 0) {

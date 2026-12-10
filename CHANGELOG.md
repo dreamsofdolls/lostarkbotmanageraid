@@ -7,7 +7,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 ## 2026-12-10
 
 ### Added
-- Support auto-whitelist opt-in buff screenshot capture: when LoaLogs has `captureEvidence` enabled (OFF by default) and raises a public proposal, RaidManage reuses the shared `captureRaidLog` Playwright queue (guarded by a 192 MiB cgroup memory headroom check and HTTP 429 abort) to capture each cleared gate's `Party Buffs` table, stitches G1+G2 vertically into one PNG, and uploads it fail-soft to LoaLogs' authenticated `/internal/whitelist-sup-auto/proposals/:requestId/evidence` route.
+- Support auto-whitelist opt-in buff screenshot capture: when LoaLogs has `captureEvidence` enabled (OFF by default) and raises a public proposal, RaidManage reuses the shared `captureRaidLog` Playwright queue (guarded by a 192 MiB cgroup memory headroom check and HTTP 429 abort) to crop each cleared gate's `Party Buffs` view down to only the proposed support's party and that support's own buff columns (preserving row damage bars), stitches G1+G2 vertically into one compact PNG, and uploads it fail-soft to LoaLogs' authenticated `/internal/whitelist-sup-auto/proposals/:requestId/evidence` route.
 
 ## 2026-12-08
 

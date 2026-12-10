@@ -3,12 +3,17 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createCanvas } = require("@napi-rs/canvas");
+const { JSDOM } = require("jsdom");
 
 const {
   stitchGateBuffImages,
   createProposalEvidenceCapturer,
   hasEnoughMemoryForAutoCapture,
 } = require("../bot/services/support-whitelist/evidence-capture");
+const {
+  resolveSupportColumnCutoff,
+  captureFocusedSupportParty,
+} = require("../bot/services/raid-log/support-party-crop");
 const {
   createSupportWhitelistForwarder,
 } = require("../bot/services/local-sync/core/support-whitelist-forwarder");
@@ -121,10 +126,10 @@ test("capturer captures G1 and G2 Party Buffs sequentially, stitches them, and u
   assert.equal(outcome.ok, true);
   assert.equal(outcome.capturedGates, 2);
   assert.deepEqual(
-    captureCalls.map((call) => [call.url, call.options.view, call.options.tab]),
+    captureCalls.map((call) => [call.url, call.options.view, call.options.tab, call.options.supportName, call.options.useCache]),
     [
-      ["https://lostark.bible/logs/g1", "team", "party_buffs"],
-      ["https://lostark.bible/logs/g2", "team", "party_buffs"],
+      ["https://lostark.bible/logs/g1", "team", "party_buffs", "Protectionavi", false],
+      ["https://lostark.bible/logs/g2", "team", "party_buffs", "Protectionavi", false],
     ]
   );
   assert.equal(uploads.length, 1);
@@ -307,4 +312,172 @@ test("public runner triggers captureProposalEvidence only when a proposed result
   assert.equal(res.proposed, 1);
   assert.equal(captureArgs.length, 1);
   assert.equal(captureArgs[0].requestId, "req-cap-1");
+});
+
+test("resolveSupportColumnCutoff stops at the first non-support column and falls back safely", () => {
+  assert.equal(
+    resolveSupportColumnCutoff(
+      [
+        "Valkyrie: Release Light\nTotal: 99%",
+        "Valkyrie: Sword of Justice\nTotal: 95%",
+        "Valkyrie: Release Light (Identity)\nTotal: 82%",
+        "Wardancer: Wind's Whisper\nTotal: 45%",
+      ],
+      "Valkyrie",
+      15
+    ),
+    6
+  );
+
+  assert.equal(
+    resolveSupportColumnCutoff(["Bard: Heavenly Tune", "Bard: Sound Shock"], "Bard", 5),
+    5
+  );
+
+  assert.equal(resolveSupportColumnCutoff([], "", 14), 10);
+  assert.equal(resolveSupportColumnCutoff(["", ""], "Paladin", 14), 10);
+  assert.equal(resolveSupportColumnCutoff(["", ""], "Paladin", 7), 7);
+});
+
+test("captureFocusedSupportParty crops only the target support party, keeps damage bars, and restores DOM styles", async () => {
+  const dom = new JSDOM(`<!doctype html><body>
+    <table id="p1" style="width: 100%">
+      <thead>
+        <tr>
+          <th>Party 1</th><th></th><th class="w-full" style="width: auto"></th>
+          <th><img alt="atk" /></th>
+          <th><img alt="brand" /></th>
+          <th><img alt="id" /></th>
+          <th><img alt="dps-syn" /></th>
+          <th><img alt="evo" /></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><img src="/classes/slayer.png" alt="Slayer" /></td>
+          <td colspan="2"><div class="truncate">1751.66 Arteriana</div></td>
+          <td>99.9%</td><td>94.6%</td><td>72.6%</td><td>45.6%</td><td>200%</td>
+          <td class="damage-bar"></td>
+        </tr>
+        <tr>
+          <td><img src="/classes/valkyrie.png" alt="Valkyrie" /></td>
+          <td colspan="2"><div class="truncate">1750 A\u00fcr\u00e9li\u00e0</div></td>
+          <td>99.1%</td><td>94.5%</td><td>82.6%</td><td>12%</td><td>200%</td>
+          <td class="damage-bar"></td>
+        </tr>
+      </tbody>
+    </table>
+    <table id="p2" style="width: 100%">
+      <thead>
+        <tr>
+          <th>Party 2</th><th></th><th class="w-full"></th>
+          <th><img alt="atk" /></th><th><img alt="dps" /></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><img src="/classes/bard.png" alt="Bard" /></td>
+          <td colspan="2"><div class="truncate">1740 Rendaenerys</div></td>
+          <td>98%</td><td>50%</td>
+          <td class="damage-bar"></td>
+        </tr>
+      </tbody>
+    </table>
+    <div role="tooltip" id="tip"></div>
+  </body>`);
+
+  const { document } = dom.window;
+  for (const table of document.querySelectorAll("table")) {
+    table.getBoundingClientRect = () => ({ left: 20, top: 40, width: 640, height: 150 });
+  }
+  const tooltipByAlt = {
+    atk: "Valkyrie: Release Light",
+    brand: "Valkyrie: Sword of Justice",
+    id: "Valkyrie: Identity",
+    "dps-syn": "Slayer: Synergy",
+    evo: "Evolution: 200%",
+  };
+  const tipEl = document.getElementById("tip");
+  const prevDocument = global.document;
+  global.document = document;
+
+  try {
+    let observedDuringScreenshot = null;
+    const makeFakePage = ({ failScreenshot = false } = {}) => ({
+      isClosed: () => false,
+      mouse: { move: async () => { tipEl.textContent = ""; } },
+      waitForFunction: async () => {},
+      evaluate: async (fn, arg) => fn(arg),
+      locator: (tableSel) => ({
+        locator: (thSel) => ({
+          nth: (idx) => ({
+            locator: (imgSel) => ({
+              first: () => ({
+                count: async () => {
+                  const th = document.querySelector(tableSel)?.querySelectorAll(thSel)?.[idx];
+                  return th?.querySelector(imgSel) ? 1 : 0;
+                },
+                hover: async () => {
+                  const th = document.querySelector(tableSel)?.querySelectorAll(thSel)?.[idx];
+                  const alt = th?.querySelector(imgSel)?.getAttribute("alt") || "";
+                  tipEl.textContent = tooltipByAlt[alt] || "";
+                },
+              }),
+            }),
+          }),
+        }),
+      }),
+      screenshot: async ({ clip }) => {
+        const p1 = document.getElementById("p1");
+        const headCells = Array.from(p1.querySelectorAll("thead th"));
+        const bodyCells = Array.from(p1.querySelectorAll("tbody tr")[0].children);
+        observedDuringScreenshot = {
+          clip,
+          tableWidth: p1.style.width,
+          spacerWidth: headCells[2].style.width,
+          spacerClass: headCells[2].className,
+          headDisplays: headCells.map((cell) => cell.style.display),
+          bodyDisplays: bodyCells.map((cell) => cell.style.display),
+          namePadRight: bodyCells[1].style.paddingRight,
+        };
+        if (failScreenshot) throw new Error("screenshot_boom");
+        return makeSolidPng(clip.width, clip.height, "#09090b");
+      },
+    });
+
+    // Pass NFD-decomposed support name to verify NFC normalization matches the DOM.
+    const nfdName = "A\u00fcr\u00e9li\u00e0".normalize("NFD");
+    const focused = await captureFocusedSupportParty(makeFakePage(), nfdName);
+    assert.ok(focused);
+    assert.deepEqual(focused.clip, { x: 20, y: 40, width: 640, height: 150 });
+    assert.equal(observedDuringScreenshot.tableWidth, "max-content");
+    assert.equal(observedDuringScreenshot.spacerWidth, "16px");
+    assert.equal(observedDuringScreenshot.spacerClass, "");
+    assert.equal(observedDuringScreenshot.namePadRight, "14px");
+    // Columns 0..5 stay visible; non-support columns 6..7 are hidden.
+    assert.deepEqual(observedDuringScreenshot.headDisplays, ["", "", "", "", "", "", "none", "none"]);
+    // Body offset=1 (colspan=2): td[0..4] visible, td[5..6] hidden, trailing damage-bar td[7] stays visible!
+    assert.deepEqual(observedDuringScreenshot.bodyDisplays, ["", "", "", "", "", "none", "none", ""]);
+
+    // Verify all inline styles and the temporary marker were restored cleanly.
+    const p1 = document.getElementById("p1");
+    assert.equal(p1.hasAttribute("data-focus-crop-target"), false);
+    assert.equal(p1.style.width, "100%");
+    assert.equal(p1.querySelectorAll("thead th")[2].className, "w-full");
+    assert.equal(p1.querySelectorAll("thead th")[6].style.display, "");
+    assert.equal(p1.querySelectorAll("tbody tr")[0].children[5].style.display, "");
+    assert.equal(p1.querySelectorAll("tbody tr")[0].children[1].style.paddingRight, "");
+
+    // Verify DOM restoration even when screenshot throws.
+    await assert.rejects(() => captureFocusedSupportParty(makeFakePage({ failScreenshot: true }), nfdName), /screenshot_boom/);
+    assert.equal(p1.hasAttribute("data-focus-crop-target"), false);
+    assert.equal(p1.style.width, "100%");
+    assert.equal(p1.querySelectorAll("thead th")[6].style.display, "");
+
+    // Missing support falls back cleanly to null without mutating the DOM.
+    const missing = await captureFocusedSupportParty(makeFakePage(), "NotInThisRaid");
+    assert.equal(missing, null);
+  } finally {
+    global.document = prevDocument;
+  }
 });

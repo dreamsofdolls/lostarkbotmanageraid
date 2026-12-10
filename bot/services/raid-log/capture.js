@@ -13,6 +13,7 @@ const { selectCaptureTab, fitCaptureTables, waitForCharts, returnToOverview, bib
 const { collectTeamMetrics } = require("./team-metrics");
 const { captureAssetsReady } = require("./assets");
 const { createRenderQueue } = require("./render-queue");
+const { captureFocusedSupportParty } = require("./support-party-crop");
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_CONTEXT_NAVIGATIONS = 4;
@@ -125,7 +126,7 @@ function createRaidLogCapture({
     return disposing;
   }
 
-  async function capturePage(log, { view, tab, bracketed, player, refresh }, deadline) {
+  async function capturePage(log, { view, tab, bracketed, player, supportName = "", refresh }, deadline) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) throw new RaidLogError("timeout");
     clearTimeout(idleTimer);
@@ -296,15 +297,30 @@ function createRaidLogCapture({
       stage = "screenshot";
       const filenameBase = `raid-log-${log.id}-${view}-${tab}-${bracketed ? "bracketed" : "normalized"}${player ? `-player-${player.id}` : ""}`;
       const images = [];
-      for (const [index, region] of (player ? evidence.clips : [evidence[view]]).entries()) {
-        clip = region;
-        if (player) await page.requestGC();
+      let skipFrame = false;
+      if (supportName && tab === "party_buffs" && !player) {
         memoryAtScreenshot = await readMemoryBeforeDeadline();
         controller.signal.throwIfAborted();
-        const screenshot = await page.screenshot({ clip, fullPage: view === "full", type: "png", scale: "css", animations: "disabled" });
+        const focused = await captureFocusedSupportParty(page, supportName, { signal: controller.signal });
         controller.signal.throwIfAborted();
-        if (screenshot.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
-        images.push({ buffer: screenshot, filename: `${filenameBase}${player ? `-${index === 0 ? "top" : "bottom"}` : ""}.png`, clip });
+        if (focused) {
+          clip = focused.clip;
+          if (focused.buffer.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
+          images.push({ buffer: focused.buffer, filename: `${filenameBase}-support.png`, clip: focused.clip });
+          skipFrame = true;
+        }
+      }
+      if (images.length === 0) {
+        for (const [index, region] of (player ? evidence.clips : [evidence[view]]).entries()) {
+          clip = region;
+          if (player) await page.requestGC();
+          memoryAtScreenshot = await readMemoryBeforeDeadline();
+          controller.signal.throwIfAborted();
+          const screenshot = await page.screenshot({ clip, fullPage: view === "full", type: "png", scale: "css", animations: "disabled" });
+          controller.signal.throwIfAborted();
+          if (screenshot.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
+          images.push({ buffer: screenshot, filename: `${filenameBase}${player ? `-${index === 0 ? "top" : "bottom"}` : ""}.png`, clip });
+        }
       }
       // Capture both detail halves before disposing of the page. Reclaim
       // Chromium under pressure before streaming the PNG frames.
@@ -313,13 +329,15 @@ function createRaidLogCapture({
         if (idleMs > 0) logger.info?.(`[raid-log] releasing browser before PNG framing id=${log.id} max=${beforeFraming.max} current=${beforeFraming.current}`);
         await closeResource(resource);
       }
-      stage = "image-frame";
-      for (const image of images) {
-        controller.signal.throwIfAborted();
-        const buffer = await frameImage(image.buffer, image.clip, { signal: controller.signal });
-        controller.signal.throwIfAborted();
-        if (buffer.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
-        image.buffer = buffer;
+      if (!skipFrame) {
+        stage = "image-frame";
+        for (const image of images) {
+          controller.signal.throwIfAborted();
+          const buffer = await frameImage(image.buffer, image.clip, { signal: controller.signal });
+          controller.signal.throwIfAborted();
+          if (buffer.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
+          image.buffer = buffer;
+        }
       }
       if (!resource.closing && shouldReleaseBrowser(await readMemoryBeforeDeadline())) await closeResource(resource);
       controller.signal.throwIfAborted();
@@ -334,7 +352,7 @@ function createRaidLogCapture({
       }
       if ((resource?.crashed && !resource.closing) || /(?:Target|Page) crashed/i.test(`${error.message} ${error.cause?.message || ""}`)) {
         logger.warn(`[raid-log] browser_crashed ${JSON.stringify({
-          id: log.id, view, tab, bracketed, player: player?.label || "team", stage, clip, deviceScaleFactor: 1,
+          id: log.id, view, tab, bracketed, player: player?.label || supportName || "team", stage, clip, deviceScaleFactor: 1,
           browserMode: "headless-shell", memoryBefore, memoryAtScreenshot,
           memoryAfter: await readMemoryBeforeDeadline(), cause: error.cause?.message || error.message,
         })}`);
@@ -358,12 +376,16 @@ function createRaidLogCapture({
     }
   }
 
-  async function captureRaidLog(input, { view = "full", tab = "damage", bracketed = true, player = null, useCache = false, refresh = false } = {}) {
+  async function captureRaidLog(input, { view = "full", tab = "damage", bracketed = true, player = null, supportName = "", useCache = false, refresh = false } = {}) {
     const log = parsePublicLogUrl(input);
     if (!["team", "full"].includes(view)) throw new RaidLogError("invalid_view");
-    if (!Object.hasOwn(tabsForPlayer(player), tab) || typeof bracketed !== "boolean"
+    if (!Object.hasOwn(tabsForPlayer(player), tab) || typeof bracketed !== "boolean" || typeof supportName !== "string"
       || (player && (view !== "full" || !/^\d+-\d+$/.test(player.id) || typeof player.label !== "string"))) throw new RaidLogError("invalid_selection");
-    const key = `${log.id}:${view}:${tab}:${bracketed}:${player ? JSON.stringify([player.id, player.label]) : "team"}`;
+    const focusedSupport = supportName.trim();
+    const scopeKey = player
+      ? JSON.stringify([player.id, player.label])
+      : (focusedSupport ? `support:${focusedSupport.normalize("NFC").toLowerCase()}` : "team");
+    const key = `${log.id}:${view}:${tab}:${bracketed}:${scopeKey}`;
     const prefix = `${log.id}:`;
     const fromCache = () => {
       if (!useCache || refresh) return;
@@ -387,7 +409,7 @@ function createRaidLogCapture({
       if (ready) return { ...ready, cached: true, queueMs };
       if (refresh) cache.invalidateLog(log.id);
       const attempt = () => capturePage(log, {
-        view, tab, bracketed, player, refresh,
+        view, tab, bracketed, player, supportName: focusedSupport, refresh,
       }, deadline);
       let result;
       try {
