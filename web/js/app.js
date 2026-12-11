@@ -32,31 +32,13 @@ import {
   blockedKindForResponse,
   bootstrapAuthSession,
   decodePayload,
-  parseRosterSnapshotResponse,
   readAndScrubLocalSyncToken,
   resolveCompanionScope,
 } from "/sync/js/core/auth.js";
 import { escapeHtml } from "/sync/js/core/html.js";
-import {
-  listColumns,
-  quoteIdent,
-  resolveEncounterSource,
-} from "/sync/js/sync/sqlite-schema.js";
-import {
-  MAX_ENCOUNTER_GROUPS,
-  buildEncounterPreviewSql,
-  filterRowsForSyncScope,
-} from "/sync/js/sync/encounter-query.js";
-import { computePreviewState } from "/sync/js/sync/preview-state.js";
 import { createPageView } from "/sync/js/page/view.js";
 import { createFileInput } from "/sync/js/page/file-input.js";
-import {
-  createLatestOnlyRunner,
-  readFileHandleSnapshot,
-  readFileRevision,
-  resolveRetryableFileSnapshot,
-  sameFileRevision,
-} from "/sync/js/sync/file/file-change-monitor.js";
+import { createPagePreview } from "/sync/js/page/preview.js";
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage");
@@ -109,32 +91,11 @@ const page = {
   // commits a preview mid-click, and that commit must not move the stage.
   sendInFlight: false,
 };
-const PRE_SEND_CHANGE_SETTLE_MS = 80;
 
 class ApiError extends Error {
   constructor(status, message) {
     super(message || `HTTP ${status}`);
     this.status = status;
-  }
-}
-
-function makeAbortError(message = "preview superseded") {
-  const error = new Error(message);
-  error.name = "AbortError";
-  return error;
-}
-
-function makeProblemError(problemKey, message) {
-  const error = new Error(message);
-  error.problemKey = problemKey;
-  return error;
-}
-
-function throwIfPreviewSuperseded(context, expectedSelection = page.selectionSerial) {
-  if (context?.signal?.aborted
-      || (typeof context?.isCurrent === "function" && !context.isCurrent())
-      || expectedSelection !== page.selectionSerial) {
-    throw makeAbortError();
   }
 }
 
@@ -169,136 +130,6 @@ function showBlocked(kind) {
   setBusy(false);
   setStage("blocked");
   showPrompt(`identity.${kind}`, `identity.${kind}Hint`);
-}
-
-// ----- Preview state -----
-
-function stopFileMonitoring() {
-  page.fileChangeMonitor?.stop();
-  page.fileChangeMonitor = null;
-}
-
-function clearPreviewRetry({ resetAttempts = true } = {}) {
-  if (page.previewRetryTimer != null) clearTimeout(page.previewRetryTimer);
-  page.previewRetryTimer = null;
-  if (resetAttempts) page.previewRetryAttempts = 0;
-}
-
-function schedulePreviewRetry(expectedSelection = page.selectionSerial) {
-  const hasRetrySource = Boolean(page.selectedFileHandle || (page.selectedLocalFile && page.selectedFileRevision));
-  if (page.previewRetryTimer != null || !hasRetrySource) return;
-  const delay = Math.min(30_000, 1_250 * (2 ** Math.min(page.previewRetryAttempts, 5)));
-  page.previewRetryAttempts += 1;
-  page.previewRetryTimer = setTimeout(async () => {
-    page.previewRetryTimer = null;
-    if (expectedSelection !== page.selectionSerial) return;
-    if (!page.selectedFileHandle && (!page.selectedLocalFile || !page.selectedFileRevision)) return;
-    try {
-      const snapshot = await resolveRetryableFileSnapshot({
-        handle: page.selectedFileHandle,
-        file: page.selectedLocalFile,
-        revision: page.selectedFileRevision,
-      });
-      if (!snapshot) {
-        schedulePreviewRetry(expectedSelection);
-        return;
-      }
-      page.selectedLocalFile = snapshot.file;
-      page.selectedFileRevision = snapshot.revision;
-      void queuePreviewRefresh(snapshot, {
-        reason: "retry",
-        expectedSelection,
-      });
-    } catch (error) {
-      console.warn("[local-sync] realtime retry failed:", error?.message || error);
-      schedulePreviewRetry(expectedSelection);
-    }
-  }, delay);
-}
-
-function loadPreviewUtils() {
-  if (!page.previewUtilsPromise) {
-    page.previewUtilsPromise = import("/sync/js/sync/preview-utils.js").then(async (mod) => {
-      await mod.loadCatalog();
-      return mod;
-    }).catch((err) => {
-      page.previewUtilsPromise = null;
-      throw err;
-    });
-  }
-  return page.previewUtilsPromise;
-}
-
-function loadSupportBuffQuery() {
-  if (!page.supportBuffQueryPromise) {
-    page.supportBuffQueryPromise = import("/sync/js/sync/support-buff-query.js").catch((err) => {
-      page.supportBuffQueryPromise = null;
-      throw err;
-    });
-  }
-  return page.supportBuffQueryPromise;
-}
-
-const previewRefreshRunner = createLatestOnlyRunner(runPreviewRefresh);
-
-function resetSyncSurface({ keepFile = true } = {}) {
-  clearPreviewRetry();
-  previewRefreshRunner.invalidate();
-  if (!keepFile) {
-    page.selectedLocalFile = null;
-    page.selectedFileHandle = null;
-    page.selectedFileRevision = null;
-  }
-  page.lastDeltas = null;
-  page.lastPartyDeltas = null;
-  page.lastSupportCandidates = [];
-  page.lastSupportWeekKey = "";
-  page.lastRenderedRevision = null;
-  page.lastClearCount = 0;
-  page.pendingJobId = null;
-  renderConflictWarning([]);
-}
-
-function queuePreviewRefresh(snapshot, {
-  reason = "manual",
-  showLoading = false,
-  expectedSelection = page.selectionSerial,
-  scheduleOnFailure = true,
-} = {}) {
-  if (!snapshot?.file || !snapshot?.revision) return Promise.resolve(null);
-  if (reason !== "retry") clearPreviewRetry();
-  if (showLoading) {
-    setStage("reading");
-    showPrompt("well.reading", "well.readingHint");
-  }
-  setBusy(true);
-  updateSyncButton();
-  const promise = previewRefreshRunner.request({
-    ...snapshot,
-    handle: page.selectedFileHandle,
-    reason,
-    expectedSelection,
-  });
-  promise.catch((error) => {
-    if (error?.name === "AbortError" || expectedSelection !== page.selectionSerial) return;
-    console.error("[local-sync] preview refresh failed:", error);
-    if (!syncOwnsStage()) showProblem(error.problemKey || "problem.openFailed");
-    if (scheduleOnFailure && !error.problemKey) schedulePreviewRetry(expectedSelection);
-  }).finally(() => {
-    if (previewRefreshRunner.isIdle()) setBusy(false);
-    updateSyncButton();
-  });
-  return promise;
-}
-
-async function activateSyncPreview(file, { revision = null } = {}) {
-  if (!file) return;
-  const nextRevision = revision || await readFileRevision(file);
-  return queuePreviewRefresh({ file, revision: nextRevision }, {
-    reason: "initial",
-    showLoading: true,
-    expectedSelection: page.selectionSerial,
-  });
 }
 
 // ----- 1. Token parsing + i18n bootstrap -----
@@ -340,6 +171,36 @@ const authSession = bootstrapAuthSession({
   onExpire: () => showBlocked("expired"),
 });
 
+// ----- Preview refresh -----
+
+const {
+  stopFileMonitoring,
+  clearPreviewRetry,
+  loadSupportBuffQuery,
+  previewRefreshRunner,
+  resetSyncSurface,
+  queuePreviewRefresh,
+  activateSyncPreview,
+  ensureFreshPreviewBeforeSend,
+  refreshSelectedFile,
+} = createPagePreview(page, {
+  stage,
+}, {
+  updateSyncButton,
+  setStage,
+  syncOwnsStage,
+  setBusy,
+  showPrompt,
+  showCount,
+  setStatus,
+  clearStatus,
+  renderFileLine,
+  renderConflictWarning,
+  showProblem,
+  showBlocked,
+  syncScope,
+});
+
 // ----- 2. File pick / drop / restore -----
 
 const { attemptRestoreFromIdb } = createFileInput(page, {
@@ -372,363 +233,8 @@ window.addEventListener("beforeunload", () => {
   previewRefreshRunner.invalidate();
 });
 
-// ----- 3. wa-sqlite query (streaming VFS) -----
-//
-// wa-sqlite + FileBackedVFS only reads the SQLite B-tree pages touched by
-// the query (~tens of MB on a 4 GB DB), so file size is no limit. Trade-off:
-// more async coordination, and the asyncify-built WASM is ~700 KB.
-
-const WA_SQLITE_BASE = "/sync/vendor/wa-sqlite";
-
-async function loadSqliteRuntime() {
-  if (!page.sqliteRuntimePromise) {
-    page.sqliteRuntimePromise = (async () => {
-      // Imports and WASM compilation are cached once for the entire tab.
-      // Realtime refreshes only swap the File snapshot inside the same VFS.
-      const [SQLiteESMFactoryModule, SQLiteAPI, FileVfsModule] = await Promise.all([
-        import(`${WA_SQLITE_BASE}/dist/wa-sqlite-async.mjs`),
-        import(`${WA_SQLITE_BASE}/src/sqlite-api.js`),
-        import("/sync/js/sync/file/file-vfs.js"),
-      ]);
-      const module = await SQLiteESMFactoryModule.default();
-      const sqlite3 = SQLiteAPI.Factory(module);
-      const vfs = await FileVfsModule.FileBackedVFS.create("file-vfs", module);
-      sqlite3.vfs_register(vfs, false);
-      return { sqlite3, SQLiteAPI, vfs };
-    })().catch((error) => {
-      page.sqliteRuntimePromise = null;
-      throw error;
-    });
-  }
-  return page.sqliteRuntimePromise;
-}
-
-async function queryPreviewFile(file, context, expectedSelection) {
-  const { sqlite3, SQLiteAPI, vfs } = await loadSqliteRuntime();
-  throwIfPreviewSuperseded(context, expectedSelection);
-  vfs.setFile("encounters.db", file);
-  let db = null;
-  try {
-    db = await sqlite3.open_v2(
-      "encounters.db",
-      SQLiteAPI.SQLITE_OPEN_READONLY,
-      "file-vfs"
-    );
-    return await runPreviewQuery(sqlite3, db, context, expectedSelection);
-  } finally {
-    if (db != null) await sqlite3.close(db);
-    else await vfs.close();
-  }
-}
-
-// Query the current LOA Logs preview table first. Recent LOA Logs versions
-// moved boss/char/difficulty/clear metadata from `encounter` into
-// `encounter_preview`; `encounter` now stores mostly raw damage totals.
-// Fall back to the older single-table shape for legacy DBs.
-async function runPreviewQuery(sqlite3, db, context, expectedSelection) {
-  const previewCols = await listColumns(sqlite3, db, "encounter_preview");
-  const encounterCols = await listColumns(sqlite3, db, "encounter");
-  throwIfPreviewSuperseded(context, expectedSelection);
-  if (previewCols.size === 0 && encounterCols.size === 0) {
-    return { kind: "problem", key: "problem.notLoaLogs" };
-  }
-  const source = resolveEncounterSource({ previewCols, encounterCols });
-  if (!source) {
-    // Column lists go to the console for bug reports; the page stays short.
-    console.warn("[local-sync] encounter columns missing:", {
-      encounter_preview: [...previewCols],
-      encounter: [...encounterCols],
-    });
-    return { kind: "problem", key: "problem.schema" };
-  }
-  const { table, bossCol, tsCol, charCol, diffCol, clearedCol, playersCol } = source;
-  const tableSql = quoteIdent(table);
-  const bossSql = quoteIdent(bossCol);
-  const tsSql = quoteIdent(tsCol);
-  const diffSql = diffCol ? quoteIdent(diffCol) : null;
-  const clearedSql = clearedCol ? quoteIdent(clearedCol) : null;
-  const charSql = charCol ? quoteIdent(charCol) : null;
-  const playersSql = playersCol ? quoteIdent(playersCol) : null;
-  // Lazy-load preview-utils once per preview. The reset-window helper is
-  // needed before SQL so the DB scan only covers the active raid week.
-  const {
-    currentWeeklyResetStartMs,
-    getRaidGateForBoss,
-    normalizeDifficulty,
-    isSupportWhitelistEnabled,
-  } = await loadPreviewUtils();
-  throwIfPreviewSuperseded(context, expectedSelection);
-  const currentWeekStartMs = currentWeeklyResetStartMs();
-  if (syncScope === "solo" && !diffSql) {
-    return { kind: "problem", key: "problem.soloDifficulty" };
-  }
-  const sql = buildEncounterPreviewSql({
-    tableSql,
-    bossSql,
-    tsSql,
-    diffSql,
-    clearedSql,
-    charSql,
-    playersSql,
-    scope: syncScope,
-  });
-  const rows = [];
-  try {
-    await sqlite3.exec(db, sql.replace("?", String(currentWeekStartMs)), (row) => {
-      rows.push(row);
-    });
-  } catch (err) {
-    console.error("[local-sync] encounter query failed:", { table, bossCol, tsCol }, err);
-    throw makeProblemError("problem.schema", err?.message || String(err));
-  }
-  throwIfPreviewSuperseded(context, expectedSelection);
-  const scopedRows = filterRowsForSyncScope(rows, syncScope);
-  if (scopedRows.length === 0) return { kind: "none" };
-
-  let supportCandidates = [];
-  const supportWeekKey = new Date(currentWeekStartMs).toISOString().slice(0, 10);
-  if (syncScope !== "solo" && isSupportWhitelistEnabled()) {
-    try {
-      const {
-        hasEligibleSupportPreviewRow,
-        querySupportBuffCandidates,
-      } = await loadSupportBuffQuery();
-      throwIfPreviewSuperseded(context, expectedSelection);
-      const resolveSupportRaidGate = (boss, rawDifficulty) => {
-        const gateInfo = getRaidGateForBoss(boss);
-        const difficulty = normalizeDifficulty(rawDifficulty);
-        if (!gateInfo || !difficulty) return null;
-        return { raidKey: gateInfo.raidKey, difficulty, gate: gateInfo.gate };
-      };
-      const mayHaveEligibleSupportClear =
-        !diffSql
-        || scopedRows.length >= MAX_ENCOUNTER_GROUPS
-        || hasEligibleSupportPreviewRow(scopedRows, resolveSupportRaidGate);
-      if (mayHaveEligibleSupportClear) {
-        const extracted = await querySupportBuffCandidates(sqlite3, db, {
-          currentWeekStartMs,
-          resolveRaidGate: resolveSupportRaidGate,
-        });
-        if (extracted?.supported && Array.isArray(extracted.candidates)) {
-          supportCandidates = extracted.candidates;
-        }
-      }
-    } catch (err) {
-      if (err?.name === "AbortError") throw err;
-      console.warn("[local-sync] support buff extraction failed (non-fatal):", err?.message || err);
-    }
-  }
-  return { kind: "rows", rows: scopedRows, supportCandidates, supportWeekKey };
-}
-
-// Pure-data half of the preview pipeline. It deliberately returns a state
-// object instead of mutating the DOM: only runPreviewRefresh may commit, after
-// one final file-revision check proves the SQLite snapshot is still current.
-async function fetchRosterSnapshot(context) {
-  try {
-    const resp = await fetch("/api/me/roster", {
-      signal: context?.signal,
-      headers: { "Authorization": `Bearer ${window.__artistSyncToken}` },
-    });
-    const data = await resp.json().catch(() => null);
-    const parsed = parseRosterSnapshotResponse(resp, data);
-    if (parsed.rosterError) {
-      console.warn("[local-sync] roster fetch failed:", resp.status, parsed.rosterError);
-    }
-    return parsed;
-  } catch (err) {
-    if (err?.name === "AbortError") throw err;
-    console.warn("[local-sync] roster fetch threw:", err?.message || err);
-    return { rosterAccounts: [], rosterError: err?.message || String(err) };
-  }
-}
-
-async function buildPreviewStateFromRows(
-  rows,
-  context,
-  expectedSelection,
-  { previewUtilsReady = null, rosterSnapshotReady = null } = {}
-) {
-  // Both promises are started before SQLite opens. Awaiting them here overlaps
-  // catalog/roster I/O with WASM setup and the weekly encounter scan.
-  const utilsPromise = previewUtilsReady || loadPreviewUtils();
-  const rosterPromise = rosterSnapshotReady || fetchRosterSnapshot(context);
-  const utils = await utilsPromise;
-  throwIfPreviewSuperseded(context, expectedSelection);
-  const { rosterAccounts, rosterError, blockedKind } = await rosterPromise;
-  throwIfPreviewSuperseded(context, expectedSelection);
-  return {
-    ...computePreviewState({ rows, rosterAccounts, utils, syncScope }),
-    rosterError,
-    blockedKind,
-  };
-}
-
-function commitPreview(result) {
-  if (result.kind === "problem") {
-    page.lastDeltas = [];
-    page.lastPartyDeltas = [];
-    page.lastSupportCandidates = [];
-    page.lastSupportWeekKey = "";
-    page.lastClearCount = 0;
-    if (!syncOwnsStage()) showProblem(result.key);
-    return;
-  }
-  const state = result.kind === "rows" ? result.state : null;
-  page.lastDeltas = state?.deltas || [];
-  page.lastPartyDeltas = state?.partyDeltas || [];
-  page.lastSupportCandidates = Array.isArray(result.supportCandidates) ? result.supportCandidates : [];
-  page.lastSupportWeekKey = result.supportWeekKey || "";
-  page.lastClearCount = state?.clearCount || 0;
-  renderConflictWarning(state?.conflicts || []);
-  if (syncOwnsStage()) return;
-  const current = stage.dataset.stage;
-  if (page.lastClearCount > 0) {
-    if (current !== "ready") setStage("ready");
-    showCount(page.lastClearCount);
-  } else if (current !== "done") {
-    // After a sync the next read finds nothing new; the stamp stays up.
-    setStage("nothing");
-    showPrompt("well.nothing", "well.nothingHint");
-  }
-}
-
-async function runPreviewRefresh(request, context) {
-  const {
-    file,
-    revision,
-    handle,
-    expectedSelection,
-  } = request;
-  throwIfPreviewSuperseded(context, expectedSelection);
-
-  const previewUtilsReady = loadPreviewUtils();
-  const rosterSnapshotReady = fetchRosterSnapshot(context);
-  // A malformed/empty SQLite file can finish before either warmup is consumed.
-  // Attach observers immediately so those intentionally abandoned promises can
-  // never surface as unhandled rejections.
-  void previewUtilsReady.catch(() => {});
-  void rosterSnapshotReady.catch(() => {});
-  const queryResult = await queryPreviewFile(file, context, expectedSelection);
-  throwIfPreviewSuperseded(context, expectedSelection);
-  const previewState = queryResult.kind === "rows"
-    ? await buildPreviewStateFromRows(queryResult.rows, context, expectedSelection, {
-        previewUtilsReady,
-        rosterSnapshotReady,
-      })
-    : null;
-  throwIfPreviewSuperseded(context, expectedSelection);
-  if (previewState?.blockedKind) {
-    showBlocked(previewState.blockedKind);
-    throw makeAbortError("link no longer valid");
-  }
-
-  // File objects are immutable snapshots. Re-open the handle after all async
-  // SQLite/network work; if LOA Logs committed meanwhile, discard everything
-  // above and queue only the newest on-disk state.
-  if (handle && handle === page.selectedFileHandle) {
-    const latest = await readFileHandleSnapshot(handle);
-    throwIfPreviewSuperseded(context, expectedSelection);
-    if (!sameFileRevision(revision, latest.revision)) {
-      page.selectedLocalFile = latest.file;
-      page.selectedFileRevision = latest.revision;
-      void queuePreviewRefresh(latest, {
-        reason: "post-query-change",
-        expectedSelection,
-        scheduleOnFailure: false,
-      });
-      throw makeAbortError("file changed while preview was building");
-    }
-  }
-
-  throwIfPreviewSuperseded(context, expectedSelection);
-  // A roster read that failed would turn every clear into "not in roster".
-  // Keep the last committed preview and try again instead.
-  if (previewState?.rosterError) {
-    setStatus("warn", "sync.rosterRetrying");
-    schedulePreviewRetry(expectedSelection);
-    return { revision, actionable: page.lastDeltas?.length || 0 };
-  }
-
-  page.lastRenderedRevision = revision;
-  page.selectedLocalFile = file;
-  page.selectedFileRevision = revision;
-  renderFileLine(file, Boolean(handle));
-  commitPreview(previewState
-    ? {
-        kind: "rows",
-        state: previewState,
-        supportCandidates: queryResult.supportCandidates,
-        supportWeekKey: queryResult.supportWeekKey,
-      }
-    : queryResult);
-  page.fileChangeMonitor?.setBaseline(revision);
-
-  clearPreviewRetry();
-  if (!handle) {
-    setStatus("info", "file.liveStatic");
-  } else if (revision.writeVersion === 2) {
-    setStatus("warn", "file.liveWalWarning");
-  } else if (!syncOwnsStage()) {
-    clearStatus();
-  }
-  return { revision, actionable: page.lastDeltas.length };
-}
-
 // ----- 4. Sync -----
 
-async function ensureFreshPreviewBeforeSend(maxAttempts = 4) {
-  if (!page.selectedFileHandle) return true;
-  const expectedHandle = page.selectedFileHandle;
-  const expectedSelection = page.selectionSerial;
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    await previewRefreshRunner.whenIdle();
-    if (expectedHandle !== page.selectedFileHandle || expectedSelection !== page.selectionSerial) {
-      return false;
-    }
-    // Fast path: a fresh 100-byte header probe proves that the immutable file
-    // snapshot rendered on screen is still the one on disk. The preview-job
-    // endpoint re-projects against the current roster, so an unchanged file
-    // does not need another SQLite scan or roster round trip on every click.
-    const latest = await readFileHandleSnapshot(expectedHandle);
-    page.selectedLocalFile = latest.file;
-    page.selectedFileRevision = latest.revision;
-    if (sameFileRevision(page.lastRenderedRevision, latest.revision)) {
-      return true;
-    }
-
-    // Only a changed file pays the stability window. Reuse the probe above to
-    // avoid another getFile(), then rebuild the newest settled revision.
-    const stable = await readStableFileHandleSnapshot(expectedHandle, {
-      settleMs: PRE_SEND_CHANGE_SETTLE_MS,
-      maxAttempts: 4,
-      initialSnapshot: latest,
-    });
-    if (!stable) return false;
-    page.selectedLocalFile = stable.file;
-    page.selectedFileRevision = stable.revision;
-    const outcome = await queuePreviewRefresh(stable, {
-      reason: "pre-send",
-      expectedSelection,
-    });
-    if (outcome?.status === "completed"
-        && sameFileRevision(page.lastRenderedRevision, stable.revision)) {
-      // Close the post-query window with one immediate header read. A commit
-      // after this read belongs to the next user action; a commit before it is
-      // detected and sent through another latest-only iteration.
-      const finalSnapshot = await readFileHandleSnapshot(expectedHandle);
-      if (expectedHandle !== page.selectedFileHandle || expectedSelection !== page.selectionSerial) {
-        return false;
-      }
-      page.selectedLocalFile = finalSnapshot.file;
-      page.selectedFileRevision = finalSnapshot.revision;
-      if (sameFileRevision(page.lastRenderedRevision, finalSnapshot.revision)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
 
 async function postJson(path, body) {
   const resp = await fetch(path, {
@@ -765,15 +271,6 @@ function returnToPreview(tone, key) {
   if (key) setStatus(tone, key);
 }
 
-function refreshSelectedFile() {
-  if (page.selectedFileHandle) {
-    void readFileHandleSnapshot(page.selectedFileHandle)
-      .then((snapshot) => queuePreviewRefresh(snapshot, { reason: "stale-job" }))
-      .catch((err) => console.warn("[local-sync] stale-job refresh failed:", err?.message || err));
-  } else if (page.selectedLocalFile && page.selectedFileRevision) {
-    void queuePreviewRefresh({ file: page.selectedLocalFile, revision: page.selectedFileRevision }, { reason: "stale-job" });
-  }
-}
 
 function renderApplyOutcome(outcome) {
   if (outcome.state === "applied") {
