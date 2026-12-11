@@ -10,21 +10,13 @@ const {
   PublicSupportSeenEncounter,
   PublicSupportDailyBudget,
 } = require("../../models/publicSupportWhitelistState");
+// Vietnam calendar day, shared with Artist's clock.
+const { getTargetVNDayKey } = require("../../utils/raid/schedule/artist-clock");
 
 const DEFAULT_SEEN_ENCOUNTER_TTL_DAYS = 14;
 const DEFAULT_PUBLIC_DAILY_CAP = 24;
 const DAILY_BUDGET_TTL_DAYS = 7;
-const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Vietnam calendar date key (`YYYY-MM-DD`, UTC+7).
- * @param {number} [nowMs]
- * @returns {string}
- */
-function getVietnamDayKey(nowMs = Date.now()) {
-  return new Date(nowMs + VN_OFFSET_MS).toISOString().slice(0, 10);
-}
 
 /**
  * Build the MongoDB store for Phase 2 seen encounters and daily public cap.
@@ -91,7 +83,7 @@ function createPublicSupportStateStore({
    * @returns {Promise<{ dayKey: string, used: number, remaining: number, cap: number }>}
    */
   async function getPublicDailyBudget() {
-    const dayKey = getVietnamDayKey(nowFn());
+    const dayKey = getTargetVNDayKey(new Date(nowFn()));
     const doc = await DailyBudgetModel.findOne({ dayKey })
       .select("proposedCount")
       .lean();
@@ -108,7 +100,7 @@ function createPublicSupportStateStore({
    */
   async function recordPublicDailyProposals(count, dayKeyOverride = "") {
     const delta = Math.max(0, Math.trunc(Number(count) || 0));
-    const dayKey = String(dayKeyOverride || "").trim() || getVietnamDayKey(nowFn());
+    const dayKey = String(dayKeyOverride || "").trim() || getTargetVNDayKey(new Date(nowFn()));
     if (delta === 0) {
       return getPublicDailyBudget();
     }

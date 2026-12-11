@@ -377,3 +377,64 @@ test("forwarder caches registered guild character keys within TTL, dedupes concu
   assert.equal(recovered.forwarded, true);
   assert.equal(findCalls, 4);
 });
+
+test("forwarder and public state store roll daily caps at Vietnam midnight (17:00 UTC)", async () => {
+  const { createPublicSupportStateStore } = require("../bot/services/support-whitelist/public-state-store");
+  let nowMs = Date.parse("2026-12-06T16:59:00Z");
+  let fetchCalls = 0;
+  const forwarder = createSupportWhitelistForwarder({
+    User: fakeUserModel([]),
+    baseUrl: "https://loalogs.example",
+    secret: "shared-secret-value-1234567890",
+    maxPerUserPerDay: 1,
+    nowFn: () => nowMs,
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      return new Response(JSON.stringify({
+        ok: true,
+        enabled: true,
+        results: [{ status: "proposed" }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  });
+
+  const budgets = new Map();
+  const stateStore = createPublicSupportStateStore({
+    SeenModel: { find: () => ({ select: () => ({ lean: async () => [] }) }), updateOne: async () => ({}) },
+    DailyBudgetModel: {
+      findOne: ({ dayKey }) => ({ select: () => ({ lean: async () => budgets.get(dayKey) || null }) }),
+      findOneAndUpdate: ({ dayKey }, update) => ({
+        lean: async () => {
+          const next = { proposedCount: (budgets.get(dayKey)?.proposedCount || 0) + (update.$inc?.proposedCount || 0) };
+          budgets.set(dayKey, next);
+          return next;
+        },
+      }),
+    },
+    dailyCap: 2,
+    nowFn: () => nowMs,
+  });
+
+  // 16:59 UTC is 23:59 Vietnam time on 2026-12-06.
+  const first = await forwarder.forwardCandidates({
+    reportedByDiscordId: "999",
+    candidates: [{ support: { name: "SupA" } }],
+  });
+  assert.equal(first.forwarded, true);
+  assert.equal((await stateStore.getPublicDailyBudget()).dayKey, "2026-12-06");
+  const blocked = await forwarder.forwardCandidates({
+    reportedByDiscordId: "999",
+    candidates: [{ support: { name: "SupB" } }],
+  });
+  assert.equal(blocked.reason, "daily_user_cap");
+
+  // 17:01 UTC is still 2026-12-06 UTC, but 00:01 Vietnam time on 2026-12-07.
+  nowMs = Date.parse("2026-12-06T17:01:00Z");
+  assert.equal((await stateStore.getPublicDailyBudget()).dayKey, "2026-12-07");
+  const afterMidnightVn = await forwarder.forwardCandidates({
+    reportedByDiscordId: "999",
+    candidates: [{ support: { name: "SupB" } }],
+  });
+  assert.equal(afterMidnightVn.forwarded, true);
+  assert.equal(fetchCalls, 2);
+});

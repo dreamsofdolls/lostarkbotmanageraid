@@ -9,17 +9,14 @@
 "use strict";
 
 const { normalizeName } = require("../../utils/raid/common/shared");
+// Vietnam calendar day, shared with Artist's clock.
+const { getTargetVNDayKey } = require("../../utils/raid/schedule/artist-clock");
 const { resolveLoaLogsBridgeConfig } = require("../loalogs-bridge");
 
 const DEFAULT_TIMEOUT_MS = 8_000;
 const DEFAULT_MAX_PER_USER_PER_DAY = 8;
 const MAX_TRACKED_RATE_ENTRIES = 1024;
 const DEFAULT_ROSTER_CACHE_TTL_MS = 2 * 60 * 1000;
-const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
-
-function getVietnamDayKey(nowMs = Date.now()) {
-  return new Date(nowMs + VN_OFFSET_MS).toISOString().slice(0, 10);
-}
 
 /**
  * Collect lowercased names of every character registered across RaidManage rosters.
@@ -211,7 +208,7 @@ function createSupportWhitelistForwarder({
     }
 
     const reporterId = String(reportedByDiscordId || "").trim();
-    const dayKey = getVietnamDayKey(nowFn());
+    const dayKey = getTargetVNDayKey(new Date(nowFn()));
     const useOverride = skipLocalDailyCap === true
       && Number.isInteger(maxProposalsOverride)
       && maxProposalsOverride >= 0;
