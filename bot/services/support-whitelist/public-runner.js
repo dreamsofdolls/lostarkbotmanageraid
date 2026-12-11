@@ -21,7 +21,7 @@ const {
 const { createPublicSupportStateStore } = require("./public-state-store");
 const {
   createSupportWhitelistForwarder,
-} = require("../local-sync/core/support-whitelist-forwarder");
+} = require("./forwarder");
 const { createProposalEvidenceCapturer } = require("./evidence-capture");
 
 const DEFAULT_CONFIG_CACHE_TTL_MS = 60_000;

@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 
 const {
   createSupportWhitelistForwarder,
-} = require("../bot/services/local-sync/core/support-whitelist-forwarder");
+} = require("../bot/services/support-whitelist/forwarder");
 
 function fakeUserModel(docs) {
   return {

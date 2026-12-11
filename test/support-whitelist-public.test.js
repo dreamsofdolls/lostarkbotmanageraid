@@ -557,7 +557,7 @@ test("Phase 2 runner enforces single-flight, abort on 429/403 without marking se
   assert.equal(models6.SeenEncounterModel._docs.size, 0, "403 encounter must NOT be marked seen");
 
   // 6. Forwarder logs once on /config HTTP 401 so a secret mismatch never stays silent
-  const { createSupportWhitelistForwarder } = require("../bot/services/local-sync/core/support-whitelist-forwarder");
+  const { createSupportWhitelistForwarder } = require("../bot/services/support-whitelist/forwarder");
   const authWarnings = [];
   const authForwarder = createSupportWhitelistForwarder({
     User: makeUserModel([]),

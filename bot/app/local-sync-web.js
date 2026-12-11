@@ -17,7 +17,7 @@ const { createCatalogEndpoint } = require("../services/local-sync/http/endpoints
 const { createPreviewJobEndpoint } = require("../services/local-sync/http/endpoints/preview-job-endpoint");
 const { createApplyEndpoint } = require("../services/local-sync/http/endpoints/apply-endpoint");
 const { createSupportWhitelistEndpoint } = require("../services/local-sync/http/endpoints/support-whitelist-endpoint");
-const { createSupportWhitelistForwarder } = require("../services/local-sync/core/support-whitelist-forwarder");
+const { createSupportWhitelistForwarder } = require("../services/support-whitelist/forwarder");
 
 /**
  * Build the `<METHOD> <pathname>` → handler map used by

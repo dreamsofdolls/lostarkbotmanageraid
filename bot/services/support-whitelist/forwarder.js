@@ -1,5 +1,5 @@
 /**
- * services/local-sync/core/support-whitelist-forwarder.js
+ * services/support-whitelist/forwarder.js
  * Server-to-server bridge from RaidManage to LoaLogs' internal auto-whitelist
  * endpoint. Filters out every character registered on any RaidManage user's
  * roster before forwarding, and fails soft so a LoaLogs outage never blocks
@@ -8,7 +8,7 @@
 
 "use strict";
 
-const { normalizeName } = require("../../../utils/raid/common/shared");
+const { normalizeName } = require("../../utils/raid/common/shared");
 
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MIN_SECRET_LENGTH = 16;

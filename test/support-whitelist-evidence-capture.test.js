@@ -16,7 +16,7 @@ const {
 } = require("../bot/services/raid-log/support-party-crop");
 const {
   createSupportWhitelistForwarder,
-} = require("../bot/services/local-sync/core/support-whitelist-forwarder");
+} = require("../bot/services/support-whitelist/forwarder");
 const {
   createPublicSupportWhitelistRunner,
 } = require("../bot/services/support-whitelist/public-runner");
