@@ -201,7 +201,6 @@ export function createPagePreview(page, dom, deps) {
     });
   }
 
-  //
   // wa-sqlite + FileBackedVFS only reads the SQLite B-tree pages touched by
   // the query (~tens of MB on a 4 GB DB), so file size is no limit. Trade-off:
   // more async coordination, and the asyncify-built WASM is ~700 KB.

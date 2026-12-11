@@ -37,7 +37,6 @@ export function createPageSend(page, dom, deps) {
     refreshSelectedFile,
   } = deps;
 
-
   async function postJson(path, body) {
     const resp = await fetch(path, {
       method: "POST",
@@ -72,7 +71,6 @@ export function createPageSend(page, dom, deps) {
     }
     if (key) setStatus(tone, key);
   }
-
 
   function renderApplyOutcome(outcome) {
     if (outcome.state === "applied") {
