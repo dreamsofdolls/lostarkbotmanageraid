@@ -105,10 +105,6 @@ function inspectDamagePage({ expectedPlayers, expectedParties } = {}) {
 }
 
 /**
- * @param {object} [options] browser, queue and image-processing dependencies
- * @returns {Function} queued capture function with a close method for its idle browser and caches
- */
-/**
  * Takes the capture's screenshots: the support's own party crop when one is asked for
  * and found, otherwise one image per evidence region (two halves for a player detail).
  * Records the clip and memory reading in `diag` before each shot for the crash diagnostic.
@@ -148,6 +144,10 @@ async function takeScreenshots(page, { log, view, tab, bracketed, player, suppor
   return { images, skipFrame: false };
 }
 
+/**
+ * @param {object} [options] browser, queue and image-processing dependencies
+ * @returns {Function} queued capture function with a close method for its idle browser and caches
+ */
 function createRaidLogCapture({
   bibleLimiter,
   launchBrowser = options => require("playwright").chromium.launch(options),
