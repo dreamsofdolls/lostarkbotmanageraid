@@ -638,6 +638,33 @@ test("team view captures pass fullPage: true for document-coordinate clips", asy
   } finally { await capture.close(); }
 });
 
+test("focused support-buff captures skip team-metrics collection, and a later /raid-log capture collects them", async () => {
+  const players = [{ id: "1-0", party: 1, row: 0, label: "1750 Aurelia", className: "Paladin" }];
+  const fake = fakeBrowser({
+    players,
+    metrics: [{ ...players[0], dps: 1234, badges: ["sup"] }],
+  });
+  let metricReads = 0;
+  const origEvaluate = fake.page.evaluate;
+  fake.page.evaluate = async (fn, ...args) => {
+    if (fn === readPartyMetrics) metricReads += 1;
+    if (fn?.name === "markSupportPartyTable") return null;
+    return origEvaluate(fn, ...args);
+  };
+  const capture = createRaidLogCapture({ ...fake, idleMs: 45_000 });
+  try {
+    await capture(URL, { view: "team", tab: "party_buffs", supportName: "Aurelia" });
+    assert.equal(metricReads, 0);
+    assert.equal(fake.state.navigations, 1);
+
+    // A regular /raid-log capture on the same warm URL must collect team metrics.
+    const regular = await capture(URL, { view: "full", tab: "damage" });
+    assert.ok(metricReads > 0);
+    assert.equal(regular.players[0].dps, 1234);
+    assert.equal(fake.state.navigations, 2);
+  } finally { await capture.close(); }
+});
+
 test("closing capture during an active render closes the browser and does not leave it warm", async () => {
   let enter;
   let release;

@@ -166,7 +166,13 @@ function createRaidLogCapture({
         await closeResource(resource);
         resource = null;
       }
-      const needsNavigation = refresh || !resource || resource.url !== log.url || !resource.baseline;
+      const focusedSupportCapture = Boolean(supportName && tab === "party_buffs" && !player);
+      const needsTeamMetrics = !focusedSupportCapture;
+      const needsNavigation = refresh
+        || !resource
+        || resource.url !== log.url
+        || !resource.baseline
+        || (needsTeamMetrics && !resource.hasTeamMetrics);
       async function preparePage() {
         controller.signal.throwIfAborted();
         if (!resource) {
@@ -263,11 +269,16 @@ function createRaidLogCapture({
         await page.waitForFunction(captureAssetsReady, false);
         resource.baseline = await readEvidence(inspectDamagePage);
         if (resource.baseline.error) throw new RaidLogError(resource.baseline.error);
-        stage = "team-metrics";
-        resource.baseline.players = await collectTeamMetrics(page, resource.baseline.players, {
-          logId: log.id, summary: resource.baseline.summary, log: logger,
-        });
-        stage = "navigation";
+        if (needsTeamMetrics) {
+          stage = "team-metrics";
+          resource.baseline.players = await collectTeamMetrics(page, resource.baseline.players, {
+            logId: log.id, summary: resource.baseline.summary, log: logger,
+          });
+          resource.hasTeamMetrics = true;
+          stage = "navigation";
+        } else {
+          resource.hasTeamMetrics = false;
+        }
       }
       // Detail builds thousands of chart/skill nodes. Reclaim the previous
       // view's temporary allocations before starting another render.
@@ -309,7 +320,7 @@ function createRaidLogCapture({
       const filenameBase = `raid-log-${log.id}-${view}-${tab}-${bracketed ? "bracketed" : "normalized"}${player ? `-player-${player.id}` : ""}`;
       const images = [];
       let skipFrame = false;
-      if (supportName && tab === "party_buffs" && !player) {
+      if (focusedSupportCapture) {
         memoryAtScreenshot = await readMemoryBeforeDeadline();
         controller.signal.throwIfAborted();
         const focused = await captureFocusedSupportParty(page, supportName, { signal: controller.signal });

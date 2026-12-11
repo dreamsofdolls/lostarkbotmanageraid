@@ -12,7 +12,7 @@ const { createCanvas, loadImage } = require("@napi-rs/canvas");
 const { readCaptureMemory, shouldReleaseBrowser } = require("../raid-log/memory");
 
 const DEFAULT_MEMORY_RESERVE_BYTES = 192 * 1024 * 1024;
-const DEFAULT_TOTAL_BUDGET_MS = 45_000;
+const DEFAULT_TOTAL_BUDGET_MS = 60_000;
 const DEFAULT_MAX_GATES = 4;
 const MAX_STITCHED_PNG_BYTES = 5 * 1024 * 1024;
 const CANVAS_PADDING = 12;
@@ -49,6 +49,14 @@ function isRateLimitError(error) {
   return error?.status === 429
     || error?.code === "rate_limited"
     || /\b429\b|rate.?limit/i.test(String(error?.message || ""));
+}
+
+function describeCaptureFailure(error) {
+  const details = [
+    error?.stage && `stage=${error.stage}`,
+    error?.cause?.message && String(error.cause.message).split("\n")[0],
+  ].filter(Boolean);
+  return details.length ? ` (${details.join("; ")})` : "";
 }
 
 /**
@@ -203,7 +211,7 @@ function createProposalEvidenceCapturer({
             return { ok: false, capturedGates: captured.length, reason: "rate_limited" };
           }
           log?.warn?.(
-            `[support-whitelist-evidence] gate ${entry.gate} capture failed for ${requestId} (non-fatal): ${err?.message || err}`
+            `[support-whitelist-evidence] gate ${entry.gate} capture failed for ${requestId} (non-fatal): ${err?.message || err}${describeCaptureFailure(err)}`
           );
         }
       }

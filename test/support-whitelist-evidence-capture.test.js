@@ -165,9 +165,15 @@ test("capturer aborts immediately on HTTP 429 and uploads partial gate when one 
   assert.deepEqual(rateCalls, ["https://lostark.bible/logs/g1"]);
 
   const partialUploads = [];
+  const partialWarnings = [];
   const partialCapturer = createProposalEvidenceCapturer({
     captureRaidLog: async (url) => {
-      if (url.endsWith("/g2")) throw new Error("timeout");
+      if (url.endsWith("/g2")) {
+        const err = new Error("Raid log: timeout");
+        err.stage = "navigation";
+        err.cause = new Error("page.goto: Timeout 30000ms exceeded.\nCall log:\n  - navigating");
+        throw err;
+      }
       return { images: [{ buffer: makeSolidPng(300, 100, "#27272a") }] };
     },
     uploadProposalEvidence: async (args) => {
@@ -175,7 +181,7 @@ test("capturer aborts immediately on HTTP 429 and uploads partial gate when one 
       return { uploaded: true, status: "attached" };
     },
     readMemory: async () => ({}),
-    log: { log() {}, warn() {} },
+    log: { log() {}, warn: (msg) => partialWarnings.push(msg) },
   });
 
   const partialOutcome = await partialCapturer({
@@ -190,6 +196,9 @@ test("capturer aborts immediately on HTTP 429 and uploads partial gate when one 
   assert.equal(partialOutcome.ok, true);
   assert.equal(partialOutcome.capturedGates, 1);
   assert.equal(partialUploads.length, 1);
+  assert.equal(partialWarnings.length, 1);
+  assert.match(partialWarnings[0], /stage=navigation; page\.goto: Timeout 30000ms exceeded\./);
+  assert.doesNotMatch(partialWarnings[0], /Call log:/);
 });
 
 test("forwarder.uploadProposalEvidence sends authenticated PNG binary body and fails soft on HTTP errors", async () => {
