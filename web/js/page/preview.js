@@ -21,6 +21,7 @@ import {
   createLatestOnlyRunner,
   readFileHandleSnapshot,
   readFileRevision,
+  readStableFileHandleSnapshot,
   resolveRetryableFileSnapshot,
   sameFileRevision,
 } from "../sync/file/file-change-monitor.js";

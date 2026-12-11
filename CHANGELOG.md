@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-12
+
+### Fixed
+- Local Reader: clicking Sync after `encounters.db` changed on disk (picked through the file picker, so the page holds a `FileSystemFileHandle`) no longer fails with a network error; the page again waits for the file to settle, refreshes the preview, then syncs.
+
 ## 2026-12-11
 
 ### Added
