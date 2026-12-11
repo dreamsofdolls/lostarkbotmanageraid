@@ -24,7 +24,6 @@ const {
   computeGoldModeOptions,
   computeGoldReceiveOptions,
   computeRaidVisibilityOptions,
-  goldReceiveDefaults,
 } = require("./options");
 
 const GOLD_AUTO_EMOJI = "\u{1F504}";
