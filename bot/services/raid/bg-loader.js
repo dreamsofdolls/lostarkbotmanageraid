@@ -1,5 +1,5 @@
 /**
- * services/raid-card/bg-loader.js
+ * services/raid/bg-loader.js
  *
  * Byte-bounded, expiring LRU cache + Mongo loader for roster backgrounds.
  * A UserBackground document is keyed by owner discordId and stores a small

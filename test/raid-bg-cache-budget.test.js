@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const UserBackground = require("../bot/models/userBackground");
-const bgLoader = require("../bot/services/raid-card/bg-loader");
+const bgLoader = require("../bot/services/raid/bg-loader");
 
 function mockBackgroundReads(t, createImage) {
   const reads = [];
@@ -62,7 +62,7 @@ test("background cache retains the count limit for small images", async (t) => {
 test("background expiry releases unread images and makes the next read cold", async (t) => {
   const reads = mockBackgroundReads(t, () => Buffer.from("expiry-image"));
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
-  const modulePath = require.resolve("../bot/services/raid-card/bg-loader");
+  const modulePath = require.resolve("../bot/services/raid/bg-loader");
   delete require.cache[modulePath];
   const expiringLoader = require(modulePath);
   t.after(() => expiringLoader.clearBackgroundCache());

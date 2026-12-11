@@ -3,7 +3,7 @@
 const { SlashCommandBuilder, PermissionFlagsBits, ChannelType } = require("discord.js");
 const {
   RAID_ANNOUNCE_ACTION_CHOICES,
-} = require("../../raid/announce/actions");
+} = require("../raid/announce/actions");
 
 function createRaidChannelCommandDefinition() {
   const raidChannelCommand = new SlashCommandBuilder()

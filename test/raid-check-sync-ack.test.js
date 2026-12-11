@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 
 const {
   createSyncUi,
-} = require("../bot/handlers/raid-check/views/sync-ui");
+} = require("../bot/handlers/raid-check/sync-ui");
 const { createAutoManageReportEmbeds } = require("../bot/services/auto-manage/reports/embeds");
 const {
   clearUserLanguageCache,

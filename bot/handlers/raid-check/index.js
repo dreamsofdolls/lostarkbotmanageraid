@@ -6,7 +6,7 @@
  */
 
 const { createAllModeHandler } = require("./all-mode/all-mode");
-const { createSyncUi } = require("./views/sync-ui");
+const { createSyncUi } = require("./sync-ui");
 const {
   createRaidCheckAutoManageUi,
   tryEnableAutoManage,

@@ -6,7 +6,7 @@ const { saveWithRetry } = require("../bot/models/user");
 const { clearUserLanguageCache } = require("../bot/services/i18n");
 const { createAddSingleHandler } = require("../bot/handlers/raid/task/add/add-single");
 const { createAddAllHandler } = require("../bot/handlers/raid/task/add/add-all");
-const { createSharedAddHandler } = require("../bot/handlers/raid/task/shared/shared-add");
+const { createSharedAddHandler } = require("../bot/handlers/raid/task/shared-add");
 
 const factories = { single: createAddSingleHandler, all: createAddAllHandler, shared: createSharedAddHandler };
 function harness(kind, { deny = false, allRosters = false, saveError = null, duplicateOnRetry = false, revokeOnRetry = false, preset = "chaos_gate" } = {}) {

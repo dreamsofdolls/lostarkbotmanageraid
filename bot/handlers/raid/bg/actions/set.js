@@ -2,7 +2,7 @@
 
 const { t } = require("../../../../services/i18n");
 const UserBackground = require("../../../../models/userBackground");
-const { clearBackgroundCache } = require("../../../../services/raid-card/bg-loader");
+const { clearBackgroundCache } = require("../../../../services/raid/bg-loader");
 const {
   NoticeKind,
   buildNoRosterNotice,

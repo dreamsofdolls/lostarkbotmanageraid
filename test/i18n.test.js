@@ -6,10 +6,10 @@ const { normalizeLanguage, resolveLocale } = require("../bot/services/i18n");
 const { DEFAULT_TTL_SEC: TOKEN_DEFAULT_TTL_SEC } = require("../bot/services/local-sync/core/tokens");
 const {
   createRaidLanguageCommandDefinition,
-} = require("../bot/handlers/commands/command-definitions/social");
+} = require("../bot/handlers/commands/social");
 const {
   createRaidCommandDefinitions,
-} = require("../bot/handlers/commands/command-definitions");
+} = require("../bot/handlers/commands");
 const {
   announcementTypeEntry,
   announcementTypeKeys,

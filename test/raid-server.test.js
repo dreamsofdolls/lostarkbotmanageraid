@@ -14,7 +14,7 @@ const {
 const { UI } = require("../bot/utils/raid/common/shared");
 const { t } = require("../bot/services/i18n");
 const { createRaidServerCommand } = require("../bot/handlers/meta/server");
-const { createRaidServerCommandDefinition } = require("../bot/handlers/commands/command-definitions/admin");
+const { createRaidServerCommandDefinition } = require("../bot/handlers/commands/admin");
 
 const HOME = "g-home";
 const JOINED = Date.UTC(2026, 2, 2);

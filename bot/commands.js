@@ -56,7 +56,7 @@ const { createRaidLogCapture } = require("./services/raid-log/capture");
 const { createRaidLogCatalog } = require("./services/raid-log/catalog");
 const { createRecentRaidLogs } = require("./services/raid-log/recent");
 const { createEditRosterCommand } = require("./handlers/roster/edit");
-const { createRaidCommandDefinitions } = require("./handlers/commands/command-definitions");
+const { createRaidCommandDefinitions } = require("./handlers/commands");
 const { createRaidAutoManageCommand } = require("./handlers/raid/auto-manage");
 const { createRaidAnnounceCommand } = require("./handlers/raid/announce");
 const { createRemoveRosterCommand } = require("./handlers/roster/remove");
@@ -174,7 +174,7 @@ const {
 } = require("./utils/raid/common/character");
 const {
   RAID_CHECK_USER_QUERY_FIELDS,
-} = require("./utils/raid/queries/raid-check");
+} = require("./utils/raid/raid-check-query");
 const {
   createAnnouncementsConfigReader,
   createSchedulingHelpers,

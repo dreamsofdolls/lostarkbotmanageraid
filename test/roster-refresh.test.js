@@ -614,7 +614,7 @@ test("the user schema keeps a roster's new-character notes and the ids it rememb
 });
 
 test("/raid-check loads a roster's new-character notes", () => {
-  const { RAID_CHECK_USER_QUERY_FIELDS } = require("../bot/utils/raid/queries/raid-check");
+  const { RAID_CHECK_USER_QUERY_FIELDS } = require("../bot/utils/raid/raid-check-query");
 
   assert.match(String(RAID_CHECK_USER_QUERY_FIELDS), /accounts\.newRosterChars/u);
 });
@@ -637,7 +637,7 @@ test("the user schema keeps a character's rename note", () => {
 });
 
 test("/raid-check loads a character's rename note", () => {
-  const { RAID_CHECK_USER_QUERY_FIELDS } = require("../bot/utils/raid/queries/raid-check");
+  const { RAID_CHECK_USER_QUERY_FIELDS } = require("../bot/utils/raid/raid-check-query");
   const fields = String(RAID_CHECK_USER_QUERY_FIELDS);
 
   assert.match(fields, /accounts\.characters\.renamedFrom/u);

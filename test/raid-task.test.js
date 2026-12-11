@@ -887,7 +887,7 @@ test("PROJECTION: raid-check all-mode uses the shared raid-check projection", ()
     path.join(__dirname, "..", "bot", "handlers", "raid-check", "all-mode", "all-mode.js"),
     "utf8"
   );
-  const { RAID_CHECK_USER_QUERY_FIELDS } = require("../bot/utils/raid/queries/raid-check");
+  const { RAID_CHECK_USER_QUERY_FIELDS } = require("../bot/utils/raid/raid-check-query");
   assert.ok(
     allModeSrc.includes("RAID_CHECK_USER_QUERY_FIELDS"),
     "all-mode must use the shared /raid-check projection constant"

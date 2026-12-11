@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { clearUserLanguageCache } = require("../bot/services/i18n");
-const { createSharedAddHandler } = require("../bot/handlers/raid/task/shared/shared-add");
+const { createSharedAddHandler } = require("../bot/handlers/raid/task/shared-add");
 const {
   getVisibleSharedTasks,
   parseSharedTaskExpiresAt,

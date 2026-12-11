@@ -20,7 +20,7 @@ const {
   MessageFlags,
 } = require("discord.js");
 
-const { createRaidCommandDefinitions } = require("../bot/handlers/commands/command-definitions");
+const { createRaidCommandDefinitions } = require("../bot/handlers/commands");
 const { SECTION_META, createRaidHelpCommand } = require("../bot/handlers/meta/help");
 const { RAID_COMMAND_NAMES } = require("../bot/app/interaction-router-registry");
 const { UI } = require("../bot/utils/raid/common/shared");

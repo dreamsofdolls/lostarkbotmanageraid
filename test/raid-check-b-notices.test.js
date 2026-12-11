@@ -17,7 +17,7 @@ const {
 
 const { createRaidCheckAutoManageUi } = require("../bot/handlers/raid-check/auto-manage/auto-manage");
 const { createRaidCheckCommand } = require("../bot/handlers/raid-check");
-const { createSyncUi } = require("../bot/handlers/raid-check/views/sync-ui");
+const { createSyncUi } = require("../bot/handlers/raid-check/sync-ui");
 const { clearUserLanguageCache, t } = require("../bot/services/i18n");
 const { UI } = require("../bot/utils/raid/common/shared");
 

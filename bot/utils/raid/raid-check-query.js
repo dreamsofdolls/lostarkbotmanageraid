@@ -1,5 +1,5 @@
 /**
- * utils/raid/queries/raid-check.js
+ * utils/raid/raid-check-query.js
  * Field projection for the /raid-check Manager view's User scans
  * (handlers/raid-check/all-mode).
  */

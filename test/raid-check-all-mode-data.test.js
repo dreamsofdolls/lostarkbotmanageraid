@@ -383,7 +383,7 @@ test("all-mode refresh leaves a roster added while the session is open for the n
 });
 
 test("RAID_CHECK_USER_QUERY_FIELDS includes character id and isGoldEarner for refresh matching and gold summaries", () => {
-  const { RAID_CHECK_USER_QUERY_FIELDS } = require("../bot/utils/raid/queries/raid-check");
+  const { RAID_CHECK_USER_QUERY_FIELDS } = require("../bot/utils/raid/raid-check-query");
   const fields = new Set(RAID_CHECK_USER_QUERY_FIELDS.split(/\s+/));
   assert.ok(fields.has("accounts.characters.id"), "missing accounts.characters.id");
   assert.ok(fields.has("accounts.characters.isGoldEarner"), "missing accounts.characters.isGoldEarner");

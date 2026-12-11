@@ -17,15 +17,15 @@ const {
   editNotice,
   getCharacterName,
   INLINE_SPACER,
-} = require("../../../utils/raid/common/shared");
+} = require("../../utils/raid/common/shared");
 // tPick, not t: the sync report titles are variant pools; other keys pass through.
-const { tPick: t, getUserLanguage } = require("../../../services/i18n");
-const { hasRosterAccounts } = require("../../../utils/user-doc");
-const { NO_SYNC_SLOT } = require("../../../services/auto-manage/runtime/support/slot");
+const { tPick: t, getUserLanguage } = require("../../services/i18n");
+const { hasRosterAccounts } = require("../../utils/user-doc");
+const { NO_SYNC_SLOT } = require("../../services/auto-manage/runtime/support/slot");
 const {
   getAppliedAutoManageEntries,
   getAutoManageEntries,
-} = require("../../../services/auto-manage/reports/utils");
+} = require("../../services/auto-manage/reports/utils");
 
 // The sync report's kind, title and next step by how the run went: nobody
 // synced and someone failed is a failure, any failure or skip is partial.

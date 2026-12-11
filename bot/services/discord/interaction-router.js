@@ -18,7 +18,7 @@
 
 const {
   buildRuntimeInstanceIdentity,
-} = require("../runtime/instance-identity");
+} = require("../instance-identity");
 const { t, getUserLanguage, DEFAULT_LANGUAGE } = require("../i18n");
 const { NoticeKind, buildNoticeEmbed, waitWithBudget } = require("../../utils/raid/common/shared");
 

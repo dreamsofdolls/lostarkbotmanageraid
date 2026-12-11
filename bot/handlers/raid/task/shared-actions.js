@@ -1,6 +1,6 @@
 "use strict";
 
-const { createSharedAddHandler } = require("./shared/shared-add");
+const { createSharedAddHandler } = require("./shared-add");
 const { createTaskRemoveHandler } = require("./remove-actions");
 
 function createRaidTaskSharedActionHandlers(deps) {

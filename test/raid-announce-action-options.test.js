@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 
 const {
   createRaidAnnounceCommandDefinition,
-} = require("../bot/handlers/commands/command-definitions/admin");
+} = require("../bot/handlers/commands/admin");
 const {
   createRaidAnnounceCommand,
 } = require("../bot/handlers/raid/announce");

@@ -66,7 +66,7 @@ const {
 const { getUserLanguage, getGuildLanguage } = require("./bot/services/i18n");
 const {
   buildRuntimeInstanceIdentity,
-} = require("./bot/services/runtime/instance-identity");
+} = require("./bot/services/instance-identity");
 
 const { DISCORD_TOKEN, GUILD_ID } = process.env;
 

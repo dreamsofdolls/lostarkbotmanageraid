@@ -4,7 +4,7 @@ const {
   normalizeAccountKey,
   bufferFromStored: normalizeStoredBuffer,
   getStoredImages,
-} = require("../../../services/raid-card/bg-loader");
+} = require("../../../services/raid/bg-loader");
 const { truncateText } = require("../../../utils/raid/common/shared");
 
 const RAID_BG_MAX_IMAGES = 6;

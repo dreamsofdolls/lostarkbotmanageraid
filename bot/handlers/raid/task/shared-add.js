@@ -1,8 +1,8 @@
 "use strict";
 
 // tPick, not t: some titles here are variant pools; non-pool keys pass through.
-const { tPick: t } = require("../../../../services/i18n");
-const { createTaskMutationHandler } = require("../write-handler");
+const { tPick: t } = require("../../../services/i18n");
+const { createTaskMutationHandler } = require("./write-handler");
 const {
   SCHEDULED_RESET,
   SHARED_TASK_PRESETS,
@@ -12,16 +12,16 @@ const {
   formatDiscordTimestamp,
   sharedTaskCapForReset,
   parseSharedTaskExpiresAt,
-} = require("../../../../utils/raid/tasks/shared-tasks");
+} = require("../../../utils/raid/tasks/shared-tasks");
 const {
   generateTaskId,
   isDuplicateSharedTask,
   findAccountInUser,
   formatSharedResetDetail,
-} = require("../../../../utils/raid/tasks/side-tasks");
-const { cycleStartForReset } = require("../add/reset-policy");
-const { NoticeKind, buildRosterNotFoundNotice } = require("../../../../utils/raid/common/shared");
-const { hasRosterAccounts } = require("../../../../utils/user-doc");
+} = require("../../../utils/raid/tasks/side-tasks");
+const { cycleStartForReset } = require("./add/reset-policy");
+const { NoticeKind, buildRosterNotFoundNotice } = require("../../../utils/raid/common/shared");
+const { hasRosterAccounts } = require("../../../utils/user-doc");
 
 function resolveSharedTaskReset(preset, requestedReset) {
   if (preset.kind === "scheduled") return SCHEDULED_RESET;

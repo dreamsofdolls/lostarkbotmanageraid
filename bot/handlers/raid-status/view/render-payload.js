@@ -1,6 +1,6 @@
 "use strict";
 
-const { loadBackgroundBuffer } = require("../../../services/raid-card/bg-loader");
+const { loadBackgroundBuffer } = require("../../../services/raid/bg-loader");
 const {
   getRaidFilterKey,
   isCountedRaidFilterProgress,

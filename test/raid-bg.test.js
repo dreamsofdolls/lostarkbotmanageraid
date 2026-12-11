@@ -17,7 +17,7 @@ const COMPONENT_DEPS = { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSel
 const { createCanvas, loadImage } = require("@napi-rs/canvas");
 
 const UserBackground = require("../bot/models/userBackground");
-const bgLoader = require("../bot/services/raid-card/bg-loader");
+const bgLoader = require("../bot/services/raid/bg-loader");
 const raidBgModule = require("../bot/handlers/raid/bg");
 const { createRaidBgCommand } = raidBgModule;
 

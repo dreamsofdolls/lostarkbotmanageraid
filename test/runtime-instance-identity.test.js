@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 
 const {
   buildRuntimeInstanceIdentity,
-} = require("../bot/services/runtime/instance-identity");
+} = require("../bot/services/instance-identity");
 
 test("runtime instance identity exposes Railway consumer coordinates without secrets", () => {
   const identity = buildRuntimeInstanceIdentity({
