@@ -247,7 +247,7 @@ test("handleRaidHelpSelect: invalid section key falls back to overview", async (
   await factory.handleRaidHelpSelect(interaction);
 
   const embedJson = interaction._calls.update[0].embeds[0].toJSON();
-  // Overview title vs detail title — overview matches the bot-name title.
+  // Overview title vs detail title: overview matches the bot-name title.
   assert.match(embedJson.title, /Raid Management Bot/i);
 });
 
@@ -343,7 +343,7 @@ test("detail embed: optional-option marker (⚪) renders for optional args", asy
 
 test("detail embed: 'Không có options' surfaces when section has empty options array (default lang)", async () => {
   // /raid-status has no options. Detail embed shouldn't render an
-  // empty Options field — must surface the explicit notice instead.
+  // empty Options field: must surface the explicit notice instead.
   // Default lang is vi → "Không có options". The English equivalent
   // ("No options") has its own dedicated test below.
   const factory = makeFactory();

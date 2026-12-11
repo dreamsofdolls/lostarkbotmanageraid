@@ -312,3 +312,146 @@ test("querySupportBuffCandidates counts Belgardin Normal, and drops Act 4 Hard a
   assert.ok(listing.includes("'normal'"), "the listing query reads Normal clears");
   assert.deepEqual(result.candidates.map((entry) => [entry.encounterId, entry.gate]), [[30001, "G1"]]);
 });
+
+test("Local Reader (Phase 1) and public extractor (Phase 2) agree on raid modes, support specs, and Bard Z1/Z2 overflow bounds", async () => {
+  const {
+    extractSupportCandidatesFromEncounter,
+    querySupportBuffCandidates,
+  } = await import("../web/js/sync/support-buff-query.js");
+  const {
+    extractPublicSupportCandidates,
+  } = require("../bot/services/support-whitelist/public-support-extractor");
+
+  const raidCases = [
+    { boss: "KazerosBoss", raidKey: "kazeros", difficulty: "Hard", expected: true },
+    { boss: "KazerosBoss", raidKey: "kazeros", difficulty: "Normal", expected: false },
+    { boss: "SercaBoss", raidKey: "serca", difficulty: "Hard", expected: true },
+    { boss: "SercaBoss", raidKey: "serca", difficulty: "Nightmare", expected: true },
+    { boss: "SercaBoss", raidKey: "serca", difficulty: "Normal", expected: false },
+    { boss: "HorizonBoss", raidKey: "horizon", difficulty: "Nightmare", expected: true },
+    { boss: "HorizonBoss", raidKey: "horizon", difficulty: "Hard", expected: false },
+    { boss: "BelgardinBoss", raidKey: "belgardin", difficulty: "Normal", expected: true },
+    { boss: "BelgardinBoss", raidKey: "belgardin", difficulty: "Hard", expected: true },
+    { boss: "BelgardinBoss", raidKey: "belgardin", difficulty: "Nightmare", expected: true },
+    { boss: "BelgardinBoss", raidKey: "belgardin", difficulty: "Solo", expected: false },
+    { boss: "ArmocheBoss", raidKey: "armoche", difficulty: "Hard", expected: false },
+  ];
+
+  for (const rc of raidCases) {
+    const localOut = extractSupportCandidatesFromEncounter({
+      encounterId: 1,
+      raidKey: rc.raidKey,
+      difficulty: rc.difficulty.toLowerCase(),
+      gate: "G1",
+      clearedAtMs: 1_765_000_000_000,
+      miscJson: JSON.stringify({ partyInfo: { 0: ["Aurelia", "D1", "D2", "D3"] } }),
+      entities: [
+        { name: "Aurelia", className: "Paladin", spec: "Blessed Aura", dps: 10, supportAp: 0.2, supportBrand: 0.2, supportIdentity: 0.2 },
+        { name: "D1", className: "Slayer", spec: "Punisher", dps: 100, supportAp: 0.96, supportBrand: 0.98, supportIdentity: 0.80 },
+        { name: "D2", className: "Breaker", spec: "Asura", dps: 100, supportAp: 0.96, supportBrand: 0.98, supportIdentity: 0.80 },
+        { name: "D3", className: "Souleater", spec: "Night's Edge", dps: 100, supportAp: 0.96, supportBrand: 0.98, supportIdentity: 0.80 },
+      ],
+    });
+    const pubOut = extractPublicSupportCandidates({
+      isBus: false,
+      duplicate: false,
+      isWeird: false,
+      encounter: {
+        currentBossName: rc.boss,
+        difficulty: rc.difficulty,
+        encounterDamageStats: { misc: { raidClear: true, partyInfo: { 0: ["Aurelia", "D1", "D2", "D3"] } } },
+        entityList: [
+          { name: "Aurelia", entityType: "PLAYER", class: "Paladin", spec: "Blessed Aura", damageStats: { damageDealt: 1000, hyperAwakeningDamage: 0, debuffedBySupport: 200, buffedBySupport: 200, buffedByIdentity: 200 } },
+          { name: "D1", entityType: "PLAYER", class: "Slayer", spec: "Punisher", damageStats: { damageDealt: 1000, hyperAwakeningDamage: 0, debuffedBySupport: 980, buffedBySupport: 960, buffedByIdentity: 800 } },
+          { name: "D2", entityType: "PLAYER", class: "Breaker", spec: "Asura", damageStats: { damageDealt: 1000, hyperAwakeningDamage: 0, debuffedBySupport: 980, buffedBySupport: 960, buffedByIdentity: 800 } },
+          { name: "D3", entityType: "PLAYER", class: "Souleater", spec: "Night's Edge", damageStats: { damageDealt: 1000, hyperAwakeningDamage: 0, debuffedBySupport: 980, buffedBySupport: 960, buffedByIdentity: 800 } },
+        ],
+      },
+    }, {
+      encounterId: "enc1",
+      resolveRaidGate: () => ({ raidKey: rc.raidKey, gate: "G1" }),
+    });
+    assert.equal(localOut.length === 1, rc.expected, `local ${rc.raidKey}::${rc.difficulty}`);
+    assert.equal(pubOut.eligible && pubOut.candidates.length === 1, rc.expected, `public ${rc.raidKey}::${rc.difficulty}`);
+  }
+
+  // Overflowed Bard Z1 sum (b1 + b2 + b3 > effectiveDenom) is rejected by BOTH Phase 1 and Phase 2.
+  const overflowDamageStats = {
+    damageDealt: 1000,
+    hyperAwakeningDamage: 200, // effectiveDenom = 800
+    debuffedBySupport: 780,
+    buffedBySupport: 780,
+    buffedByIdentity: 600,
+    buffedBy: { "211400": 400, "211410": 400, "211420": 50, "214022": 100, "214025": 100, "214028": 100 },
+  };
+  const pubOverflow = extractPublicSupportCandidates({
+    isBus: false,
+    duplicate: false,
+    isWeird: false,
+    encounter: {
+      currentBossName: "KazerosBoss",
+      difficulty: "Hard",
+      encounterDamageStats: { misc: { raidClear: true, partyInfo: { 0: ["BardSup", "D1", "D2", "D3"] } } },
+      entityList: [
+        { name: "BardSup", entityType: "PLAYER", class: "Bard", spec: "Desperate Salvation", damageStats: { damageDealt: 100, hyperAwakeningDamage: 0 } },
+        { name: "D1", entityType: "PLAYER", class: "Slayer", spec: "Punisher", damageStats: overflowDamageStats },
+        { name: "D2", entityType: "PLAYER", class: "Breaker", spec: "Asura", damageStats: overflowDamageStats },
+        { name: "D3", entityType: "PLAYER", class: "Souleater", spec: "Night's Edge", damageStats: overflowDamageStats },
+      ],
+    },
+  }, {
+    encounterId: "enc-overflow",
+    resolveRaidGate: () => ({ raidKey: "kazeros", gate: "G1" }),
+  });
+  assert.equal(pubOverflow.candidates.length, 0);
+
+  const sqliteOverflow = {
+    async exec(_db, sql, onRow) {
+      if (sql.includes("PRAGMA table_info(entity)")) {
+        for (const col of [
+          "encounter_id", "name", "class", "spec", "entity_type", "is_dead",
+          "dps", "support_ap", "support_brand", "support_identity", "damage_stats",
+        ]) {
+          onRow([0, col, "REAL", 0, null, 0]);
+        }
+        return;
+      }
+      if (sql.includes("PRAGMA table_info(encounter)")) {
+        for (const col of ["id", "misc"]) onRow([0, col, "TEXT", 0, null, 0]);
+        return;
+      }
+      if (sql.includes("PRAGMA table_info(encounter_preview)")) {
+        for (const col of ["id", "current_boss", "fight_start", "difficulty", "cleared"]) {
+          onRow([0, col, "TEXT", 0, null, 0]);
+        }
+        return;
+      }
+      if (sql.includes('FROM "encounter_preview"')) {
+        onRow([40001, "KazerosBoss", "Hard", 2000]);
+        return;
+      }
+      if (sql.includes('FROM "encounter" WHERE "id" IN')) {
+        onRow([40001, JSON.stringify({ partyInfo: { 0: ["BardSup", "D1", "D2", "D3"] } })]);
+        return;
+      }
+      if (sql.includes('FROM "entity"') && sql.includes('"damage_stats"')) {
+        const json = JSON.stringify(overflowDamageStats);
+        onRow([40001, "D1", json]);
+        onRow([40001, "D2", json]);
+        onRow([40001, "D3", json]);
+        return;
+      }
+      if (sql.includes('FROM "entity"')) {
+        onRow([40001, "BardSup", "Bard", "Desperate Salvation", 0, 5_000_000, 0.2, 0.2, 0.2]);
+        onRow([40001, "D1", "Slayer", "Punisher", 0, 100_000_000, 0.975, 0.975, 0.75]);
+        onRow([40001, "D2", "Breaker", "Asura", 0, 100_000_000, 0.975, 0.975, 0.75]);
+        onRow([40001, "D3", "Souleater", "Night's Edge", 0, 100_000_000, 0.975, 0.975, 0.75]);
+      }
+    },
+  };
+  const localOverflow = await querySupportBuffCandidates(sqliteOverflow, 1, {
+    currentWeekStartMs: 1000,
+    resolveRaidGate: () => ({ raidKey: "kazeros", difficulty: "hard", gate: "G1" }),
+  });
+  assert.equal(localOverflow.candidates.length, 0);
+});

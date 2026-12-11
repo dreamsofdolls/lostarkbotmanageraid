@@ -1,6 +1,6 @@
 // Client-side SQLite reader for support auto-whitelist candidates.
 // Reads LOA Logs entity buff fractions and encounter.misc partyInfo from a
-// checkpointed encounters.db without parsing gzipped damage_stats blobs.
+// checkpointed encounters.db, decoding damage_stats blobs only for Bard Z1/Z2 rows.
 
 "use strict";
 
@@ -13,8 +13,8 @@ const ANONYMOUS_NAME_PATTERN = /#\d+\s*$/;
 
 // LOA Logs buffedBy IDs for Bard's two separate identity columns:
 // Z1 = Serenade of Courage (5%/10%/15%), Z2 = Major Chord (1/2/3 bar).
-export const BARD_Z1_BUFF_IDS = Object.freeze(["211400", "211410", "211420"]);
-export const BARD_Z2_BUFF_IDS = Object.freeze(["214022", "214025", "214028"]);
+const BARD_Z1_BUFF_IDS = Object.freeze(["211400", "211410", "211420"]);
+const BARD_Z2_BUFF_IDS = Object.freeze(["214022", "214025", "214028"]);
 
 // Normal is listed for Belgardin Normal only; ELIGIBLE_RAID_MODES drops other
 // raids' Normal clears after the read.
@@ -40,7 +40,7 @@ const ELIGIBLE_RAID_MODES = Object.freeze(new Set([
 // Positive support-spec map for every support class. Counting by class alone
 // breaks when a DPS Paladin/Artist/Valkyrie/Bard sits beside a real support,
 // and an "Unknown" spec on a support class fails closed.
-export const SUPPORT_SPECS_BY_CLASS = Object.freeze({
+const SUPPORT_SPECS_BY_CLASS = Object.freeze({
   bard: Object.freeze({ canonicalClass: "Bard", specs: new Set(["desperate salvation"]) }),
   paladin: Object.freeze({ canonicalClass: "Paladin", specs: new Set(["blessed aura"]) }),
   artist: Object.freeze({ canonicalClass: "Artist", specs: new Set(["full bloom"]) }),
@@ -109,7 +109,7 @@ export function classifyPartyMemberRole(className, spec) {
  * @param {{ entityCols: Set<string>, encounterCols: Set<string>, previewCols: Set<string> }} schemas
  * @returns {{ supported: true, encounterSource: object, hasIsDead: boolean } | { supported: false, reason: string }}
  */
-export function resolveSupportBuffSchema({ entityCols, encounterCols, previewCols }) {
+function resolveSupportBuffSchema({ entityCols, encounterCols, previewCols }) {
   for (const col of REQUIRED_ENTITY_COLUMNS) {
     if (!entityCols?.has(col)) {
       return { supported: false, reason: `missing_entity_column:${col}` };
@@ -149,7 +149,7 @@ function buildEncounterSourceConfig(table, cols) {
  * @param {{ tableSql: string, idSql: string, bossSql: string, tsSql: string, diffSql: string, clearedSql: string, limit?: number }} params
  * @returns {string}
  */
-export function buildEligibleEncounterIdsSql({
+function buildEligibleEncounterIdsSql({
   tableSql,
   idSql,
   bossSql,
@@ -316,8 +316,7 @@ export function extractSupportCandidatesFromEncounter(encounter, { includeDpsNam
 
 function readNonNegativeInt(value) {
   const num = Number(value);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return Math.trunc(num);
+  return Number.isSafeInteger(num) && num >= 0 ? num : null;
 }
 
 /**
@@ -327,13 +326,13 @@ function readNonNegativeInt(value) {
  * @param {object} damageStats
  * @returns {{ effectiveDenom: number, z1: { b1: number, b2: number, b3: number }, z2: { b1: number, b2: number, b3: number } } | null}
  */
-export function extractBardZBreakdownFromDamageStats(damageStats) {
+function extractBardZBreakdownFromDamageStats(damageStats) {
   if (!damageStats || typeof damageStats !== "object") return null;
   const damageDealt = readNonNegativeInt(damageStats.damageDealt);
   const hyperDamage = readNonNegativeInt(damageStats.hyperAwakeningDamage ?? 0);
   if (damageDealt === null || hyperDamage === null) return null;
   const effectiveDenom = damageDealt - hyperDamage;
-  if (effectiveDenom <= 0) return null;
+  if (!Number.isSafeInteger(effectiveDenom) || effectiveDenom <= 0) return null;
 
   const buffedBy = damageStats.buffedBy && typeof damageStats.buffedBy === "object"
     ? damageStats.buffedBy
@@ -351,6 +350,8 @@ export function extractBardZBreakdownFromDamageStats(damageStats) {
   if (
     z1.b1 === null || z1.b2 === null || z1.b3 === null
     || z2.b1 === null || z2.b2 === null || z2.b3 === null
+    || z1.b1 + z1.b2 + z1.b3 > effectiveDenom
+    || z2.b1 + z2.b2 + z2.b3 > effectiveDenom
   ) {
     return null;
   }

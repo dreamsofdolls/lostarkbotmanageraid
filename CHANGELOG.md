@@ -4,6 +4,16 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-11
+
+### Added
+- World-event reminders (`Chaos Gate` / `Field Boss`) now check LoaLogs' authenticated `GET /internal/server-status` route (cached 30s, strictly fail-open when unconfigured, unreachable, or stale) before posting and stay quiet while the game server is down for maintenance without claiming the spawn key, so early recoveries still send reminders before spawn.
+
+### Fixed
+- `/raid-log` team captures and focused support-party buff crops now pass `fullPage: true` with document-coordinate clips (preventing cropped Party 2 or scrolled screenshots), `/raid-log` recent history refreshes stale Bible character IDs once on HTTP 400 roster mismatch, and graceful process shutdown closes any warm or in-flight Playwright browser cleanly.
+- Local Reader static drag-and-drop files (without a `FileSystemFileHandle`) now retry preview loading after transient `/api/me/roster` failures, and HTTP 200 non-JSON or malformed roster responses trigger retry instead of treating the roster as empty.
+- Hardened support auto-whitelist forwarding and extraction (fail-soft guild roster lookup, strict `ok: true` response check, non-PLAYER entity filtering, and Bard Z1/Z2 denominator bounds parity), wired live `/raid-status` redraws and failure cooldown stamps for `/raid-auto-manage action:sync` and `action:on`, added `bibleCid` overlap checks for renamed characters on roster refresh, scoped `/raid-status` Local Sync job reads by viewer Discord ID, and bounded the stored-language cache.
+
 ## 2026-12-10
 
 ### Added

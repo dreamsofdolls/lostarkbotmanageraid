@@ -91,7 +91,7 @@ function filterOutGuildRosterSupports(candidates, registeredKeys) {
  * @param {Function} [deps.fetchImpl] - Fetch implementation
  * @param {number} [deps.timeoutMs]
  * @param {Console} [deps.log]
- * @returns {{ isConfigured: () => boolean, forwardCandidates: Function }}
+ * @returns {{ isConfigured: () => boolean, fetchConfigEnabled: () => Promise<boolean|null>, forwardCandidates: Function, uploadProposalEvidence: Function }}
  */
 function createSupportWhitelistForwarder({
   User,
@@ -341,6 +341,4 @@ function createSupportWhitelistForwarder({
 
 module.exports = {
   createSupportWhitelistForwarder,
-  filterOutGuildRosterSupports,
-  loadRegisteredGuildCharacterKeys,
 };

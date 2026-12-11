@@ -47,7 +47,7 @@ function commandInteraction(seed, captured) {
 // .save) or .lean() returns the plain JSON. save() persists back into
 // the in-memory store. JSON-clones around the boundary so mutations to
 // the returned doc don't accidentally leak back into the store before
-// .save() is called — mirrors Mongoose semantics close enough for the
+// .save() is called; mirrors Mongoose semantics close enough for the
 // persistence logic under test.
 function makeUserModel(events = null) {
   const docs = new Map();
@@ -449,8 +449,8 @@ test("persistSelectedRoster: race-safe guard throws RACE_DUP_ROSTER when another
     ],
   });
 
-  // This session seeded with "Beta" — a DIFFERENT char in the SAME bible
-  // roster — and selected only Beta. Without the race guard, persist
+  // This session seeded with "Beta" (a DIFFERENT char in the SAME bible
+  // roster) and selected only Beta. Without the race guard, persist
   // would create a SECOND account "Beta", splitting the bible roster.
   const session = makeSession({
     seedCharName: "Beta",
@@ -469,7 +469,7 @@ test("persistSelectedRoster: race-safe guard throws RACE_DUP_ROSTER when another
     }
   );
 
-  // Store unchanged — the would-be second account didn't get created.
+  // Store unchanged: the would-be second account didn't get created.
   const stored = docs.get("user-1");
   assert.equal(stored.accounts.length, 1);
   assert.equal(stored.accounts[0].accountName, "Alpha");

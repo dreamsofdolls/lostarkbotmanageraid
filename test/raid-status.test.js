@@ -5,7 +5,7 @@
 // counter only when totalPages > 1, hideIneligibleChars filter
 // behavior, and the not-eligible empty-roster notice path.
 //
-// handleStatusCommand itself is not exercised here — too coupled to
+// handleStatusCommand itself is not exercised here because it is coupled to
 // the Discord interaction lifecycle (defer/edit/collector). The
 // surface that matters for rendering bugs is the helper layer.
 
@@ -503,7 +503,7 @@ test("buildAccountPageEmbed: omits the 'Rosters' progress line on a single-page 
 test("buildAccountPageEmbed: hideIneligibleChars filter swaps roster body for an empty notice when all chars filtered out", () => {
   // A raid filter is active; every char is ineligible for the picked
   // raid; embed body should NOT show 'No characters saved' (which
-  // means roster is empty) — it should show the ineligible-for-this-raid
+  // means roster is empty); it should show the ineligible-for-this-raid
   // notice so the user knows there's a filter in play.
   const char = makeChar("Cyrano", 1700);
   const account = { accountName: "Alpha", characters: [char], lastRefreshedAt: 0 };

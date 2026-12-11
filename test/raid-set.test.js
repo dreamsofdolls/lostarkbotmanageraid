@@ -1,7 +1,7 @@
 // Tests for /raid-set's core write path: applyRaidSetForDiscordId.
 //
 // This function is the SINGLE write entry point for raid completion
-// state — driven by the slash command, the text-channel monitor parser,
+// state, driven by the slash command, the text-channel monitor parser,
 // and Local Sync apply. Bugs here cascade everywhere, so the
 // short-circuit semantics (alreadyComplete / alreadyReset / mode-switch
 // wipe) get specific coverage.
@@ -1110,7 +1110,7 @@ test("applyRaidSetForDiscordId: char not found returns matched=false without tou
 });
 
 test("applyRaidSetForDiscordId: ineligible itemLevel surfaces ineligibleItemLevel and skips write", async () => {
-  // Char at iLvl 1720 trying Kazeros Hard (min 1730) — must reject
+  // Char at iLvl 1720 trying Kazeros Hard (min 1730): must reject
   // without writing.
   const { factory, docs } = makeFactory();
   seedUser(docs, [
@@ -1163,7 +1163,7 @@ test("applyRaidSetForDiscordId: rosterName scopes lookup so same-named chars acr
 
 test("applyRaidSetForDiscordId: null rosterName falls back to first-by-iteration (text-monitor path)", async () => {
   // Text-channel parser only has the char name (no roster context). This
-  // path must still resolve to a character — first match wins.
+  // path must still resolve to a character (first match wins).
   const { factory, docs } = makeFactory();
   seedUser(docs, [
     { accountName: "Alpha", characters: [makeChar("Cyrano", 1740)] },
@@ -1205,11 +1205,11 @@ test("applyRaidSetForDiscordId: characterName matching is case-insensitive (text
   assert.equal(result.displayName, "Cyrano", "should return saved-case display name");
 });
 
-test("applyRaidSetForDiscordId: complete cumulative — process G2 marks G1 too via mark-target list", async () => {
+test("applyRaidSetForDiscordId: complete cumulative: process G2 marks G1 too via mark-target list", async () => {
   // Lost Ark sequential progression: process G2 means G1 was cleared
   // first. The /raid-set command and text monitor pre-compute the
   // effectiveGates list as G1..G_N for cumulative semantics. Test that
-  // applyRaidSetForDiscordId honors whatever gate list it gets — the
+  // applyRaidSetForDiscordId honors whatever gate list it gets; the
   // cumulative expansion is the caller's responsibility.
   const { factory, docs } = makeFactory();
   seedUser(docs, [

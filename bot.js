@@ -169,9 +169,9 @@ async function startBot() {
     // behind a short DB lease; /raid-status activity is telemetry, not a
     // completion gate.
     // Killswitch: AUTO_MANAGE_DAILY_DISABLED=true env var skips every tick
-    // - useful if bible starts blocking and ops need to back off without
-    // a redeploy. Accepts client ref so the tick can post channel
-    // announcements when it detects a stuck private-log user.
+    // if bible starts blocking and ops need to back off without a redeploy.
+    // Accepts client ref so the tick can post daily roster sync announcements
+    // when configured.
     startAutoManageDailyScheduler(readyClient);
     // Maintenance reminder scheduler. 1-min tick, fixed fire schedule before
     // the weekly maintenance start, which follows Pacific time

@@ -426,7 +426,7 @@ test("fetchBibleRosterWithFallback: skips zero-overlap result, tries next seed",
 
 test("fetchBibleRosterWithFallback: all seeds zero-overlap → bibleError set", async () => {
   // Worst case: every seed returns a stranger's roster. Refuse to merge
-  // any of them — set bibleError so the picker falls back to remove-only
+  // any of them: set bibleError so the picker falls back to remove-only
   // mode.
   const { factory } = makeFactory({
     fetchRosterCharacters: async () => [
@@ -729,7 +729,7 @@ test("persistEditedRoster: throws when account vanished between command and Conf
   docs.set("user-1", {
     discordId: "user-1",
     accounts: [
-      // Note: NOT "Alpha" — different account name
+      // Note: NOT "Alpha" (different account name)
       { accountName: "Bravo", characters: [] },
     ],
   });
