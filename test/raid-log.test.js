@@ -733,6 +733,28 @@ test("closing capture during an active render closes the browser and does not le
   assert.equal(fake.state.closed, 1);
 });
 
+test("a capture closed mid-render reports unavailable even when its failure is a timeout", async () => {
+  let enter;
+  let release;
+  const entered = new Promise(resolve => { enter = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  const fake = fakeBrowser({
+    onScreenshot: async () => {
+      enter();
+      await held;
+      throw Object.assign(new Error("page.screenshot: Timeout 12000ms exceeded"), { name: "TimeoutError" });
+    },
+  });
+  const capture = createRaidLogCapture(fake);
+  const inFlight = capture(URL);
+  await entered;
+  const closing = capture.close();
+  release();
+  // A closed capture outranks the timeout: the bot is shutting down, not the page being slow.
+  await assert.rejects(inFlight, { code: "unavailable" });
+  await closing;
+});
+
 test("logs without a percentile switch still capture their original tables in either requested mode", async () => {
   const players = [{ id: "1-0", party: 1, row: 0, label: "1760 Qiylyn", className: "Aeromancer" }];
   const fake = fakeBrowser({ hasNormalized: false, players, metrics: [{ ...players[0], dps: 123, badges: [] }] });

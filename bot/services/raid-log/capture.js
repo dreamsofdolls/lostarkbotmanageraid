@@ -196,6 +196,32 @@ function createRaidLogCapture({
     }
   }
 
+  /**
+   * Maps a capture failure to the error capturePage throws. Every result carries
+   * the stage the capture stopped in; a browser crash is logged with its diagnostics.
+   * @param {Error} error the failure caught in capturePage
+   * @param {{ generation: number, expired: boolean, resource: object|null, request: object, diag: object, readMemoryBeforeDeadline: () => Promise<object> }} context
+   * @returns {Promise<Error>} the error to throw
+   */
+  async function classifyCaptureError(error, { generation, expired, resource, request, diag, readMemoryBeforeDeadline }) {
+    const typed = code => Object.assign(new RaidLogError(code, error), { stage: diag.stage });
+    // Order is behaviour: a capture closed by shutdown may also time out or crash,
+    // and it still reports unavailable.
+    if (generation !== closeGeneration) return typed("unavailable");
+    if (expired || error.name === "TimeoutError") return typed("timeout");
+    if ((resource?.crashed && !resource.closing) || /(?:Target|Page) crashed/i.test(`${error.message} ${error.cause?.message || ""}`)) {
+      const { log, view, tab, bracketed, player, supportName } = request;
+      logger.warn(`[raid-log] browser_crashed ${JSON.stringify({
+        id: log.id, view, tab, bracketed, player: player?.label || supportName || "team", stage: diag.stage, clip: diag.clip, deviceScaleFactor: 1,
+        browserMode: "headless-shell", memoryBefore: diag.memoryBefore, memoryAtScreenshot: diag.memoryAtScreenshot,
+        memoryAfter: await readMemoryBeforeDeadline().catch(() => ({})), cause: error.cause?.message || error.message,
+      })}`);
+      return typed("browser_crashed");
+    }
+    error.stage ??= diag.stage;
+    return error;
+  }
+
   async function capturePage(log, { view, tab, bracketed, player, supportName = "", refresh }, deadline) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) throw new RaidLogError("timeout");
@@ -410,28 +436,9 @@ function createRaidLogCapture({
       succeeded = true;
       return { ...log, view, tab, bracketed, ...evidence, players: resource.baseline.players, images };
     } catch (error) {
-      if (generation !== closeGeneration) {
-        const closed = new RaidLogError("unavailable", error);
-        closed.stage = diag.stage;
-        throw closed;
-      }
-      if (expired || error.name === "TimeoutError") {
-        const timeout = new RaidLogError("timeout", error);
-        timeout.stage = diag.stage;
-        throw timeout;
-      }
-      if ((resource?.crashed && !resource.closing) || /(?:Target|Page) crashed/i.test(`${error.message} ${error.cause?.message || ""}`)) {
-        logger.warn(`[raid-log] browser_crashed ${JSON.stringify({
-          id: log.id, view, tab, bracketed, player: player?.label || supportName || "team", stage: diag.stage, clip: diag.clip, deviceScaleFactor: 1,
-          browserMode: "headless-shell", memoryBefore: diag.memoryBefore, memoryAtScreenshot: diag.memoryAtScreenshot,
-          memoryAfter: await readMemoryBeforeDeadline().catch(() => ({})), cause: error.cause?.message || error.message,
-        })}`);
-        const crashed = new RaidLogError("browser_crashed", error);
-        crashed.stage = diag.stage;
-        throw crashed;
-      }
-      error.stage ??= diag.stage;
-      throw error;
+      throw await classifyCaptureError(error, {
+        generation, expired, resource, request: { log, view, tab, bracketed, player, supportName }, diag, readMemoryBeforeDeadline,
+      });
     } finally {
       clearTimeout(timer);
       settleDeadline();
