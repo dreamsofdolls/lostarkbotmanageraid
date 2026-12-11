@@ -290,3 +290,29 @@ test("fetchBibleLogsSinceWeekReset sleeps requestGapMs between pages only", asyn
   assert.equal(logs.length, 26);
   assert.deepEqual(events, ["page:1", "wait:1500", "page:2"]);
 });
+
+test("fetchBibleLogsSinceWeekReset uses default utils/async sleep when waitFn is omitted", async () => {
+  const fullPage = Array.from({ length: 25 }, (_, i) => ({
+    id: `p1-${i}`,
+    timestamp: 2000 + i,
+  }));
+  const client = createBibleClient({
+    bibleLimiter: { run: (fn) => fn() },
+    fetchImpl: async (_url, options) => {
+      const { page } = JSON.parse(options.body);
+      const payload = page === 1 ? fullPage : [{ id: "p2-0", timestamp: 2100 }];
+      return new Response(JSON.stringify(payload), { status: 200 });
+    },
+  });
+
+  const logs = await client.fetchBibleLogsSinceWeekReset({
+    serial: "sn1",
+    cid: 1,
+    rid: 10,
+    className: "Bard",
+    weekResetStart: 1000,
+    requestGapMs: 1,
+  });
+
+  assert.equal(logs.length, 26);
+});

@@ -22,10 +22,7 @@ const {
 const {
   isRosterMismatchError,
 } = require("../../bible/error-kinds");
-
-function defaultWait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+const { sleep } = require("../../../../utils/async");
 
 /**
  * Compose the auto-manage gather pipeline from its Bible and roster helpers.
@@ -339,9 +336,9 @@ function createAutoManageGatherer({
     const requestGapMs = Number(options?.requestGapMs) > 0
       ? Number(options.requestGapMs)
       : 0;
-    const sleep = typeof options?.waitFn === "function" ? options.waitFn : defaultWait;
+    const wait = typeof options?.waitFn === "function" ? options.waitFn : sleep;
     const logPagingOptions = requestGapMs > 0
-      ? { requestGapMs, waitFn: sleep }
+      ? { requestGapMs, waitFn: wait }
       : null;
     let rateLimited = false;
 
@@ -352,7 +349,7 @@ function createAutoManageGatherer({
         // Once a 429 opens the shared backoff, later jobs fail immediately so
         // sleeping between them only wastes lease time.
         if (index > 0 && requestGapMs > 0 && !rateLimited) {
-          await sleep(requestGapMs);
+          await wait(requestGapMs);
         }
         const entry = await gatherAutoManageLogsForCharacter(
           account,

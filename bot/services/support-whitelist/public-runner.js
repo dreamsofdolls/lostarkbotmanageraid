@@ -23,15 +23,12 @@ const {
   createSupportWhitelistForwarder,
 } = require("./forwarder");
 const { createProposalEvidenceCapturer } = require("./evidence-capture");
+const { sleep } = require("../../utils/async");
 
 const DEFAULT_CONFIG_CACHE_TTL_MS = 60_000;
 const DEFAULT_MAX_ENCOUNTERS_PER_PASS = 5;
 const DEFAULT_ENCOUNTER_SPACING_MS = 1_500;
 const DEFAULT_MAX_EVIDENCE_CAPTURES_PER_PASS = 2;
-
-function defaultWait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 async function runPendingEvidenceCaptures({
   jobs,
@@ -102,7 +99,7 @@ function createPublicSupportWhitelistRunner(deps) {
     encounterSpacingMs = DEFAULT_ENCOUNTER_SPACING_MS,
     captureProposalEvidence = null,
     maxEvidenceCapturesPerPass = DEFAULT_MAX_EVIDENCE_CAPTURES_PER_PASS,
-    waitFn = defaultWait,
+    waitFn = sleep,
     nowFn = () => Date.now(),
     log = console,
   } = deps;
@@ -368,7 +365,7 @@ function createPublicSupportWhitelistWiring({
   captureRaidLog = null,
   env = process.env,
   fetchImpl = fetch,
-  waitFn = defaultWait,
+  waitFn = sleep,
   nowFn = () => Date.now(),
   log = console,
   SeenEncounterModel,

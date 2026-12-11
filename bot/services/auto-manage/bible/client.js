@@ -8,6 +8,7 @@ const {
   BIBLE_REGION,
   BIBLE_REQUEST_TIMEOUT_MS,
 } = require("../../bible-endpoint");
+const { sleep } = require("../../../utils/async");
 
 const BIBLE_USER_AGENT = "Mozilla/5.0 (compatible; LostArkRaidManageBot/1.0)";
 const DEFAULT_MAX_LOG_PAGES = 10;
@@ -16,10 +17,6 @@ const MAX_IDENTITY_SCAN_LENGTH = 64 * 1024;
 
 function defaultFetch(...args) {
   return fetch(...args);
-}
-
-function defaultWait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function createRequestSignal(signal) {
@@ -236,7 +233,7 @@ function createBibleClient({ bibleLimiter, fetchImpl = defaultFetch }) {
     weekResetStart,
     maxPages = DEFAULT_MAX_LOG_PAGES,
     requestGapMs = 0,
-    waitFn = defaultWait,
+    waitFn = sleep,
   }) {
     const gapMs = Number(requestGapMs) > 0 ? Number(requestGapMs) : 0;
     const all = [];
