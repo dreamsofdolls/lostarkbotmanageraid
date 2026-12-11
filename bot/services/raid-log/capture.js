@@ -108,6 +108,46 @@ function inspectDamagePage({ expectedPlayers, expectedParties } = {}) {
  * @param {object} [options] browser, queue and image-processing dependencies
  * @returns {Function} queued capture function with a close method for its idle browser and caches
  */
+/**
+ * Takes the capture's screenshots: the support's own party crop when one is asked for
+ * and found, otherwise one image per evidence region (two halves for a player detail).
+ * Records the clip and memory reading in `diag` before each shot for the crash diagnostic.
+ * @param {object} page Playwright page showing the selected view and tab
+ * @param {{ log: object, view: string, tab: string, bracketed: boolean, player: object|null, supportName: string, focusedSupport: boolean }} request
+ * @param {object} evidence page evidence: `clips` for a player detail, or the view's region
+ * @param {object} diag per-call diagnostics the capture's catch reads
+ * @param {{ signal: AbortSignal, readMemoryBeforeDeadline: () => Promise<object> }} run
+ * @returns {Promise<{ images: object[], skipFrame: boolean }>} the images, and whether they skip framing (a support crop does)
+ */
+async function takeScreenshots(page, { log, view, tab, bracketed, player, supportName, focusedSupport }, evidence, diag, { signal, readMemoryBeforeDeadline }) {
+  const filenameBase = `raid-log-${log.id}-${view}-${tab}-${bracketed ? "bracketed" : "normalized"}${player ? `-player-${player.id}` : ""}`;
+  if (focusedSupport) {
+    diag.memoryAtScreenshot = await readMemoryBeforeDeadline();
+    signal.throwIfAborted();
+    const focused = await captureFocusedSupportParty(page, supportName, { signal });
+    signal.throwIfAborted();
+    if (focused) {
+      diag.clip = focused.clip;
+      assertImageSize(focused.buffer);
+      return { images: [{ buffer: focused.buffer, filename: `${filenameBase}-support.png`, clip: focused.clip }], skipFrame: true };
+    }
+  }
+  const images = [];
+  for (const [index, region] of (player ? evidence.clips : [evidence[view]]).entries()) {
+    diag.clip = region;
+    if (player) await page.requestGC();
+    diag.memoryAtScreenshot = await readMemoryBeforeDeadline();
+    signal.throwIfAborted();
+    // inspectDamagePage and inspectPlayerPage compute document coordinates
+    // (+ scrollX / + scrollY), so fullPage: true keeps team clips aligned.
+    const screenshot = await page.screenshot({ clip: region, fullPage: true, type: "png", scale: "css", animations: "disabled" });
+    signal.throwIfAborted();
+    assertImageSize(screenshot);
+    images.push({ buffer: screenshot, filename: `${filenameBase}${player ? `-${index === 0 ? "top" : "bottom"}` : ""}.png`, clip: region });
+  }
+  return { images, skipFrame: false };
+}
+
 function createRaidLogCapture({
   bibleLimiter,
   launchBrowser = options => require("playwright").chromium.launch(options),
@@ -332,35 +372,9 @@ function createRaidLogCapture({
         : await readEvidence(inspectDamagePage, { expectedPlayers: resource.baseline.playerCount, expectedParties: resource.baseline.partyCount });
       if (evidence.error) throw new RaidLogError(evidence.error);
       diag.stage = "screenshot";
-      const filenameBase = `raid-log-${log.id}-${view}-${tab}-${bracketed ? "bracketed" : "normalized"}${player ? `-player-${player.id}` : ""}`;
-      const images = [];
-      let skipFrame = false;
-      if (focusedSupportCapture) {
-        diag.memoryAtScreenshot = await readMemoryBeforeDeadline();
-        controller.signal.throwIfAborted();
-        const focused = await captureFocusedSupportParty(page, supportName, { signal: controller.signal });
-        controller.signal.throwIfAborted();
-        if (focused) {
-          diag.clip = focused.clip;
-          assertImageSize(focused.buffer);
-          images.push({ buffer: focused.buffer, filename: `${filenameBase}-support.png`, clip: focused.clip });
-          skipFrame = true;
-        }
-      }
-      if (images.length === 0) {
-        for (const [index, region] of (player ? evidence.clips : [evidence[view]]).entries()) {
-          diag.clip = region;
-          if (player) await page.requestGC();
-          diag.memoryAtScreenshot = await readMemoryBeforeDeadline();
-          controller.signal.throwIfAborted();
-          // inspectDamagePage and inspectPlayerPage compute document coordinates
-          // (+ scrollX / + scrollY), so fullPage: true keeps team clips aligned.
-          const screenshot = await page.screenshot({ clip: region, fullPage: true, type: "png", scale: "css", animations: "disabled" });
-          controller.signal.throwIfAborted();
-          assertImageSize(screenshot);
-          images.push({ buffer: screenshot, filename: `${filenameBase}${player ? `-${index === 0 ? "top" : "bottom"}` : ""}.png`, clip: region });
-        }
-      }
+      const { images, skipFrame } = await takeScreenshots(page,
+        { log, view, tab, bracketed, player, supportName, focusedSupport: focusedSupportCapture }, evidence, diag,
+        { signal: controller.signal, readMemoryBeforeDeadline });
       // Capture both detail halves before disposing of the page. Reclaim
       // Chromium under pressure before streaming the PNG frames.
       const beforeFraming = await readMemoryBeforeDeadline();
