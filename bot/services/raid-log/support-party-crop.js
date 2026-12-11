@@ -15,28 +15,24 @@ const HOVER_TIMEOUT_MS = 2000;
 const FIRST_BUFF_TH_INDEX = 3;
 const FALLBACK_MAX_TH_INDEX = 10;
 
-async function waitForTooltipEmpty(page) {
+// Waits up to TOOLTIP_WAIT_MS for an in-page tooltip condition. A timeout is
+// not an error: the caller reads whatever the tooltips show at that point.
+async function waitForTooltips(page, condition) {
   try {
-    await page.waitForFunction(
-      (selector) => Array.from(document.querySelectorAll(selector)).every((el) => !(el.innerText ?? el.textContent ?? "").trim()),
-      TOOLTIP_SELECTOR,
-      { timeout: TOOLTIP_WAIT_MS }
-    );
+    await page.waitForFunction(condition, TOOLTIP_SELECTOR, { timeout: TOOLTIP_WAIT_MS });
   } catch (err) {
     if (err?.name !== "TimeoutError") throw err;
   }
 }
 
+function waitForTooltipEmpty(page) {
+  return waitForTooltips(page,
+    (selector) => Array.from(document.querySelectorAll(selector)).every((el) => !(el.innerText ?? el.textContent ?? "").trim()));
+}
+
 async function waitForTooltipText(page) {
-  try {
-    await page.waitForFunction(
-      (selector) => Array.from(document.querySelectorAll(selector)).some((el) => (el.innerText ?? el.textContent ?? "").trim().length > 0),
-      TOOLTIP_SELECTOR,
-      { timeout: TOOLTIP_WAIT_MS }
-    );
-  } catch (err) {
-    if (err?.name !== "TimeoutError") throw err;
-  }
+  await waitForTooltips(page,
+    (selector) => Array.from(document.querySelectorAll(selector)).some((el) => (el.innerText ?? el.textContent ?? "").trim().length > 0));
   return page.evaluate(
     (selector) => Array.from(document.querySelectorAll(selector))
       .map((el) => (el.innerText ?? el.textContent ?? "").trim())
@@ -44,6 +40,12 @@ async function waitForTooltipText(page) {
       .join("\n"),
     TOOLTIP_SELECTOR
   );
+}
+
+// A buff column belongs to the support when one tooltip line starts with
+// "<class>:" (`prefix`, already lowercased).
+function tooltipBelongsTo(tip, prefix) {
+  return String(tip || "").split(/\r?\n/).some((line) => line.trim().toLowerCase().startsWith(prefix));
 }
 
 /**
@@ -56,13 +58,10 @@ async function waitForTooltipText(page) {
  */
 function resolveSupportColumnCutoff(columnTooltips, className, thCount) {
   const prefix = `${String(className || "").trim().toLowerCase()}:`;
-  if (!prefix || prefix === ":") return Math.min(thCount, FALLBACK_MAX_TH_INDEX);
+  if (prefix === ":") return Math.min(thCount, FALLBACK_MAX_TH_INDEX);
   let cutoff = thCount;
   for (let offset = 0; offset < columnTooltips.length; offset += 1) {
-    const tip = String(columnTooltips[offset] || "");
-    const lines = tip.split(/\r?\n/).map((line) => line.trim().toLowerCase()).filter(Boolean);
-    const belongsToSupport = lines.some((line) => line.startsWith(prefix));
-    if (!belongsToSupport) {
+    if (!tooltipBelongsTo(columnTooltips[offset], prefix)) {
       cutoff = FIRST_BUFF_TH_INDEX + offset;
       break;
     }
@@ -86,6 +85,8 @@ function markSupportPartyTable(targetKey) {
     for (const row of Array.from(table.querySelectorAll("tbody tr"))) {
       const nameEl = row.cells[1]?.querySelector(".truncate") || row.cells[1];
       const rawLabel = (nameEl?.innerText ?? nameEl?.textContent ?? "").trim();
+      // Same item-level prefix rule as splitPlayerLabel in source.js; this
+      // function runs in the page and cannot import it.
       const stripped = rawLabel.replace(/^\d+(?:\.\d+)?\s+/, "").normalize("NFC").trim().toLowerCase();
       if (stripped === targetKey) {
         table.setAttribute("data-focus-crop-target", "1");
@@ -107,9 +108,14 @@ function markSupportPartyTable(targetKey) {
 function applySupportPartyCrop(cutoff) {
   const table = document.querySelector('table[data-focus-crop-target="1"]');
   if (!table) return null;
+  // Each changed inline style is saved as data-orig-style-<property> so
+  // restoreSupportPartyCrop can undo exactly what this crop set.
+  const setStyle = (el, property, value) => {
+    el.dataset[`origStyle${property[0].toUpperCase()}${property.slice(1)}`] = el.style[property];
+    el.style[property] = value;
+  };
 
-  table.dataset.origWidth = table.style.width;
-  table.style.width = "max-content";
+  setStyle(table, "width", "max-content");
 
   const headRow = table.querySelector("thead tr");
   const headCells = Array.from(headRow?.children || []);
@@ -118,29 +124,19 @@ function applySupportPartyCrop(cutoff) {
 
   if (headCells[2]) {
     headCells[2].dataset.origClass = headCells[2].className;
-    headCells[2].dataset.origStyleWidth = headCells[2].style.width;
     headCells[2].className = "";
-    headCells[2].style.width = "16px";
+    setStyle(headCells[2], "width", "16px");
   }
-  for (let c = cutoff; c < headCells.length; c += 1) {
-    headCells[c].dataset.origDisplay = headCells[c].style.display;
-    headCells[c].style.display = "none";
-  }
+  for (let c = cutoff; c < headCells.length; c += 1) setStyle(headCells[c], "display", "none");
 
   const expectedDataCols = headCells.length - bodyOffset;
   const bodyCutoff = cutoff - bodyOffset;
   for (const row of Array.from(table.querySelectorAll("tbody tr"))) {
     const cells = Array.from(row.children);
-    if (cells[1]) {
-      cells[1].dataset.origPadRight = cells[1].style.paddingRight;
-      cells[1].style.paddingRight = "14px";
-    }
+    if (cells[1]) setStyle(cells[1], "paddingRight", "14px");
     const hasTrailingBar = cells.length > expectedDataCols;
     const hideLimit = hasTrailingBar ? cells.length - 1 : cells.length;
-    for (let c = bodyCutoff; c < hideLimit; c += 1) {
-      cells[c].dataset.origDisplay = cells[c].style.display;
-      cells[c].style.display = "none";
-    }
+    for (let c = bodyCutoff; c < hideLimit; c += 1) setStyle(cells[c], "display", "none");
   }
 
   const rect = table.getBoundingClientRect();
@@ -162,24 +158,16 @@ function applySupportPartyCrop(cutoff) {
 function restoreSupportPartyCrop() {
   const table = document.querySelector('table[data-focus-crop-target="1"]');
   if (!table) return;
-  if ("origWidth" in table.dataset) {
-    table.style.width = table.dataset.origWidth;
-    delete table.dataset.origWidth;
-  }
-  for (const el of table.querySelectorAll("th, td")) {
+  for (const el of [table, ...table.querySelectorAll("th, td")]) {
     if ("origClass" in el.dataset) {
       el.className = el.dataset.origClass;
-      el.style.width = el.dataset.origStyleWidth || "";
       delete el.dataset.origClass;
-      delete el.dataset.origStyleWidth;
     }
-    if ("origDisplay" in el.dataset) {
-      el.style.display = el.dataset.origDisplay;
-      delete el.dataset.origDisplay;
-    }
-    if ("origPadRight" in el.dataset) {
-      el.style.paddingRight = el.dataset.origPadRight;
-      delete el.dataset.origPadRight;
+    for (const key of Object.keys(el.dataset)) {
+      if (!key.startsWith("origStyle")) continue;
+      // "origStylePaddingRight" restores style.paddingRight.
+      el.style[key[9].toLowerCase() + key.slice(10)] = el.dataset[key];
+      delete el.dataset[key];
     }
   }
   table.removeAttribute("data-focus-crop-target");
@@ -210,8 +198,7 @@ async function collectSupportTooltips(page, { thCount, className, signal }) {
     }
     const tipText = await waitForTooltipText(page);
     tooltips.push(tipText);
-    const lines = tipText.split(/\r?\n/).map((line) => line.trim().toLowerCase()).filter(Boolean);
-    if (!lines.some((line) => line.startsWith(prefix))) break;
+    if (!tooltipBelongsTo(tipText, prefix)) break;
   }
 
   await page.mouse.move(0, 0);

@@ -63,9 +63,9 @@ function highlightFields(players, bracketed, lang) {
     .filter(Boolean).join(" "), ...lines.map(line => `\`${line}\``)].join("\n");
   return HIGHLIGHT_FIELDS.map(({ emoji, key, pick: pickKey, figure, empty, chips }) => {
     const pick = picks[pickKey];
-    const value = pick ? person(pick, pick[figure] === null ? ["-"] : chips(pick, lang))
-      : empty ? `${t(`raid-log.values.${empty[0]}`, lang)}\n\`${empty[1]}\`` : "`-`";
-    return field(emoji, key, value, lang);
+    if (pick) return field(emoji, key, person(pick, pick[figure] === null ? ["-"] : chips(pick, lang)), lang);
+    const emptyValue = empty ? `${t(`raid-log.values.${empty[0]}`, lang)}\n\`${empty[1]}\`` : "`-`";
+    return field(emoji, key, emptyValue, lang);
   });
 }
 

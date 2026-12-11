@@ -63,6 +63,12 @@ test("a log without supports or counters says so instead of naming someone", asy
   assert.deepEqual(values.slice(3, 6), Array(3).fill("Không có support\n`-`"));
 });
 
+test("a log with no player rows shows a bare - in the MVP fields that have no empty text", async () => {
+  const f = fixture({ logs: KAZEROS, transformCapture: result => ({ ...result, players: [] }) });
+  await f.run();
+  assert.deepEqual(card(f).fields.slice(0, 2).map(field => field.value), ["`-`", "`-`"]);
+});
+
 test("a log whose counters Bible did not give names the STAG leader with - rather than claiming nobody countered", async () => {
   const f = fixture({ logs: KAZEROS, transformCapture: result => ({ ...result,
     players: result.players.map(player => ({ ...player, counters: null })) }) });
