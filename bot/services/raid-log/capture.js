@@ -179,6 +179,23 @@ function createRaidLogCapture({
     return disposing;
   }
 
+  /**
+   * Frames each screenshot in place with the injected frameImage, checking the
+   * cancel signal around each encode and the size of each result.
+   * @param {{ buffer: Buffer, clip: object }[]} images screenshots, replaced in place by their framed PNGs
+   * @param {AbortSignal} signal capture cancel signal
+   * @returns {Promise<void>}
+   */
+  async function frameImages(images, signal) {
+    for (const image of images) {
+      signal.throwIfAborted();
+      const buffer = await frameImage(image.buffer, image.clip, { signal });
+      signal.throwIfAborted();
+      assertImageSize(buffer);
+      image.buffer = buffer;
+    }
+  }
+
   async function capturePage(log, { view, tab, bracketed, player, supportName = "", refresh }, deadline) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) throw new RaidLogError("timeout");
@@ -384,13 +401,7 @@ function createRaidLogCapture({
       }
       if (!skipFrame) {
         diag.stage = "image-frame";
-        for (const image of images) {
-          controller.signal.throwIfAborted();
-          const buffer = await frameImage(image.buffer, image.clip, { signal: controller.signal });
-          controller.signal.throwIfAborted();
-          assertImageSize(buffer);
-          image.buffer = buffer;
-        }
+        await frameImages(images, controller.signal);
       }
       if (!resource.closing && shouldReleaseBrowser(await readMemoryBeforeDeadline())) await closeResource(resource);
       if (generation !== closeGeneration) throw new RaidLogError("unavailable");
