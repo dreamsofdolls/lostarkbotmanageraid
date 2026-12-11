@@ -755,6 +755,15 @@ test("a capture closed mid-render reports unavailable even when its failure is a
   await closing;
 });
 
+test("a renderer that crashes while its images are framed is closed at once instead of kept warm", async () => {
+  const fake = fakeBrowser();
+  const capture = createRaidLogCapture({ ...fake, idleMs: 45_000, frameImage: async buffer => { fake.page.emit("crash"); return buffer; } });
+  try {
+    await capture(URL);
+    assert.equal(fake.state.closed, 1);
+  } finally { await capture.close(); }
+});
+
 test("logs without a percentile switch still capture their original tables in either requested mode", async () => {
   const players = [{ id: "1-0", party: 1, row: 0, label: "1760 Qiylyn", className: "Aeromancer" }];
   const fake = fakeBrowser({ hasNormalized: false, players, metrics: [{ ...players[0], dps: 123, badges: [] }] });

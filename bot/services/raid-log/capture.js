@@ -222,6 +222,27 @@ function createRaidLogCapture({
     return error;
   }
 
+  /**
+   * Keeps the browser of a successful capture warm for the next one, or closes it.
+   * It stays warm only while warm reuse is on, the capture neither expired nor
+   * outlived a close(), and the browser has not crashed or started closing.
+   * @param {object|null} resource the capture's browser resource
+   * @param {{ succeeded: boolean, expired: boolean, generation: number }} outcome
+   * @returns {Promise<void>|undefined} the close to await when the browser is not kept
+   */
+  function handOffBrowser(resource, { succeeded, expired, generation }) {
+    // succeeded implies the capture opened a resource, so it is never null past that check.
+    const keepWarm = succeeded && idleMs > 0 && !expired && generation === closeGeneration
+      && !resource.crashed && !resource.closing;
+    if (!keepWarm) return closeResource(resource);
+    warm = resource;
+    idleTimer = setTimeout(() => {
+      warm = null;
+      void closeResource(resource);
+    }, idleMs);
+    idleTimer.unref?.();
+  }
+
   async function capturePage(log, { view, tab, bracketed, player, supportName = "", refresh }, deadline) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) throw new RaidLogError("timeout");
@@ -444,14 +465,7 @@ function createRaidLogCapture({
       settleDeadline();
       if (activeController === controller) activeController = null;
       if (activeResource === resource) activeResource = null;
-      if (succeeded && idleMs > 0 && !expired && generation === closeGeneration && !resource.crashed && !resource.closing) {
-        warm = resource;
-        idleTimer = setTimeout(() => {
-          warm = null;
-          void closeResource(resource);
-        }, idleMs);
-        idleTimer.unref?.();
-      } else await closeResource(resource);
+      await handOffBrowser(resource, { succeeded, expired, generation });
     }
   }
 
