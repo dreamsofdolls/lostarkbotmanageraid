@@ -1092,13 +1092,12 @@ test("newly-added task seeds lastResetAt to current cycle start (regression)", a
     user: { id: "u1" },
     options: {
       getSubcommand: () => "add",
-      getString: (name, _required) => {
-        if (name === "action") return "single";
-        if (name === "character") return "Frostmourne";
-        if (name === "name") return "Una Dailies";
-        if (name === "reset") return "daily";
-        return null;
-      },
+      getString: (name) => ({
+        action: "single",
+        character: "Frostmourne",
+        name: "Una Dailies",
+        reset: "daily",
+      }[name] ?? null),
     },
     reply: async () => {},
   };
@@ -1162,13 +1161,12 @@ test("weekly task seeds lastResetAt to weekResetStartMs (regression)", async () 
     user: { id: "u1" },
     options: {
       getSubcommand: () => "add",
-      getString: (name) => {
-        if (name === "action") return "single";
-        if (name === "character") return "Frostmourne";
-        if (name === "name") return "Guardian Raid";
-        if (name === "reset") return "weekly";
-        return null;
-      },
+      getString: (name) => ({
+        action: "single",
+        character: "Frostmourne",
+        name: "Guardian Raid",
+        reset: "weekly",
+      }[name] ?? null),
     },
     reply: async () => {},
   };
@@ -1317,13 +1315,12 @@ test("add-all: adds task to every char that fits, skips chars at cap + duplicate
     user: { id: "u1" },
     options: {
       getSubcommand: () => "add",
-      getString: (name) => {
-        if (name === "action") return "all";
-        if (name === "roster") return "main";
-        if (name === "name") return "Una Dailies";
-        if (name === "reset") return "daily";
-        return null;
-      },
+      getString: (name) => ({
+        action: "all",
+        roster: "main",
+        name: "Una Dailies",
+        reset: "daily",
+      }[name] ?? null),
     },
     reply: async (payload) => { replyCalls.push(payload); },
   };
@@ -1396,13 +1393,12 @@ test("add-all: skips save() entirely when no char fits (every char dup or cap)",
     user: { id: "u1" },
     options: {
       getSubcommand: () => "add",
-      getString: (name) => {
-        if (name === "action") return "all";
-        if (name === "roster") return "main";
-        if (name === "name") return "Una";
-        if (name === "reset") return "daily";
-        return null;
-      },
+      getString: (name) => ({
+        action: "all",
+        roster: "main",
+        name: "Una",
+        reset: "daily",
+      }[name] ?? null),
     },
     reply: async () => { replied = true; },
   };
@@ -1448,11 +1444,7 @@ test("shared-add: adds Chaos Gate as scheduled roster task", async () => {
     user: { id: "u1" },
     options: {
       getSubcommand: () => "shared-add",
-      getString: (name) => {
-        if (name === "roster") return "main";
-        if (name === "preset") return "chaos_gate";
-        return null;
-      },
+      getString: (name) => ({ roster: "main", preset: "chaos_gate" }[name] ?? null),
       getBoolean: () => false,
     },
     reply: async () => {},
@@ -1560,11 +1552,7 @@ test("shared-add: all_rosters adds missing rosters and skips duplicates", async 
     user: { id: "u1" },
     options: {
       getSubcommand: () => "shared-add",
-      getString: (name) => {
-        if (name === "roster") return "main";
-        if (name === "preset") return "chaos_gate";
-        return null;
-      },
+      getString: (name) => ({ roster: "main", preset: "chaos_gate" }[name] ?? null),
       getBoolean: (name) => name === "all_rosters",
     },
     reply: async () => {},
@@ -1618,11 +1606,7 @@ test("shared-remove: deletes one roster shared task by id", async () => {
     user: { id: "u1" },
     options: {
       getSubcommand: () => "shared-remove",
-      getString: (name) => {
-        if (name === "roster") return "main";
-        if (name === "task") return "drop";
-        return null;
-      },
+      getString: (name) => ({ roster: "main", task: "drop" }[name] ?? null),
     },
     reply: async () => {},
   };

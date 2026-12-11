@@ -8,6 +8,12 @@ const {
   getNextAutoManageDailyAttemptCount,
 } = require("../bot/services/auto-manage/runtime/support/daily-state");
 
+const QUERY_OPERATORS = Object.freeze({
+  $exists: (value, expected) => (value !== undefined) === expected,
+  $ne: (value, expected) => value !== expected,
+  $lte: (value, expected) => value != null && value <= expected,
+});
+
 // Evaluate the Mongo operators used by the availability filter against boundary fixtures.
 function matches(doc, query) {
   return Object.entries(query).every(([key, condition]) => {
@@ -17,10 +23,10 @@ function matches(doc, query) {
     if (condition === null) return value == null;
     if (typeof condition !== "object") return value === condition;
     return Object.entries(condition).every(([operator, expected]) => {
-      if (operator === "$exists") return (value !== undefined) === expected;
-      if (operator === "$ne") return value !== expected;
-      if (operator === "$lte") return value != null && value <= expected;
-      throw Error(`Unsupported fixture operator ${operator}`);
+      if (!Object.hasOwn(QUERY_OPERATORS, operator)) {
+        throw Error(`Unsupported fixture operator ${operator}`);
+      }
+      return QUERY_OPERATORS[operator](value, expected);
     });
   });
 }

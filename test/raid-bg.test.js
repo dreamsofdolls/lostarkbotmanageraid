@@ -709,6 +709,29 @@ test("raid-bg view clears stale attachments when paging scenes", async (t) => {
   assert.deepEqual(updatePayload.attachments, []);
   assert.equal(updatePayload.files.length, 1);
   assert.equal(updatePayload.files[0].name, "raid-bg-scene.jpg");
+  assert.deepEqual(updatePayload.files[0].attachment, pngB, "next advances to scene 2");
+
+  let prevPayload = null;
+  await harness.handlers.collect({
+    customId: "raidbg:prev",
+    update: async (payload) => { prevPayload = payload; },
+  });
+  assert.deepEqual(prevPayload.files[0].attachment, pngA, "prev returns to scene 1");
+
+  let selectPayload = null;
+  await harness.handlers.collect({
+    customId: "raidbg:scene",
+    values: ["1"],
+    update: async (payload) => { selectPayload = payload; },
+  });
+  assert.deepEqual(selectPayload.files[0].attachment, pngB, "scene select jumps to scene 2");
+
+  let ignoredCalled = false;
+  await harness.handlers.collect({
+    customId: "constructor",
+    update: async () => { ignoredCalled = true; },
+  });
+  assert.equal(ignoredCalled, false, "unknown or inherited action keys are ignored");
 });
 
 test("raid-bg view logs a failed scene page instead of crashing the bot", async (t) => {

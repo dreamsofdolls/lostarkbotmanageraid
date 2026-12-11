@@ -585,35 +585,35 @@ test("production wiring (createPublicSupportWhitelistWiring + commitAutoManageCo
   );
   const devalueJson = JSON.stringify(encodeDevalueDataJson(sampleInfo));
 
+  const routes = Object.freeze({
+    "/logs/TB0zuGl/__data.json": () => devalueJson,
+    "/internal/whitelist-sup-auto/config": (req) => {
+      receivedCalls.push({ path: req.url, auth: req.headers.authorization });
+      return JSON.stringify({ ok: true, enabled: true });
+    },
+    "/internal/whitelist-sup-auto/evaluate": (req, bodyStr) => {
+      const parsed = JSON.parse(bodyStr);
+      receivedCalls.push({ path: req.url, auth: req.headers.authorization, body: parsed });
+      return JSON.stringify({
+        ok: true,
+        enabled: true,
+        results: parsed.candidates.map((c) => ({ supportName: c.support.name, status: "proposed" })),
+      });
+    },
+  });
+
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
       const bodyStr = Buffer.concat(chunks).toString("utf8");
-      if (req.url === "/logs/TB0zuGl/__data.json") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(devalueJson);
+      if (!Object.hasOwn(routes, req.url)) {
+        res.writeHead(404);
+        res.end("not found");
         return;
       }
-      if (req.url === "/internal/whitelist-sup-auto/config") {
-        receivedCalls.push({ path: req.url, auth: req.headers.authorization });
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true, enabled: true }));
-        return;
-      }
-      if (req.url === "/internal/whitelist-sup-auto/evaluate") {
-        const parsed = JSON.parse(bodyStr);
-        receivedCalls.push({ path: req.url, auth: req.headers.authorization, body: parsed });
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({
-          ok: true,
-          enabled: true,
-          results: parsed.candidates.map((c) => ({ supportName: c.support.name, status: "proposed" })),
-        }));
-        return;
-      }
-      res.writeHead(404);
-      res.end("not found");
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(routes[req.url](req, bodyStr));
     });
   });
 

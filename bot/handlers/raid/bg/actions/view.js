@@ -17,11 +17,18 @@ const {
   guardCollectorListener,
 } = require("../../../../utils/discord/collector-listener");
 
+const VIEW_BROWSER_ACTION_INDEX = Object.freeze({
+  "raidbg:scene": ({ values }) => Number(values?.[0]) || 0,
+  "raidbg:prev": ({ index }) => Math.max(0, index - 1),
+  "raidbg:next": ({ index, imageCount }) => Math.min(imageCount - 1, index + 1),
+});
+
 function applyViewBrowserAction({ id, values, index, imageCount }) {
-  if (id === "raidbg:scene") return { handled: true, index: Number(values?.[0]) || 0 };
-  if (id === "raidbg:prev") return { handled: true, index: Math.max(0, index - 1) };
-  if (id === "raidbg:next") return { handled: true, index: Math.min(imageCount - 1, index + 1) };
-  return { handled: false, index };
+  if (!Object.hasOwn(VIEW_BROWSER_ACTION_INDEX, id)) return { handled: false, index };
+  return {
+    handled: true,
+    index: VIEW_BROWSER_ACTION_INDEX[id]({ values, index, imageCount }),
+  };
 }
 
 async function handleView({ interaction, deps, lang }) {
