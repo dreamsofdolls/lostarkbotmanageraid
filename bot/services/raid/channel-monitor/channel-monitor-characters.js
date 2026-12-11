@@ -8,15 +8,7 @@
 "use strict";
 
 const { getClassEmoji } = require("../../../models/Class");
-const { getCharacterClass, getCharacterName } = require("../../../utils/raid/common/shared");
-
-/**
- * @param {unknown} value - a typed or stored character name
- * @returns {string} trimmed, lowercase lookup key
- */
-function toCharacterLookupKey(value) {
-  return String(value || "").trim().toLowerCase();
-}
+const { getCharacterClass, getCharacterName, normalizeName } = require("../../../utils/raid/common/shared");
 
 /**
  * Return every normalized name field that may identify a roster character.
@@ -25,7 +17,7 @@ function toCharacterLookupKey(value) {
  */
 function getAccessibleCharacterCandidates(character) {
   return [character?.charName, character?.name, character?.displayName]
-    .map(toCharacterLookupKey)
+    .map(normalizeName)
     .filter(Boolean);
 }
 
@@ -55,7 +47,7 @@ function buildAccessibleCharacterIndex(accessibleAccounts) {
  * @returns {object|null} the routing hit, with `character`
  */
 function findAccessibleCharacter(index, name) {
-  return index.get(toCharacterLookupKey(name)) || null;
+  return index.get(normalizeName(name)) || null;
 }
 
 /**
@@ -65,7 +57,7 @@ function findAccessibleCharacter(index, name) {
 function uniqueNames(names) {
   const seen = new Set();
   return names.filter((name) => {
-    const key = toCharacterLookupKey(name);
+    const key = normalizeName(name);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -91,6 +83,5 @@ module.exports = {
   findAccessibleCharacter,
   formatNamedCharacter,
   getAccessibleCharacterCandidates,
-  toCharacterLookupKey,
   uniqueNames,
 };

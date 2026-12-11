@@ -18,9 +18,9 @@ const {
   buildCharacterStatusField,
 } = require("../../../utils/raid/common/changed-characters");
 const { getRaidLabel, getRaidModeLabel } = require("../../../utils/raid/common/labels");
+const { normalizeName } = require("../../../utils/raid/common/shared");
 const {
   getAccessibleCharacterCandidates,
-  toCharacterLookupKey,
   uniqueNames,
 } = require("./channel-monitor-characters");
 const { resolveResultRaidMeta } = require("./channel-monitor-parse-validation");
@@ -57,7 +57,7 @@ function collectReceiptOutcomes(resultGroups) {
         continue;
       }
       // A failed write has no displayName, only the name as typed.
-      const key = toCharacterLookupKey(result.displayName || result.charName);
+      const key = normalizeName(result.displayName || result.charName);
       const raids = byCharacter.get(key) || new Map();
       if (!raids.has(group.raidMeta.raidKey) || outcome === "updated") {
         raids.set(group.raidMeta.raidKey, { raidMeta: resolveResultRaidMeta(group, result), outcome });

@@ -4,11 +4,10 @@ const { t: translate } = require("../../i18n");
 const {
   buildAccessibleCharacterIndex,
   formatNamedCharacter,
-  toCharacterLookupKey,
   uniqueNames,
 } = require("./channel-monitor-characters");
 const { resolveResultRaidMeta } = require("./channel-monitor-parse-validation");
-const { cutText } = require("../../../utils/raid/common/shared");
+const { cutText, normalizeName } = require("../../../utils/raid/common/shared");
 
 // Discord refuses a channel message longer than this.
 const MESSAGE_LIMIT = 2000;
@@ -97,7 +96,7 @@ function labelsByCharacter(resultGroups, predicate) {
       if (!predicate(result)) continue;
       // A failed write has no displayName, only the name as typed.
       const name = result.displayName || result.charName;
-      const key = toCharacterLookupKey(name);
+      const key = normalizeName(name);
       const entry = byKey.get(key) || { name, labels: [] };
       const { label } = resolveResultRaidMeta(group, result);
       if (!entry.labels.includes(label)) entry.labels.push(label);
@@ -142,7 +141,7 @@ function buildRaidChannelErrorHint({ resultGroups, accounts, authorLang, UI, t =
     for (const r of group.results) {
       if (!summary.ineligibleResults.includes(r)) continue;
       const name = r.displayName || r.charName;
-      const key = toCharacterLookupKey(name);
+      const key = normalizeName(name);
       const entry = ineligible.get(key) || { name, itemLevel: r.ineligibleItemLevel, raids: [] };
       const raidMeta = resolveResultRaidMeta(group, r);
       const raid = t("text-parser.errorIneligibleRaid", authorLang, {
