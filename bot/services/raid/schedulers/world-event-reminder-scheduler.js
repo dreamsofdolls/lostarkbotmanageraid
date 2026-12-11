@@ -56,10 +56,32 @@ function createWorldEventReminderSchedulerService({
   postChannelAnnouncement,
   t,
   nowDate = () => new Date(),
+  checkServerStatus = null,
+  log = console,
 }) {
+  let lastSuppressedKey = "";
+
   async function runWorldEventReminderTick(client) {
     const reminder = resolveWorldEventReminderForNow(nowDate());
     if (!reminder) return;
+
+    if (typeof checkServerStatus === "function") {
+      let status = null;
+      try {
+        status = await checkServerStatus();
+      } catch (err) {
+        log.warn("[world-event reminder] server status check failed (continuing):", err?.message || err);
+      }
+      if (status?.down === true && status?.stale !== true) {
+        if (lastSuppressedKey !== reminder.key) {
+          lastSuppressedKey = reminder.key;
+          log.log(
+            `[world-event reminder] suppressing ${reminder.presetKeys.join("+")} (${reminder.key}) while ${status.server || "server"} is ${status.status || "down"}.`
+          );
+        }
+        return;
+      }
+    }
 
     let configs;
     try {

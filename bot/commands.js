@@ -84,6 +84,7 @@ const {
 const { createRaidViewSnapshotService } = require("./services/raid/view-snapshot");
 const { createRaidChannelMonitorService } = require("./services/raid/channel-monitor/channel-monitor");
 const { createRaidSchedulerService } = require("./services/raid/schedulers/schedulers");
+const { createServerStatusClient } = require("./services/raid/schedulers/server-status-client");
 const {
   createPublicSupportWhitelistWiring,
 } = require("./services/support-whitelist/public-runner");
@@ -640,6 +641,11 @@ const {
   normalizeName,
 });
 
+const serverStatusClient = createServerStatusClient({
+  baseUrl: process.env.LOALOGS_AUTO_WHITELIST_URL || "",
+  secret: process.env.INTERNAL_API_SECRET || "",
+});
+
 const {
   AUTO_CLEANUP_TICK_MS,
   AUTO_MANAGE_DAILY_TICK_MS,
@@ -692,6 +698,7 @@ const {
   applyStaleAccountRefreshes,
   onAutoManageCollected,
   getBibleBackoffRemainingMs: () => bibleLimiter.getBackoffRemainingMs(),
+  checkServerStatus: serverStatusClient.fetchServerStatus,
 });
 
 // Announcement timing reads each scheduler's start time and tick length.

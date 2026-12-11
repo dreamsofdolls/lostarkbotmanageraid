@@ -63,6 +63,7 @@ function createRaidSchedulerService({
   applyStaleAccountRefreshes,
   onAutoManageCollected = null,
   getBibleBackoffRemainingMs,
+  checkServerStatus = null,
 }) {
   const sideTaskResetService = createSideTaskResetService({
     User,
@@ -101,6 +102,7 @@ function createRaidSchedulerService({
     getGuildLanguage,
     postChannelAnnouncement,
     t,
+    checkServerStatus,
   });
 
   const autoManageDailyService = createAutoManageDailySchedulerService({

@@ -430,3 +430,248 @@ test("world-event reminder and scheduled slots stay accurate across US Eastern F
   const nextBoundary = nextWorldEventReminderBoundaryMs(utc(2026, 3, 8, 5, 45));
   assert.equal(nextBoundary, Date.UTC(2026, 2, 8, 6, 40));
 });
+
+test("server status client fails open when unconfigured, rejects remote HTTP, caches fresh reads, and dedupes failure logs", async () => {
+  const { createServerStatusClient } = require("../bot/services/raid/schedulers/server-status-client");
+  let fetchCalls = 0;
+
+  const unconfigured = createServerStatusClient({
+    baseUrl: "http://loalogs.example",
+    secret: "a".repeat(24),
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      return new Response("{}");
+    },
+  });
+  assert.equal(unconfigured.isConfigured(), false);
+  assert.deepEqual(await unconfigured.fetchServerStatus(), {
+    down: false,
+    stale: true,
+    status: null,
+    server: null,
+    checked: false,
+  });
+  assert.equal(fetchCalls, 0);
+
+  let now = 10_000;
+  const warnings = [];
+  const requests = [];
+  const responses = [
+    () => new Response(JSON.stringify({
+      ok: true,
+      server: "Thaemine",
+      status: "maintenance",
+      recoveryPending: true,
+      down: true,
+      stale: false,
+      lastCheckTime: "2026-12-10T16:48:00.000Z",
+    }), { status: 200, headers: { "Content-Type": "application/json" } }),
+    () => new Response(JSON.stringify({
+      ok: true,
+      server: "Thaemine",
+      status: "maintenance",
+      recoveryPending: false,
+      down: true,
+      stale: true,
+      lastCheckTime: null,
+    }), { status: 200, headers: { "Content-Type": "application/json" } }),
+    () => new Response("nope", { status: 503 }),
+    () => new Response("nope", { status: 503 }),
+    () => { throw new Error("ECONNREFUSED"); },
+    () => new Response(JSON.stringify({ ok: false }), { status: 200 }),
+    () => new Response(JSON.stringify({
+      ok: true,
+      server: "Thaemine",
+      status: "online",
+      recoveryPending: false,
+      down: false,
+      stale: false,
+      lastCheckTime: "2026-12-10T17:00:00.000Z",
+    }), { status: 200, headers: { "Content-Type": "application/json" } }),
+  ];
+
+  const client = createServerStatusClient({
+    baseUrl: "https://loalogs.internal/",
+    secret: "secret-token-1234567890",
+    cacheTtlMs: 30_000,
+    nowMs: () => now,
+    log: { warn: (...args) => warnings.push(args.join(" ")) },
+    fetchImpl: async (url, init) => {
+      requests.push({ url, init });
+      return responses.shift()();
+    },
+  });
+
+  const down = await client.fetchServerStatus();
+  assert.deepEqual(down, {
+    down: true,
+    stale: false,
+    status: "maintenance",
+    server: "Thaemine",
+    checked: true,
+  });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "https://loalogs.internal/internal/server-status");
+  assert.equal(requests[0].init.headers.Authorization, "Bearer secret-token-1234567890");
+
+  // Inside 30s TTL: cached result reused without another HTTP request.
+  now += 15_000;
+  assert.equal((await client.fetchServerStatus()).down, true);
+  assert.equal(requests.length, 1);
+
+  // Past TTL: stale response always fails open even if down was true.
+  now += 20_000;
+  const stale = await client.fetchServerStatus();
+  assert.equal(stale.down, false);
+  assert.equal(stale.stale, true);
+  assert.equal(requests.length, 2);
+
+  // HTTP 503 x2 warns once and fails open.
+  now += 35_000;
+  assert.equal((await client.fetchServerStatus()).down, false);
+  now += 35_000;
+  assert.equal((await client.fetchServerStatus()).down, false);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /HTTP 503/);
+
+  // Network error warns once on transition.
+  now += 35_000;
+  assert.equal((await client.fetchServerStatus()).down, false);
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[1], /ECONNREFUSED/);
+
+  // Invalid payload warns once on transition.
+  now += 35_000;
+  assert.equal((await client.fetchServerStatus()).down, false);
+  assert.equal(warnings.length, 3);
+  assert.match(warnings[2], /invalid payload/);
+
+  // Recovery clears error dedupe and caches online state.
+  now += 35_000;
+  const online = await client.fetchServerStatus();
+  assert.deepEqual(online, {
+    down: false,
+    stale: false,
+    status: "online",
+    server: "Thaemine",
+    checked: true,
+  });
+});
+
+test("world-event reminder suppresses posts while server is down without claiming, and posts if server recovers before spawn", async () => {
+  // Sunday 22:00 ET = 02:00 UTC = 09:00 VN Monday; lead window starts at 01:40 UTC.
+  let now = utc(2026, 4, 27, 1, 42);
+  const cfg = {
+    guildId: "guild-1",
+    raidChannelId: null,
+    lastWorldEventReminderKey: null,
+    announcements: {
+      worldEventReminder: { enabled: true, channelId: "override-1" },
+    },
+  };
+  let findCalls = 0;
+  let claims = 0;
+  const posts = [];
+  const logs = [];
+  let serverStatus = { down: true, stale: false, status: "maintenance", server: "Thaemine" };
+
+  const service = createWorldEventReminderSchedulerService({
+    GuildConfig: {
+      find: () => {
+        findCalls += 1;
+        return { lean: async () => [cfg] };
+      },
+      findOneAndUpdate: async () => {
+        claims += 1;
+        return { ...cfg };
+      },
+    },
+    getAnnouncementsConfig: (doc) => doc.announcements,
+    getGuildLanguage: async () => "vi",
+    postChannelAnnouncement: async (...args) => {
+      posts.push(args);
+      return { id: "message-1" };
+    },
+    t,
+    nowDate: () => now,
+    checkServerStatus: async () => serverStatus,
+    log: { log: (msg) => logs.push(msg), warn: (msg) => logs.push(msg) },
+  });
+
+  const client = {
+    guilds: { cache: new Map([["guild-1", makeGuild({ id: "override-1" })]]) },
+  };
+
+  // Tick 1 & Tick 2 while server is down: no Mongo query, no claim, no post, logged once.
+  await service.runWorldEventReminderTick(client);
+  now = utc(2026, 4, 27, 1, 45);
+  await service.runWorldEventReminderTick(client);
+  assert.equal(findCalls, 0);
+  assert.equal(claims, 0);
+  assert.equal(posts.length, 0);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /suppressing/);
+
+  // Server comes back online before spawn: reminder posts cleanly!
+  serverStatus = { down: false, stale: false, status: "online", server: "Thaemine" };
+  now = utc(2026, 4, 27, 1, 50);
+  await service.runWorldEventReminderTick(client);
+  assert.equal(findCalls, 1);
+  assert.equal(claims, 1);
+  assert.equal(posts.length, 1);
+});
+
+test("world-event reminder fails open when server status check is stale or throws, and skips check outside lead window", async () => {
+  const cfg = {
+    guildId: "guild-1",
+    raidChannelId: null,
+    lastWorldEventReminderKey: null,
+    announcements: {
+      worldEventReminder: { enabled: true, channelId: "override-1" },
+    },
+  };
+  let statusCalls = 0;
+  const posts = [];
+  let now = utc(2026, 4, 27, 1, 10); // outside 20m lead window
+  let mode = "stale";
+  const service = createWorldEventReminderSchedulerService({
+    GuildConfig: {
+      find: () => ({ lean: async () => [cfg] }),
+      findOneAndUpdate: async () => ({ ...cfg }),
+    },
+    getAnnouncementsConfig: (doc) => doc.announcements,
+    getGuildLanguage: async () => "vi",
+    postChannelAnnouncement: async (...args) => {
+      posts.push(args);
+      return { id: "message-1" };
+    },
+    t,
+    nowDate: () => now,
+    checkServerStatus: async () => {
+      statusCalls += 1;
+      if (mode === "throw") throw new Error("bridge boom");
+      return { down: true, stale: true, status: "maintenance", server: "Thaemine" };
+    },
+    log: { log: () => {}, warn: () => {} },
+  });
+  const client = {
+    guilds: { cache: new Map([["guild-1", makeGuild({ id: "override-1" })]]) },
+  };
+
+  // Outside lead window: zero HTTP status checks.
+  await service.runWorldEventReminderTick(client);
+  assert.equal(statusCalls, 0);
+  assert.equal(posts.length, 0);
+
+  // Inside lead window with stale status: fails open and posts.
+  now = utc(2026, 4, 27, 1, 45);
+  await service.runWorldEventReminderTick(client);
+  assert.equal(statusCalls, 1);
+  assert.equal(posts.length, 1);
+
+  // Inside lead window with thrown status error: fails open and posts.
+  mode = "throw";
+  await service.runWorldEventReminderTick(client);
+  assert.equal(statusCalls, 2);
+  assert.equal(posts.length, 2);
+});
