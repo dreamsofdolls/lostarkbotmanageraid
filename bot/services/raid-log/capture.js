@@ -308,6 +308,39 @@ function createRaidLogCapture({
     });
   }
 
+  /**
+   * Loads the public log in the capture's page: prepares the page, resets the
+   * per-log state on `run`, and opens the URL, inside a Bible slot when a limiter
+   * is set. A 429 becomes the shared Bible backoff error; any other failed load
+   * is unavailable.
+   * @param {{ resource: object|null, expired: boolean }} run per-call browser and expiry
+   * @param {{ id: string, url: string }} log parsed public log
+   * @param {object} diag per-call diagnostics the capture's catch reads
+   * @param {{ deadline: number, generation: number, signal: AbortSignal }} context
+   * @returns {Promise<void>}
+   */
+  async function openLog(run, log, diag, { deadline, generation, signal }) {
+    const navigate = async () => {
+      await preparePage(run, { log, deadline, generation, needsNavigation: true, signal });
+      run.resource.url = log.url;
+      run.resource.baseline = null;
+      run.resource.player = null;
+      run.resource.navigations++;
+      diag.stage = "navigation";
+      const response = await run.resource.page.goto(log.url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      if (!response?.ok()) {
+        if (response?.status() === 429) {
+          throw createBibleHttpError("LostArk Bible HTTP 429", {
+            status: 429, headers: { get: name => response.headers()[name] },
+          });
+        }
+        throw new RaidLogError("unavailable", new Error(`LostArk Bible HTTP ${response?.status() ?? "no response"}`));
+      }
+    };
+    // Only page loading uses a Bible slot; local tabs and PNG encoding do not.
+    await (bibleLimiter ? bibleLimiter.run(navigate, { signal }) : navigate());
+  }
+
   async function capturePage(log, { view, tab, bracketed, player, supportName = "", refresh }, deadline) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) throw new RaidLogError("timeout");
@@ -358,27 +391,8 @@ function createRaidLogCapture({
         || run.resource.url !== log.url
         || !run.resource.baseline
         || (needsTeamMetrics && !run.resource.hasTeamMetrics);
-      if (needsNavigation) {
-        const navigate = async () => {
-          await preparePage(run, { log, deadline, generation, needsNavigation: true, signal: controller.signal });
-          run.resource.url = log.url;
-          run.resource.baseline = null;
-          run.resource.player = null;
-          run.resource.navigations++;
-          diag.stage = "navigation";
-          const response = await run.resource.page.goto(log.url, { waitUntil: "domcontentloaded", timeout: 30_000 });
-          if (!response?.ok()) {
-            if (response?.status() === 429) {
-              throw createBibleHttpError("LostArk Bible HTTP 429", {
-                status: 429, headers: { get: name => response.headers()[name] },
-              });
-            }
-            throw new RaidLogError("unavailable", new Error(`LostArk Bible HTTP ${response?.status() ?? "no response"}`));
-          }
-        };
-        // Only page loading uses a Bible slot; local tabs and PNG encoding do not.
-        await (bibleLimiter ? bibleLimiter.run(navigate, { signal: controller.signal }) : navigate());
-      } else await preparePage(run, { log, deadline, generation, needsNavigation: false, signal: controller.signal });
+      if (needsNavigation) await openLog(run, log, diag, { deadline, generation, signal: controller.signal });
+      else await preparePage(run, { log, deadline, generation, needsNavigation: false, signal: controller.signal });
       const page = run.resource.page;
       async function readEvidence(inspect, options) {
         let evidence = await page.evaluate(inspect, options);
