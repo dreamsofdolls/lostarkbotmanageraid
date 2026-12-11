@@ -455,3 +455,96 @@ test("Local Reader (Phase 1) and public extractor (Phase 2) agree on raid modes,
   });
   assert.equal(localOverflow.candidates.length, 0);
 });
+
+test("Bard damage_stats query filters SQL by DPS names only, escapes quotes, and strips internal name fields", async () => {
+  const {
+    hasEligibleSupportPreviewRow,
+    querySupportBuffCandidates,
+  } = await import("../web/js/sync/support-buff-query.js");
+
+  const damageStatsSqls = [];
+  const validStats = JSON.stringify({
+    damageDealt: 1000,
+    hyperAwakeningDamage: 0,
+    buffedBy: { 211410: 100, 211420: 700, 214025: 50, 214028: 700 },
+  });
+
+  const sqlite = {
+    async exec(_db, sql, onRow) {
+      if (sql.includes("PRAGMA table_info(entity)")) {
+        for (const col of [
+          "encounter_id", "name", "class", "spec", "entity_type", "is_dead",
+          "dps", "support_ap", "support_brand", "support_identity", "damage_stats",
+        ]) {
+          onRow([0, col, "TEXT", 0, null, 0]);
+        }
+        return;
+      }
+      if (sql.includes("PRAGMA table_info(encounter)")) {
+        for (const col of ["id", "misc"]) onRow([0, col, "TEXT", 0, null, 0]);
+        return;
+      }
+      if (sql.includes("PRAGMA table_info(encounter_preview)")) {
+        for (const col of ["id", "current_boss", "fight_start", "difficulty", "cleared"]) {
+          onRow([0, col, "TEXT", 0, null, 0]);
+        }
+        return;
+      }
+      if (sql.includes('FROM "encounter_preview"')) {
+        onRow([50001, "Kazeros", "Hard", 2000]);
+        return;
+      }
+      if (sql.includes('FROM "encounter" WHERE "id" IN')) {
+        onRow([50001, JSON.stringify({
+          partyInfo: {
+            0: ["Melody", "D'Art", "D2", "D3"],
+            1: ["OtherSup", "Other1", "Other2", "Other3"],
+          },
+        })]);
+        return;
+      }
+      if (sql.includes('"damage_stats"')) {
+        damageStatsSqls.push(sql);
+        onRow([50001, "D'Art", validStats]);
+        onRow([50001, "D2", validStats]);
+        onRow([50001, "D3", validStats]);
+        return;
+      }
+      if (sql.includes('FROM "entity"')) {
+        onRow([50001, "Melody", "Bard", "Desperate Salvation", 0, 5_000_000, 0.2, 0.2, 0.2]);
+        onRow([50001, "D'Art", "Slayer", "Punisher", 0, 100_000_000, 0.96, 0.98, 0.80]);
+        onRow([50001, "D2", "Breaker", "Asura", 0, 110_000_000, 0.97, 0.99, 0.78]);
+        onRow([50001, "D3", "Souleater", "Night's Edge", 0, 105_000_000, 0.95, 0.97, 0.77]);
+        onRow([50001, "OtherSup", "Paladin", "Blessed Aura", 0, 5_000_000, 0.2, 0.2, 0.2]);
+        onRow([50001, "Other1", "Slayer", "Punisher", 0, 100_000_000, 0.96, 0.98, 0.80]);
+        onRow([50001, "Other2", "Breaker", "Asura", 0, 110_000_000, 0.97, 0.99, 0.78]);
+        onRow([50001, "Other3", "Souleater", "Night's Edge", 0, 105_000_000, 0.95, 0.97, 0.77]);
+      }
+    },
+  };
+
+  const result = await querySupportBuffCandidates(sqlite, 1, {
+    currentWeekStartMs: 1000,
+    resolveRaidGate: () => ({ raidKey: "kazeros", difficulty: "hard", gate: "G1" }),
+  });
+
+  assert.equal(damageStatsSqls.length, 1);
+  assert.match(damageStatsSqls[0], /AND "name" IN \('D''Art', 'D2', 'D3'\)/);
+  assert.doesNotMatch(damageStatsSqls[0], /Melody|OtherSup|Other1/);
+  const bardCandidate = result.candidates.find((c) => c.support.className === "Bard");
+  assert.ok(bardCandidate);
+  assert.equal(bardCandidate._dpsNames, undefined);
+  assert.equal(bardCandidate._dpsRawNames, undefined);
+
+  const resolveGate = (boss, diff) => {
+    if (boss === "Kazeros") return { raidKey: "kazeros", difficulty: diff.toLowerCase(), gate: "G1" };
+    if (boss === "Belgardin") return { raidKey: "belgardin", difficulty: diff.toLowerCase(), gate: "G1" };
+    if (boss === "Armoche") return { raidKey: "armoche", difficulty: diff.toLowerCase(), gate: "G1" };
+    return null;
+  };
+  assert.equal(hasEligibleSupportPreviewRow([["Armoche", "Hard", 1]], resolveGate), false);
+  assert.equal(hasEligibleSupportPreviewRow([["Kazeros", "Normal", 1]], resolveGate), false);
+  assert.equal(hasEligibleSupportPreviewRow([["Kazeros", "Hard", 0]], resolveGate), false);
+  assert.equal(hasEligibleSupportPreviewRow([["Belgardin", "Normal", 1]], resolveGate), true);
+  assert.equal(hasEligibleSupportPreviewRow([["Kazeros", "Hard", 1]], resolveGate), true);
+});

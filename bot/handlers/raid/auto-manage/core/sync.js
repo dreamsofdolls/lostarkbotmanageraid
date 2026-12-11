@@ -146,7 +146,7 @@ function createAutoManageSyncHandler({
       await deferEphemeralReply(interaction);
       acknowledged = true;
       const weekResetStart = weekResetStartMs();
-      const seedDoc = await User.findOne({ discordId });
+      const seedDoc = await User.findOne({ discordId }, null, { lean: true });
       assertBibleSyncAllowed(seedDoc);
       if (!hasRosterAccounts(seedDoc)) {
         await editNoRosterNotice({ lang, editAutoNotice });

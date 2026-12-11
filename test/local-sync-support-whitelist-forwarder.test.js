@@ -299,3 +299,81 @@ test("forwardCandidates fails soft when guild roster lookup throws and rejects H
   });
   assert.equal(warnings.length, 2);
 });
+
+test("forwarder caches registered guild character keys within TTL, dedupes concurrent loads, and skips caching errors", async () => {
+  let nowMs = 1_000_000;
+  let findCalls = 0;
+  let shouldFail = false;
+  let rosterNames = ["GuildBard"];
+
+  const User = {
+    find() {
+      findCalls += 1;
+      const snapshot = [...rosterNames];
+      const failNow = shouldFail;
+      return {
+        select() {
+          return {
+            lean: async () => {
+              if (failNow) throw new Error("transient mongo error");
+              return [{ accounts: [{ characters: snapshot.map((name) => ({ name })) }] }];
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const forwarder = createSupportWhitelistForwarder({
+    User,
+    baseUrl: "https://loalogs.example",
+    secret: "shared-secret-value-1234567890",
+    rosterCacheTtlMs: 60_000,
+    nowFn: () => nowMs,
+    log: { warn() {} },
+    fetchImpl: async () => new Response(JSON.stringify({ ok: true, enabled: true, results: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }),
+  });
+
+  // Concurrent calls share one Mongo lookup.
+  await Promise.all([
+    forwarder.forwardCandidates({ candidates: [{ support: { name: "PugA" } }] }),
+    forwarder.forwardCandidates({ candidates: [{ support: { name: "PugB" } }] }),
+  ]);
+  assert.equal(findCalls, 1);
+
+  // Subsequent call within TTL reuses cached Set.
+  nowMs += 30_000;
+  const cachedRes = await forwarder.forwardCandidates({
+    candidates: [{ support: { name: "guildbard" } }],
+  });
+  assert.equal(cachedRes.reason, "all_guild_members");
+  assert.equal(findCalls, 1);
+
+  // Explicit invalidation forces fresh read.
+  rosterNames = ["GuildPaladin"];
+  forwarder.invalidateRosterCache();
+  const afterInvalidate = await forwarder.forwardCandidates({
+    candidates: [{ support: { name: "guildbard" } }],
+  });
+  assert.equal(afterInvalidate.forwarded, true);
+  assert.equal(findCalls, 2);
+
+  // Expired TTL triggers fresh read; transient failure is not cached.
+  nowMs += 61_000;
+  shouldFail = true;
+  const failed = await forwarder.forwardCandidates({
+    candidates: [{ support: { name: "PugC" } }],
+  });
+  assert.equal(failed.reason, "roster_lookup_failed");
+  assert.equal(findCalls, 3);
+
+  shouldFail = false;
+  const recovered = await forwarder.forwardCandidates({
+    candidates: [{ support: { name: "PugC" } }],
+  });
+  assert.equal(recovered.forwarded, true);
+  assert.equal(findCalls, 4);
+});

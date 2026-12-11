@@ -271,7 +271,7 @@ function createRaidStatusSync(deps) {
       if (typeof onAcquired === "function") await onAcquired();
 
       const weekResetStart = weekResetStartMs();
-      const seedDocLocal = await User.findOne({ discordId });
+      const seedDocLocal = await User.findOne({ discordId }, null, { lean: true });
       if (!seedDocLocal) {
         manualOutcome.outcome = "failed";
       } else {

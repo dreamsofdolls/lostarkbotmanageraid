@@ -104,7 +104,7 @@ function createRaidGoldEarnerCommand({
       return;
     }
 
-    const userDoc = await User.findOne({ discordId });
+    const userDoc = await User.findOne({ discordId }, null, { lean: true });
     const lang = await getUserLanguage(discordId, { UserModel: User, userDoc });
     const target = findAccountByName(userDoc, rosterInput, normalizeName);
 

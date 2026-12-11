@@ -14,6 +14,7 @@ const DEFAULT_TIMEOUT_MS = 8_000;
 const MIN_SECRET_LENGTH = 16;
 const DEFAULT_MAX_PER_USER_PER_DAY = 8;
 const MAX_TRACKED_RATE_ENTRIES = 1024;
+const DEFAULT_ROSTER_CACHE_TTL_MS = 2 * 60 * 1000;
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 function isLoopbackHost(hostname) {
@@ -90,8 +91,9 @@ function filterOutGuildRosterSupports(candidates, registeredKeys) {
  * @param {string} [deps.secret] - Shared Bearer secret (min 16 chars)
  * @param {Function} [deps.fetchImpl] - Fetch implementation
  * @param {number} [deps.timeoutMs]
+ * @param {number} [deps.rosterCacheTtlMs] - TTL for in-process registered-character cache
  * @param {Console} [deps.log]
- * @returns {{ isConfigured: () => boolean, fetchConfigEnabled: () => Promise<boolean|null>, forwardCandidates: Function, uploadProposalEvidence: Function }}
+ * @returns {{ isConfigured: () => boolean, fetchConfigEnabled: () => Promise<boolean|null>, forwardCandidates: Function, uploadProposalEvidence: Function, invalidateRosterCache: () => void }}
  */
 function createSupportWhitelistForwarder({
   User,
@@ -100,6 +102,7 @@ function createSupportWhitelistForwarder({
   fetchImpl = fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   maxPerUserPerDay = DEFAULT_MAX_PER_USER_PER_DAY,
+  rosterCacheTtlMs = DEFAULT_ROSTER_CACHE_TTL_MS,
   nowFn = () => Date.now(),
   log = console,
 } = {}) {
@@ -110,6 +113,36 @@ function createSupportWhitelistForwarder({
   const configured = Boolean(resolvedBaseUrl && resolvedSecret.length >= MIN_SECRET_LENGTH);
   const dailyUserCounts = new Map();
   let lastConfigErrorKey = "";
+  let cachedRosterKeys = null;
+  let cachedRosterExpiresAt = 0;
+  let inFlightRosterKeys = null;
+
+  function invalidateRosterCache() {
+    cachedRosterKeys = null;
+    cachedRosterExpiresAt = 0;
+  }
+
+  async function getRegisteredGuildCharacterKeys() {
+    const ttlMs = Number(rosterCacheTtlMs) || 0;
+    if (ttlMs > 0 && cachedRosterKeys && nowFn() < cachedRosterExpiresAt) {
+      return cachedRosterKeys;
+    }
+    if (inFlightRosterKeys) return inFlightRosterKeys;
+
+    const pending = loadRegisteredGuildCharacterKeys(User)
+      .then((keys) => {
+        if (ttlMs > 0) {
+          cachedRosterKeys = keys;
+          cachedRosterExpiresAt = nowFn() + ttlMs;
+        }
+        return keys;
+      })
+      .finally(() => {
+        if (inFlightRosterKeys === pending) inFlightRosterKeys = null;
+      });
+    inFlightRosterKeys = pending;
+    return pending;
+  }
 
   function warnConfigErrorOnce(errorKey, ...args) {
     if (lastConfigErrorKey === errorKey) return;
@@ -210,7 +243,7 @@ function createSupportWhitelistForwarder({
 
     let registeredKeys;
     try {
-      registeredKeys = await loadRegisteredGuildCharacterKeys(User);
+      registeredKeys = await getRegisteredGuildCharacterKeys();
     } catch (err) {
       log.warn("[support-whitelist-forwarder] guild roster lookup failed:", err?.message || err);
       return { forwarded: false, reason: "roster_lookup_failed", skippedGuildMembers: 0 };
@@ -336,6 +369,7 @@ function createSupportWhitelistForwarder({
     fetchConfigEnabled,
     forwardCandidates,
     uploadProposalEvidence,
+    invalidateRosterCache,
   };
 }
 

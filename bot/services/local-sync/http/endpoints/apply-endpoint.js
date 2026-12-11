@@ -86,7 +86,7 @@ function createApplyEndpoint({
         User.findOne({ discordId })
           .select("autoManageEnabled localSyncEnabled lastLocalSyncToken lastLocalSyncTokenExpAt")
           .lean(),
-        getPreviewJobForUser(jobId, discordId, jobDeps),
+        getPreviewJobForUser(jobId, discordId, { ...jobDeps, select: "scope" }),
       ]);
     } catch (err) {
       log.error("[apply-endpoint] state read failed:", err?.message || err);

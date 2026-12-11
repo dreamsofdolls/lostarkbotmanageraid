@@ -20,10 +20,20 @@ async function ensureApplicationIndexes() {
     const User = require("./models/user");
     const GuildConfig = require("./models/guildConfig");
     const LocalSyncPreview = require("./models/localSyncPreview");
+    const RosterShare = require("./models/RosterShare");
+    const UserBackground = require("./models/userBackground");
+    const {
+      PublicSupportSeenEncounter,
+      PublicSupportDailyBudget,
+    } = require("./models/publicSupportWhitelistState");
     await Promise.all([
       User.createIndexes(),
       GuildConfig.createIndexes(),
       LocalSyncPreview.createIndexes(),
+      RosterShare.createIndexes(),
+      UserBackground.createIndexes(),
+      PublicSupportSeenEncounter.createIndexes(),
+      PublicSupportDailyBudget.createIndexes(),
     ]);
     console.log(`[db] Ensured Mongo indexes in ${Date.now() - started}ms`);
   } catch (err) {

@@ -249,11 +249,13 @@ async function recordLocalSyncSuccess(discordId, deps = {}) {
   const UserModel = requireUserModel("recordLocalSyncSuccess", deps);
   const scope = normalizeCompanionScope(deps.scope, { legacyDefault: true });
   if (!scope) throw new Error("recordLocalSyncSuccess: invalid companion scope");
-  const updated = await UserModel.findOneAndUpdate(
+  let query = UserModel.findOneAndUpdate(
     buildCompanionStateFilter(discordId, scope),
     { $set: { lastLocalSyncAt: Date.now() } },
     { returnDocument: "after" }
   );
+  if (typeof query?.select === "function") query = query.select("_id");
+  const updated = await (typeof query?.lean === "function" ? query.lean() : query);
   if (!updated) return { ok: false, reason: RESULT.conflict };
   return { ok: true, reason: RESULT.ok };
 }

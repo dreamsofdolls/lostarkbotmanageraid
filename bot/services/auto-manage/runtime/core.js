@@ -129,7 +129,7 @@ function createAutoManageCoreService({
   }
 
   async function gatherForCommit(discordId, weekResetStart) {
-    const seedDoc = await User.findOne({ discordId });
+    const seedDoc = await User.findOne({ discordId }, null, { lean: true });
     if (!seedDoc) return { missingUser: true, collected: undefined };
     assertBibleSyncAllowed(seedDoc);
     if (!hasRosterAccounts(seedDoc)) {

@@ -39,6 +39,9 @@ function createAutoManageSyncSlotManager({
 
     const token = {};
     inFlightAutoManageSyncs.set(discordId, token);
+    if (ignoreCooldown) {
+      return { acquired: true, release: () => releaseHeld(discordId, token) };
+    }
     try {
       const user = await User.findOne(
         { discordId },
@@ -47,7 +50,7 @@ function createAutoManageSyncSlotManager({
       const lastAttempt = user?.lastAutoManageAttemptAt || 0;
       const elapsed = Date.now() - lastAttempt;
       const effectiveCooldownMs = getAutoManageCooldownMs(discordId);
-      if (!ignoreCooldown && lastAttempt && elapsed < effectiveCooldownMs) {
+      if (lastAttempt && elapsed < effectiveCooldownMs) {
         releaseHeld(discordId, token);
         return refused({ reason: "cooldown", remainingMs: effectiveCooldownMs - elapsed });
       }

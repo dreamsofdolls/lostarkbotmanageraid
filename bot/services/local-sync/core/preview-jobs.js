@@ -176,7 +176,11 @@ async function getPreviewJob(jobId, deps = {}) {
 
 async function getPreviewJobForUser(jobId, discordId, deps = {}) {
   const PreviewModel = deps.PreviewModel || LocalSyncPreview;
-  return leanIfSupported(PreviewModel.findOne({ jobId, discordId }));
+  let query = PreviewModel.findOne({ jobId, discordId });
+  if (deps.select && typeof query?.select === "function") {
+    query = query.select(deps.select);
+  }
+  return leanIfSupported(query);
 }
 
 async function getLatestPreviewJob(discordId, deps = {}) {

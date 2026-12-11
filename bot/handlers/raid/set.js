@@ -153,6 +153,7 @@ function createRaidSetCommand(deps) {
     requiredCompanionScope,
     currentWeekStartMs,
     publishProgressEvent = true,
+    onCommittedDoc = null,
   }) {
     const refusedResults = (flag) => entries.map((entry) => ({
       ...makeRaidSetResult(entry?.raidMeta),
@@ -160,9 +161,11 @@ function createRaidSetCommand(deps) {
     }));
     let results = [];
     let didCommit = false;
+    let committedDoc = null;
     await saveWithRetry(async () => {
       results = [];
       didCommit = false;
+      committedDoc = null;
       const userDoc = await User.findOne({ discordId });
       if (!userDoc) {
         results = refusedResults("noRoster");
@@ -197,8 +200,12 @@ function createRaidSetCommand(deps) {
       if (didUpdate) {
         await userDoc.save();
         didCommit = true;
+        committedDoc = userDoc;
       }
     });
+    if (didCommit && typeof onCommittedDoc === "function") {
+      onCommittedDoc(committedDoc);
+    }
     if (didCommit && publishProgressEvent) {
       publishRaidProgressUpdated({ discordId });
     }
@@ -301,16 +308,10 @@ function createRaidSetCommand(deps) {
     });
   }
 
-  // The write is already saved, so a failed re-read must not turn the reply
-  // into an error: the receipt then shows the result without the card.
-  async function loadOwnerAccountsAfterWrite(discordId) {
-    try {
-      const ownerDoc = await User.findOne({ discordId }).lean();
-      return ownerDoc.accounts.map((account) => ({ accountName: account.accountName, account }));
-    } catch (err) {
-      console.warn(`[raid-set] receipt re-read for ${discordId} failed:`, err?.message || err);
-      return [];
-    }
+  function extractCommittedAccounts(savedDoc) {
+    const plain = typeof savedDoc?.toObject === "function" ? savedDoc.toObject() : savedDoc;
+    const rawAccounts = Array.isArray(plain?.accounts) ? plain.accounts : [];
+    return rawAccounts.map((account) => ({ accountName: account.accountName, account }));
   }
 
   async function handleRaidSetCommand(interaction) {
@@ -347,16 +348,27 @@ function createRaidSetCommand(deps) {
     const actingForOther = resolvedOwner.actingForOther;
     const ownerLabel = resolvedOwner.ownerLabel;
 
-    const result = await applyRaidSetForDiscordId({
+    let committedAccounts = [];
+    const [result] = await applyRaidSetEntries({
       discordId: targetDiscordId,
-      executorId,
-      characterName,
-      rosterName,
-      raidMeta,
-      statusType,
-      effectiveGates: effectiveGate ? [effectiveGate] : [],
+      entries: [{
+        executorId,
+        characterName,
+        rosterName,
+        raidMeta,
+        statusType,
+        effectiveGates: effectiveGate ? [effectiveGate] : [],
+      }],
+      requireLocalSyncEnabled: false,
+      requireRaidUntouched: false,
+      requiredCompanionScope: null,
+      currentWeekStartMs: 0,
+      publishProgressEvent: true,
+      onCommittedDoc: (savedDoc) => {
+        committedAccounts = extractCommittedAccounts(savedDoc);
+      },
     });
-    const accounts = result.updated ? await loadOwnerAccountsAfterWrite(targetDiscordId) : [];
+    const accounts = result.updated ? committedAccounts : [];
 
     await replyRaidSetResult({
       replySetNotice,

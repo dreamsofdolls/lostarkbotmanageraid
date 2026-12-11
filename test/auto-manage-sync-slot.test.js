@@ -51,3 +51,27 @@ test("a refused acquire releases nothing, whether busy or cooling down", async (
   assert.equal(forced.acquired, true);
   assert.equal((await cooling.acquireAutoManageSyncSlot("user-2", { ignoreCooldown: true })).reason, "in-flight");
 });
+
+test("ignoreCooldown skips the Mongo cooldown lookup while still enforcing in-flight mutual exclusion", async () => {
+  let findOneCalls = 0;
+  const slots = createAutoManageSyncSlotManager({
+    User: {
+      findOne() {
+        findOneCalls += 1;
+        return { lean: async () => ({ lastAutoManageAttemptAt: Date.now() }) };
+      },
+    },
+    getAutoManageCooldownMs: () => 60_000,
+    defaultCooldownMs: 60_000,
+  });
+
+  const held = await slots.acquireAutoManageSyncSlot("user-fast", { ignoreCooldown: true });
+  assert.equal(held.acquired, true);
+  assert.equal(findOneCalls, 0);
+
+  const busy = await slots.acquireAutoManageSyncSlot("user-fast", { ignoreCooldown: true });
+  assert.deepEqual([busy.acquired, busy.reason], [false, "in-flight"]);
+  assert.equal(findOneCalls, 0);
+
+  held.release();
+});

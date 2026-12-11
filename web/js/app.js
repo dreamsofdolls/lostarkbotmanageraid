@@ -49,6 +49,7 @@ import {
   resolveEncounterSource,
 } from "/sync/js/sync/sqlite-schema.js";
 import {
+  MAX_ENCOUNTER_GROUPS,
   buildEncounterPreviewSql,
   capPartyDeltas,
   filterRowsForSyncScope,
@@ -794,19 +795,29 @@ async function runPreviewQuery(sqlite3, db, context, expectedSelection) {
   const supportWeekKey = new Date(currentWeekStartMs).toISOString().slice(0, 10);
   if (syncScope !== "solo" && isSupportWhitelistEnabled()) {
     try {
-      const { querySupportBuffCandidates } = await loadSupportBuffQuery();
+      const {
+        hasEligibleSupportPreviewRow,
+        querySupportBuffCandidates,
+      } = await loadSupportBuffQuery();
       throwIfPreviewSuperseded(context, expectedSelection);
-      const extracted = await querySupportBuffCandidates(sqlite3, db, {
-        currentWeekStartMs,
-        resolveRaidGate: (boss, rawDifficulty) => {
-          const gateInfo = getRaidGateForBoss(boss);
-          const difficulty = normalizeDifficulty(rawDifficulty);
-          if (!gateInfo || !difficulty) return null;
-          return { raidKey: gateInfo.raidKey, difficulty, gate: gateInfo.gate };
-        },
-      });
-      if (extracted?.supported && Array.isArray(extracted.candidates)) {
-        supportCandidates = extracted.candidates;
+      const resolveSupportRaidGate = (boss, rawDifficulty) => {
+        const gateInfo = getRaidGateForBoss(boss);
+        const difficulty = normalizeDifficulty(rawDifficulty);
+        if (!gateInfo || !difficulty) return null;
+        return { raidKey: gateInfo.raidKey, difficulty, gate: gateInfo.gate };
+      };
+      const mayHaveEligibleSupportClear =
+        !diffSql
+        || scopedRows.length >= MAX_ENCOUNTER_GROUPS
+        || hasEligibleSupportPreviewRow(scopedRows, resolveSupportRaidGate);
+      if (mayHaveEligibleSupportClear) {
+        const extracted = await querySupportBuffCandidates(sqlite3, db, {
+          currentWeekStartMs,
+          resolveRaidGate: resolveSupportRaidGate,
+        });
+        if (extracted?.supported && Array.isArray(extracted.candidates)) {
+          supportCandidates = extracted.candidates;
+        }
       }
     } catch (err) {
       if (err?.name === "AbortError") throw err;

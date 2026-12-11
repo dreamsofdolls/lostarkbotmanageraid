@@ -143,7 +143,7 @@ function createAutoManageEnableHandler({
       }
 
       const weekResetStart = weekResetStartMs();
-      const probeDoc = await User.findOne({ discordId });
+      const probeDoc = await User.findOne({ discordId }, null, { lean: true });
       assertBibleSyncAllowed(probeDoc);
       if (!hasRosterAccounts(probeDoc)) {
         await enableBibleSync(User, discordId);

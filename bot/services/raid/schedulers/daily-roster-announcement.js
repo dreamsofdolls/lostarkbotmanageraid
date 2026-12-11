@@ -154,6 +154,10 @@ function createDailyRosterAnnouncementService({
   resolveGuildChannelFn = resolveGuildChannel,
   nowDate = () => new Date(),
 }) {
+  // Cache daily summary per cleanup-tick Date instance so multi-guild cleanup
+  // ticks run User.exists + User.aggregate once instead of once per guild.
+  const cleanupSummaryByTick = new WeakMap();
+
   async function resolveGuildDelivery(client, cfg) {
     const conf = getAnnouncementsConfig(cfg)?.[ANNOUNCEMENT_SUBDOC_KEY];
     if (!conf || conf.enabled === false || ridesCleanupNotice(cfg, conf)) return null;
@@ -296,7 +300,21 @@ function createDailyRosterAnnouncementService({
     if (!conf?.enabled || !ridesCleanupNotice(cfg, conf) || cfg[DEDUP_FIELD] === targetDayKey) {
       return null;
     }
-    const { summary } = await loadDailyRosterSummary(targetDayKey);
+    const tickCache = now && typeof now === "object"
+      ? (cleanupSummaryByTick.get(now) || (() => {
+          const map = new Map();
+          cleanupSummaryByTick.set(now, map);
+          return map;
+        })())
+      : null;
+    let summaryResult;
+    if (tickCache && tickCache.has(targetDayKey)) {
+      summaryResult = tickCache.get(targetDayKey);
+    } else {
+      summaryResult = await loadDailyRosterSummary(targetDayKey);
+      if (tickCache) tickCache.set(targetDayKey, summaryResult);
+    }
+    const { summary } = summaryResult;
     if (!summary) return null;
 
     const claimPrevious = await claimDailyRosterAnnouncement({ GuildConfig, cfg, conf, targetDayKey });

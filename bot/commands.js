@@ -349,7 +349,7 @@ const {
   UI,
   User,
   saveWithRetry,
-  loadUserForAutocomplete,
+  loadUserForAutocomplete: loadCachedUserForAutocomplete,
 });
 
 const { handleRaidAuctionCommand } = createRaidAuctionCommand({
@@ -788,7 +788,7 @@ const {
   saveWithRetry,
   normalizeName,
   getCharacterName,
-  loadUserForAutocomplete,
+  loadUserForAutocomplete: loadCachedUserForAutocomplete,
 });
 
 const {

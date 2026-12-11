@@ -74,6 +74,32 @@ function normalizeText(value) {
   return String(value || "").trim().toLowerCase();
 }
 
+function quoteSqlString(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+/**
+ * Check whether already-loaded preview rows contain at least one cleared
+ * encounter in an eligible endgame support-whitelist raid mode.
+ * @param {Array<Array<unknown>>} rows - `[boss, difficulty, cleared, ...]` tuples
+ * @param {(boss: string, difficulty: string) => { raidKey: string, difficulty: string } | null} resolveRaidGate
+ * @returns {boolean}
+ */
+export function hasEligibleSupportPreviewRow(rows, resolveRaidGate) {
+  if (!Array.isArray(rows) || rows.length === 0 || typeof resolveRaidGate !== "function") {
+    return false;
+  }
+  for (const row of rows) {
+    const cleared = row?.[2];
+    if (cleared !== 1 && cleared !== true) continue;
+    const resolved = resolveRaidGate(String(row?.[0] || ""), String(row?.[1] || ""));
+    if (!resolved) continue;
+    const key = `${normalizeText(resolved.raidKey)}::${normalizeText(resolved.difficulty)}`;
+    if (ELIGIBLE_RAID_MODES.has(key)) return true;
+  }
+  return false;
+}
+
 function isValidFraction(value) {
   return typeof value === "number"
     && Number.isFinite(value)
@@ -306,7 +332,10 @@ export function extractSupportCandidatesFromEncounter(encounter, { includeDpsNam
       },
       dpsRows,
       ...(includeDpsNames && supports[0].canonicalClass === "Bard"
-        ? { _dpsNames: dpsMembers.map((member) => normalizeText(member.name)) }
+        ? {
+            _dpsNames: dpsMembers.map((member) => normalizeText(member.name)),
+            _dpsRawNames: dpsMembers.map((member) => String(member.name || "")),
+          }
         : {}),
     });
   }
@@ -393,24 +422,40 @@ async function enrichBardCandidatesWithDamageStats(sqlite3, db, candidates, hasD
   }
 
   const neededNamesByEnc = new Map();
+  const rawNamesByEnc = new Map();
   for (const candidate of bardCandidates) {
     if (!neededNamesByEnc.has(candidate.encounterId)) {
       neededNamesByEnc.set(candidate.encounterId, new Set());
+      rawNamesByEnc.set(candidate.encounterId, new Set());
     }
     const nameSet = neededNamesByEnc.get(candidate.encounterId);
     for (const key of candidate._dpsNames || []) nameSet.add(key);
+    const rawSet = rawNamesByEnc.get(candidate.encounterId);
+    for (const rawName of candidate._dpsRawNames || []) {
+      if (rawName) rawSet.add(rawName);
+    }
   }
 
   const rawBlobByKey = new Map();
   const bardEncIds = [...neededNamesByEnc.keys()];
   for (const batch of chunkIds(bardEncIds)) {
+    const batchRawNames = new Set();
+    for (const encId of batch) {
+      for (const rawName of rawNamesByEnc.get(encId) || []) {
+        batchRawNames.add(rawName);
+      }
+    }
+    if (batchRawNames.size === 0) continue;
+
     const inClause = batch.join(", ");
+    const nameInClause = [...batchRawNames].map(quoteSqlString).join(", ");
     await sqlite3.exec(
       db,
       `SELECT "encounter_id", "name", "damage_stats"
        FROM "entity"
        WHERE "encounter_id" IN (${inClause})
-         AND "entity_type" = 'PLAYER';`,
+         AND "entity_type" = 'PLAYER'
+         AND "name" IN (${nameInClause});`,
       (row) => {
         const encId = Number(row[0]);
         const nameKey = normalizeText(row[1]);
@@ -446,7 +491,7 @@ async function enrichBardCandidatesWithDamageStats(sqlite3, db, candidates, hasD
       ...row,
       bardZ: breakdowns[idx],
     }));
-    const { _dpsNames, ...cleanCandidate } = candidate;
+    const { _dpsNames, _dpsRawNames, ...cleanCandidate } = candidate;
     finalCandidates.push({ ...cleanCandidate, dpsRows: enrichedRows });
   }
   return finalCandidates;

@@ -4,7 +4,7 @@ const SOLO_DIFFICULTIES = new Set(["solo", "solo mode"]);
 // Each group becomes at most one delta, and capPartyDeltas trims party deltas
 // to the same count. Matches MAX_PREVIEW_DELTAS in
 // bot/services/local-sync/core/preview-jobs.js; tests keep them equal.
-const MAX_ENCOUNTER_GROUPS = 512;
+export const MAX_ENCOUNTER_GROUPS = 512;
 
 /**
  * Keep as many party deltas as a preview job accepts, newest clears first.
