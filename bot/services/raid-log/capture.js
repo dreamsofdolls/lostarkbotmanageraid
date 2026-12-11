@@ -248,11 +248,12 @@ function createRaidLogCapture({
     if (remainingMs <= 0) throw new RaidLogError("timeout");
     const generation = closeGeneration;
     clearTimeout(idleTimer);
-    let resource = warm;
+    // The browser and the expiry live here so the deadline timer, the catch and the
+    // finally see a browser the moment a launch assigns it.
+    const run = { resource: warm, expired: false };
     warm = null;
-    if (resource) activeResource = resource;
+    if (run.resource) activeResource = run.resource;
     let succeeded = false;
-    let expired = false;
     // Written as the capture runs; the catch reads it for the error stage and the crash diagnostic.
     const diag = { stage: "launch" };
     const controller = new AbortController();
@@ -266,11 +267,11 @@ function createRaidLogCapture({
     // Prevent an unhandled rejection if the deadline fires outside readMemoryBeforeDeadline.
     deadlineReached.catch(() => {});
     const timer = setTimeout(() => {
-      expired = true;
+      run.expired = true;
       const error = new RaidLogError("timeout");
       controller.abort(error);
       rejectDeadline(error);
-      void closeResource(resource);
+      void closeResource(run.resource);
     }, Math.max(1, deadline - Date.now()));
     timer.unref?.();
     const readMemoryBeforeDeadline = () => Promise.race([readMemory(), deadlineReached]);
@@ -278,23 +279,23 @@ function createRaidLogCapture({
       diag.memoryBefore = await readMemoryBeforeDeadline();
       await disposing;
       if (generation !== closeGeneration) throw new RaidLogError("unavailable");
-      if (expired || Date.now() >= deadline) throw new RaidLogError("timeout");
-      if (resource && (resource.crashed || shouldReleaseBrowser(diag.memoryBefore))) {
-        const stale = resource;
-        resource = null;
+      if (run.expired || Date.now() >= deadline) throw new RaidLogError("timeout");
+      if (run.resource && (run.resource.crashed || shouldReleaseBrowser(diag.memoryBefore))) {
+        const stale = run.resource;
+        run.resource = null;
         if (activeResource === stale) activeResource = null;
         await closeResource(stale);
       }
       const focusedSupportCapture = Boolean(supportName && tab === "party_buffs" && !player);
       const needsTeamMetrics = !focusedSupportCapture;
       const needsNavigation = refresh
-        || !resource
-        || resource.url !== log.url
-        || !resource.baseline
-        || (needsTeamMetrics && !resource.hasTeamMetrics);
+        || !run.resource
+        || run.resource.url !== log.url
+        || !run.resource.baseline
+        || (needsTeamMetrics && !run.resource.hasTeamMetrics);
       async function preparePage() {
         controller.signal.throwIfAborted();
-        if (!resource) {
+        if (!run.resource) {
           const launchBudgetMs = deadline - Date.now();
           if (launchBudgetMs <= 0) throw new RaidLogError("timeout");
           try {
@@ -303,25 +304,25 @@ function createRaidLogCapture({
               headless: true,
               timeout: Math.max(1, Math.min(launchBudgetMs, 15_000)),
             });
-            resource = { browser, url: log.url, crashed: false, navigations: 0 };
-            activeResource = resource;
+            run.resource = { browser, url: log.url, crashed: false, navigations: 0 };
+            activeResource = run.resource;
           } catch (error) {
             throw new RaidLogError("browser_unavailable", error);
           }
-          if (expired) throw new RaidLogError("timeout");
+          if (run.expired) throw new RaidLogError("timeout");
           if (generation !== closeGeneration) throw new RaidLogError("unavailable");
-          const opened = resource;
+          const opened = run.resource;
           opened.browser.on("disconnected", () => { opened.crashed = true; });
         }
         // Playwright retains request/response bodies in the browser context.
         // Periodic recycling bounds that history while keeping Chromium warm.
-        if (needsNavigation && resource.navigations >= MAX_CONTEXT_NAVIGATIONS) {
-          await resource.context.close();
-          resource.page = null;
-          resource.navigations = 0;
+        if (needsNavigation && run.resource.navigations >= MAX_CONTEXT_NAVIGATIONS) {
+          await run.resource.context.close();
+          run.resource.page = null;
+          run.resource.navigations = 0;
         }
-        if (!resource.page) {
-          const opened = resource;
+        if (!run.resource.page) {
+          const opened = run.resource;
           const context = opened.context = await opened.browser.newContext({
             // Keep the desktop layout at one pixel per CSS pixel.
             viewport: { width: 1600, height: 1200 }, deviceScaleFactor: 1,
@@ -339,7 +340,7 @@ function createRaidLogCapture({
           opened.page.on("response", response => { assets.remember(response); });
         }
         controller.signal.throwIfAborted();
-        const page = resource.page;
+        const page = run.resource.page;
         page.setDefaultTimeout(12_000);
         await page.setViewportSize({ width: 1600, height: 1200 });
         await page.evaluate(() => {
@@ -349,12 +350,12 @@ function createRaidLogCapture({
       if (needsNavigation) {
         const navigate = async () => {
           await preparePage();
-          resource.url = log.url;
-          resource.baseline = null;
-          resource.player = null;
-          resource.navigations++;
+          run.resource.url = log.url;
+          run.resource.baseline = null;
+          run.resource.player = null;
+          run.resource.navigations++;
           diag.stage = "navigation";
-          const response = await resource.page.goto(log.url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+          const response = await run.resource.page.goto(log.url, { waitUntil: "domcontentloaded", timeout: 30_000 });
           if (!response?.ok()) {
             if (response?.status() === 429) {
               throw createBibleHttpError("LostArk Bible HTTP 429", {
@@ -367,7 +368,7 @@ function createRaidLogCapture({
         // Only page loading uses a Bible slot; local tabs and PNG encoding do not.
         await (bibleLimiter ? bibleLimiter.run(navigate, { signal: controller.signal }) : navigate());
       } else await preparePage();
-      const page = resource.page;
+      const page = run.resource.page;
       async function readEvidence(inspect, options) {
         let evidence = await page.evaluate(inspect, options);
         // Hydration can replace icons between asset readiness and DOM readback.
@@ -386,31 +387,31 @@ function createRaidLogCapture({
         await bibleButton(page, "Damage").click();
         await waitForPartyTables(page);
         await page.waitForFunction(captureAssetsReady, false);
-        resource.baseline = await readEvidence(inspectDamagePage);
-        if (resource.baseline.error) throw new RaidLogError(resource.baseline.error);
+        run.resource.baseline = await readEvidence(inspectDamagePage);
+        if (run.resource.baseline.error) throw new RaidLogError(run.resource.baseline.error);
         if (needsTeamMetrics) {
           diag.stage = "team-metrics";
-          resource.baseline.players = await collectTeamMetrics(page, resource.baseline.players, {
-            logId: log.id, summary: resource.baseline.summary, log: logger, bracketed,
+          run.resource.baseline.players = await collectTeamMetrics(page, run.resource.baseline.players, {
+            logId: log.id, summary: run.resource.baseline.summary, log: logger, bracketed,
           });
-          resource.hasTeamMetrics = true;
+          run.resource.hasTeamMetrics = true;
           diag.stage = "navigation";
         } else {
-          resource.hasTeamMetrics = false;
+          run.resource.hasTeamMetrics = false;
         }
       }
       // Detail builds thousands of chart/skill nodes. Reclaim the previous
       // view's temporary allocations before starting another render.
-      if (player || resource.player) {
+      if (player || run.resource.player) {
         diag.stage = "detail-memory";
         await page.requestGC();
         controller.signal.throwIfAborted();
       }
-      if ((resource.player?.id || null) !== (player?.id || null)) {
+      if ((run.resource.player?.id || null) !== (player?.id || null)) {
         diag.stage = "player";
-        if (resource.player) await returnToOverview(page);
+        if (run.resource.player) await returnToOverview(page);
         if (player) {
-          const current = resource.baseline.players.find(entry => entry.id === player.id && entry.label === player.label);
+          const current = run.resource.baseline.players.find(entry => entry.id === player.id && entry.label === player.label);
           if (!current || !await selectPlayer(page, current)) throw new RaidLogError("invalid_selection");
           player = current;
           // The detail exists now; reclaim construction garbage before tab
@@ -418,7 +419,7 @@ function createRaidLogCapture({
           await page.requestGC();
           controller.signal.throwIfAborted();
         }
-        resource.player = player;
+        run.resource.player = player;
       }
       diag.stage = tab;
       try {
@@ -432,8 +433,8 @@ function createRaidLogCapture({
       await waitForCharts(page);
       await page.mouse.move(0, 0);
       const evidence = player
-        ? await readEvidence(inspectPlayerPage, { player, playerCount: resource.baseline.playerCount, partyCount: resource.baseline.partyCount })
-        : await readEvidence(inspectDamagePage, { expectedPlayers: resource.baseline.playerCount, expectedParties: resource.baseline.partyCount });
+        ? await readEvidence(inspectPlayerPage, { player, playerCount: run.resource.baseline.playerCount, partyCount: run.resource.baseline.partyCount })
+        : await readEvidence(inspectDamagePage, { expectedPlayers: run.resource.baseline.playerCount, expectedParties: run.resource.baseline.partyCount });
       if (evidence.error) throw new RaidLogError(evidence.error);
       diag.stage = "screenshot";
       const { images, skipFrame } = await takeScreenshots(page,
@@ -444,28 +445,28 @@ function createRaidLogCapture({
       const beforeFraming = await readMemoryBeforeDeadline();
       if (idleMs <= 0 || shouldReleaseBrowser(beforeFraming)) {
         if (idleMs > 0) logger.info?.(`[raid-log] releasing browser before PNG framing id=${log.id} max=${beforeFraming.max} current=${beforeFraming.current}`);
-        await closeResource(resource);
+        await closeResource(run.resource);
       }
       if (!skipFrame) {
         diag.stage = "image-frame";
         await frameImages(images, controller.signal);
       }
-      if (!resource.closing && shouldReleaseBrowser(await readMemoryBeforeDeadline())) await closeResource(resource);
+      if (!run.resource.closing && shouldReleaseBrowser(await readMemoryBeforeDeadline())) await closeResource(run.resource);
       if (generation !== closeGeneration) throw new RaidLogError("unavailable");
       controller.signal.throwIfAborted();
       if (Date.now() >= deadline) throw new RaidLogError("timeout");
       succeeded = true;
-      return { ...log, view, tab, bracketed, ...evidence, players: resource.baseline.players, images };
+      return { ...log, view, tab, bracketed, ...evidence, players: run.resource.baseline.players, images };
     } catch (error) {
       throw await classifyCaptureError(error, {
-        generation, expired, resource, request: { log, view, tab, bracketed, player, supportName }, diag, readMemoryBeforeDeadline,
+        generation, expired: run.expired, resource: run.resource, request: { log, view, tab, bracketed, player, supportName }, diag, readMemoryBeforeDeadline,
       });
     } finally {
       clearTimeout(timer);
       settleDeadline();
       if (activeController === controller) activeController = null;
-      if (activeResource === resource) activeResource = null;
-      await handOffBrowser(resource, { succeeded, expired, generation });
+      if (activeResource === run.resource) activeResource = null;
+      await handOffBrowser(run.resource, { succeeded, expired: run.expired, generation });
     }
   }
 
