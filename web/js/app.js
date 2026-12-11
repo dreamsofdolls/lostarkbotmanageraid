@@ -27,8 +27,6 @@ import {
   setActiveLang,
   applyDomTranslations,
   t,
-  getRaidLabel,
-  getRaidSpecificModeLabel,
 } from "/sync/js/core/i18n.js";
 import {
   blockedKindForResponse,
@@ -54,6 +52,7 @@ import {
   filterRowsForSyncScope,
 } from "/sync/js/sync/encounter-query.js";
 import { computePreviewState } from "/sync/js/sync/preview-state.js";
+import { createPageView } from "/sync/js/page/view.js";
 import {
   createFileChangeMonitor,
   createLatestOnlyRunner,
@@ -115,14 +114,9 @@ const page = {
   sendInFlight: false,
 };
 const PRE_SEND_CHANGE_SETTLE_MS = 80;
-const COUNT_UP_MS = 650;
-const COUNT_STAGES = new Set(["ready", "syncing", "error"]);
 const DROP_STAGES = new Set(["empty", "restore", "problem", "ready", "nothing", "done", "error"]);
 // Drop stages whose well shows the text prompt, which can swap to the drag hint.
 const DROP_PROMPT_STAGES = new Set(["empty", "restore", "problem", "nothing"]);
-// The file time follows the page language, not the browser's, so it matches
-// the copy around it. "jp" is not a BCP 47 tag.
-const TIME_LOCALES = { vi: "vi-VN", jp: "ja-JP", en: "en-US" };
 
 class ApiError extends Error {
   constructor(status, message) {
@@ -153,125 +147,23 @@ function throwIfPreviewSuperseded(context, expectedSelection = page.selectionSer
 
 // ----- Stage rendering -----
 
-function reducedMotion() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function updateSyncButton() {
-  const current = stage.dataset.stage;
-  let labelKey = "sync.btn";
-  if (current === "syncing") labelKey = "sync.syncing";
-  else if (current === "error" && page.pendingJobId) labelKey = "sync.retry";
-  syncBtn.textContent = t(labelKey);
-  syncBtn.disabled = !(current === "ready" || current === "error")
-    || page.sendInFlight
-    || !previewRefreshRunner.isIdle()
-    || page.lastRenderedRevision?.writeVersion === 2
-    || (!page.pendingJobId && !(page.lastDeltas?.length > 0));
-}
-
-function setStage(next) {
-  if (!COUNT_STAGES.has(stage.dataset.stage) && COUNT_STAGES.has(next)) resetCount();
-  stage.dataset.stage = next;
-  well.disabled = !(next === "empty" || next === "restore" || next === "problem");
-  updateSyncButton();
-}
-
-// A Sync click, or a job waiting for its retry, owns the stage. A refresh
-// meanwhile only updates the preview data; the retry applies the stored job
-// and the re-read after it shows anything newer.
-function syncOwnsStage() {
-  return page.sendInFlight || page.pendingJobId !== null;
-}
-
-function setBusy(busy) {
-  stage.dataset.busy = busy ? "true" : "false";
-}
-
-function renderPromptText(titleKey, hintKey) {
-  promptTitle.textContent = t(titleKey);
-  promptHint.textContent = hintKey ? t(hintKey) : "";
-  // Restart the text fade so a swapped prompt reads as a new line.
-  promptFace.classList.remove("swap");
-  void promptFace.offsetWidth;
-  promptFace.classList.add("swap");
-}
-
-function showPrompt(titleKey, hintKey) {
-  page.currentPrompt = { titleKey, hintKey };
-  renderPromptText(titleKey, hintKey);
-}
-
-function resetCount() {
-  cancelAnimationFrame(page.countFrame);
-  page.shownCount = 0;
-  countEl.textContent = "0";
-}
-
-function showCount(target) {
-  cancelAnimationFrame(page.countFrame);
-  const from = page.shownCount;
-  page.shownCount = target;
-  if (from === target || reducedMotion()) {
-    countEl.textContent = String(target);
-    return;
-  }
-  const startedAt = performance.now();
-  const step = (now) => {
-    const progress = Math.min(1, (now - startedAt) / COUNT_UP_MS);
-    const eased = progress === 1 ? 1 : 1 - 2 ** (-10 * progress);
-    countEl.textContent = String(Math.round(from + (target - from) * eased));
-    if (progress < 1) page.countFrame = requestAnimationFrame(step);
-  };
-  page.countFrame = requestAnimationFrame(step);
-}
-
-function setStatus(tone, key, vars) {
-  statusEl.hidden = false;
-  statusEl.dataset.tone = tone;
-  statusEl.textContent = t(key, vars);
-}
-
-function clearStatus() {
-  statusEl.hidden = true;
-  statusEl.textContent = "";
-  delete statusEl.dataset.tone;
-}
-
-function renderFileLine(file, live) {
-  const time = new Date(file.lastModified)
-    .toLocaleTimeString(TIME_LOCALES[window.__artistLang], { hour: "2-digit", minute: "2-digit" });
-  fileMeta.textContent = t("file.updated", { time });
-  fileLine.dataset.live = live ? "live" : "static";
-}
-
-function renderConflictWarning(conflicts) {
-  if (conflicts.length === 0) {
-    warnEl.hidden = true;
-    warnEl.textContent = "";
-    return;
-  }
-  const [first] = conflicts;
-  let text = t("sync.conflict", {
-    char: first.charName,
-    raid: getRaidLabel(first.raidKey),
-    to: getRaidSpecificModeLabel(first.raidKey, first.modeKey),
-    from: getRaidSpecificModeLabel(first.raidKey, first.replacedModeKey),
-  });
-  if (conflicts.length > 1) text += ` ${t("sync.conflictMore", { n: conflicts.length - 1 })}`;
-  warnEl.textContent = text;
-  warnEl.hidden = false;
-}
-
-function showEmpty() {
-  setStage("empty");
-  showPrompt("well.drop", "well.dropHint");
-}
-
-function showProblem(problemKey) {
-  setStage("problem");
-  showPrompt(problemKey, `${problemKey}Hint`);
-}
+const {
+  updateSyncButton,
+  setStage,
+  syncOwnsStage,
+  setBusy,
+  renderPromptText,
+  showPrompt,
+  showCount,
+  setStatus,
+  clearStatus,
+  renderFileLine,
+  renderConflictWarning,
+  showEmpty,
+  showProblem,
+} = createPageView(page, {
+  stage, well, promptFace, promptTitle, promptHint, countEl, syncBtn, statusEl, fileLine, fileMeta, warnEl,
+}, { isPreviewIdle: () => previewRefreshRunner.isIdle() });
 
 // kind: noToken | malformed | expired | revoked | disabled
 function showBlocked(kind) {
