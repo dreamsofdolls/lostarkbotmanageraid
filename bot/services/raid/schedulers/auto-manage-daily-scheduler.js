@@ -22,7 +22,7 @@ const {
 const { createNonOverlappingIntervalRunner } = require("./scheduler-runner");
 const { normalizeName } = require("../../../utils/raid/common/shared");
 const { hasRosterAccounts } = require("../../../utils/user-doc");
-const { sleep } = require("../../../utils/async");
+const { sleep } = require("../../../utils/async/sleep");
 const {
   publishRaidProgressUpdated: defaultPublishRaidProgressUpdated,
 } = require("../../local-sync/core/apply-events");

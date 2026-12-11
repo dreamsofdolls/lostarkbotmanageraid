@@ -23,7 +23,7 @@ const {
   createSupportWhitelistForwarder,
 } = require("./forwarder");
 const { createProposalEvidenceCapturer } = require("./evidence-capture");
-const { sleep } = require("../../utils/async");
+const { sleep } = require("../../utils/async/sleep");
 
 const DEFAULT_CONFIG_CACHE_TTL_MS = 60_000;
 const DEFAULT_MAX_ENCOUNTERS_PER_PASS = 5;

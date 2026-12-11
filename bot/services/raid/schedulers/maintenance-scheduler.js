@@ -12,7 +12,7 @@ const {
   claimGuildState,
   sendClaimedPost,
 } = require("./guild-state-claim");
-const { sleep } = require("../../../utils/async");
+const { sleep } = require("../../../utils/async/sleep");
 const { isDuringArtistSleep, toLocalClock } = require("../../../utils/raid/schedule/artist-clock");
 
 const MAINTENANCE_POST_RETRY_DELAY_MS = 1_000;

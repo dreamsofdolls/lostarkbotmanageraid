@@ -8,7 +8,7 @@ const {
   BIBLE_REGION,
   BIBLE_REQUEST_TIMEOUT_MS,
 } = require("../../bible-endpoint");
-const { sleep } = require("../../../utils/async");
+const { sleep } = require("../../../utils/async/sleep");
 
 const BIBLE_USER_AGENT = "Mozilla/5.0 (compatible; LostArkRaidManageBot/1.0)";
 const DEFAULT_MAX_LOG_PAGES = 10;

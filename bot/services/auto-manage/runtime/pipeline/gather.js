@@ -22,7 +22,7 @@ const {
 const {
   isRosterMismatchError,
 } = require("../../bible/error-kinds");
-const { sleep } = require("../../../../utils/async");
+const { sleep } = require("../../../../utils/async/sleep");
 
 /**
  * Compose the auto-manage gather pipeline from its Bible and roster helpers.

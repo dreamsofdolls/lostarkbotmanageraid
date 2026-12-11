@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const { RAID_ORDER } = require("../domain/raid-catalog");
-const { sleep } = require("../utils/async");
+const { sleep } = require("../utils/async/sleep");
 
 const assignedRaidSchema = new mongoose.Schema(
   {},
