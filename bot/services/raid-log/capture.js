@@ -140,9 +140,8 @@ function createRaidLogCapture({
     if (resource) activeResource = resource;
     let succeeded = false;
     let expired = false;
-    let stage = "launch";
-    let clip;
-    let memoryAtScreenshot;
+    // Written as the capture runs; the catch reads it for the error stage and the crash diagnostic.
+    const diag = { stage: "launch" };
     const controller = new AbortController();
     activeController = controller;
     let rejectDeadline;
@@ -162,13 +161,12 @@ function createRaidLogCapture({
     }, Math.max(1, deadline - Date.now()));
     timer.unref?.();
     const readMemoryBeforeDeadline = () => Promise.race([readMemory(), deadlineReached]);
-    let memoryBefore;
     try {
-      memoryBefore = await readMemoryBeforeDeadline();
+      diag.memoryBefore = await readMemoryBeforeDeadline();
       await disposing;
       if (generation !== closeGeneration) throw new RaidLogError("unavailable");
       if (expired || Date.now() >= deadline) throw new RaidLogError("timeout");
-      if (resource && (resource.crashed || shouldReleaseBrowser(memoryBefore))) {
+      if (resource && (resource.crashed || shouldReleaseBrowser(diag.memoryBefore))) {
         const stale = resource;
         resource = null;
         if (activeResource === stale) activeResource = null;
@@ -242,7 +240,7 @@ function createRaidLogCapture({
           resource.baseline = null;
           resource.player = null;
           resource.navigations++;
-          stage = "navigation";
+          diag.stage = "navigation";
           const response = await resource.page.goto(log.url, { waitUntil: "domcontentloaded", timeout: 30_000 });
           if (!response?.ok()) {
             if (response?.status() === 429) {
@@ -278,12 +276,12 @@ function createRaidLogCapture({
         resource.baseline = await readEvidence(inspectDamagePage);
         if (resource.baseline.error) throw new RaidLogError(resource.baseline.error);
         if (needsTeamMetrics) {
-          stage = "team-metrics";
+          diag.stage = "team-metrics";
           resource.baseline.players = await collectTeamMetrics(page, resource.baseline.players, {
             logId: log.id, summary: resource.baseline.summary, log: logger, bracketed,
           });
           resource.hasTeamMetrics = true;
-          stage = "navigation";
+          diag.stage = "navigation";
         } else {
           resource.hasTeamMetrics = false;
         }
@@ -291,12 +289,12 @@ function createRaidLogCapture({
       // Detail builds thousands of chart/skill nodes. Reclaim the previous
       // view's temporary allocations before starting another render.
       if (player || resource.player) {
-        stage = "detail-memory";
+        diag.stage = "detail-memory";
         await page.requestGC();
         controller.signal.throwIfAborted();
       }
       if ((resource.player?.id || null) !== (player?.id || null)) {
-        stage = "player";
+        diag.stage = "player";
         if (resource.player) await returnToOverview(page);
         if (player) {
           const current = resource.baseline.players.find(entry => entry.id === player.id && entry.label === player.label);
@@ -309,14 +307,14 @@ function createRaidLogCapture({
         }
         resource.player = player;
       }
-      stage = tab;
+      diag.stage = tab;
       try {
         await selectCaptureTab(page, { tab, bracketed, player });
         await fitCaptureTables(page);
       } catch (error) {
         throw new RaidLogError("unavailable", error);
       }
-      stage = "assets";
+      diag.stage = "assets";
       await page.waitForFunction(captureAssetsReady, Boolean(player));
       await waitForCharts(page);
       await page.mouse.move(0, 0);
@@ -324,17 +322,17 @@ function createRaidLogCapture({
         ? await readEvidence(inspectPlayerPage, { player, playerCount: resource.baseline.playerCount, partyCount: resource.baseline.partyCount })
         : await readEvidence(inspectDamagePage, { expectedPlayers: resource.baseline.playerCount, expectedParties: resource.baseline.partyCount });
       if (evidence.error) throw new RaidLogError(evidence.error);
-      stage = "screenshot";
+      diag.stage = "screenshot";
       const filenameBase = `raid-log-${log.id}-${view}-${tab}-${bracketed ? "bracketed" : "normalized"}${player ? `-player-${player.id}` : ""}`;
       const images = [];
       let skipFrame = false;
       if (focusedSupportCapture) {
-        memoryAtScreenshot = await readMemoryBeforeDeadline();
+        diag.memoryAtScreenshot = await readMemoryBeforeDeadline();
         controller.signal.throwIfAborted();
         const focused = await captureFocusedSupportParty(page, supportName, { signal: controller.signal });
         controller.signal.throwIfAborted();
         if (focused) {
-          clip = focused.clip;
+          diag.clip = focused.clip;
           if (focused.buffer.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
           images.push({ buffer: focused.buffer, filename: `${filenameBase}-support.png`, clip: focused.clip });
           skipFrame = true;
@@ -342,16 +340,16 @@ function createRaidLogCapture({
       }
       if (images.length === 0) {
         for (const [index, region] of (player ? evidence.clips : [evidence[view]]).entries()) {
-          clip = region;
+          diag.clip = region;
           if (player) await page.requestGC();
-          memoryAtScreenshot = await readMemoryBeforeDeadline();
+          diag.memoryAtScreenshot = await readMemoryBeforeDeadline();
           controller.signal.throwIfAborted();
           // inspectDamagePage and inspectPlayerPage compute document coordinates
           // (+ scrollX / + scrollY), so fullPage: true keeps team clips aligned.
-          const screenshot = await page.screenshot({ clip, fullPage: true, type: "png", scale: "css", animations: "disabled" });
+          const screenshot = await page.screenshot({ clip: region, fullPage: true, type: "png", scale: "css", animations: "disabled" });
           controller.signal.throwIfAborted();
           if (screenshot.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
-          images.push({ buffer: screenshot, filename: `${filenameBase}${player ? `-${index === 0 ? "top" : "bottom"}` : ""}.png`, clip });
+          images.push({ buffer: screenshot, filename: `${filenameBase}${player ? `-${index === 0 ? "top" : "bottom"}` : ""}.png`, clip: region });
         }
       }
       // Capture both detail halves before disposing of the page. Reclaim
@@ -362,7 +360,7 @@ function createRaidLogCapture({
         await closeResource(resource);
       }
       if (!skipFrame) {
-        stage = "image-frame";
+        diag.stage = "image-frame";
         for (const image of images) {
           controller.signal.throwIfAborted();
           const buffer = await frameImage(image.buffer, image.clip, { signal: controller.signal });
@@ -380,25 +378,25 @@ function createRaidLogCapture({
     } catch (error) {
       if (generation !== closeGeneration) {
         const closed = new RaidLogError("unavailable", error);
-        closed.stage = stage;
+        closed.stage = diag.stage;
         throw closed;
       }
       if (expired || error.name === "TimeoutError") {
         const timeout = new RaidLogError("timeout", error);
-        timeout.stage = stage;
+        timeout.stage = diag.stage;
         throw timeout;
       }
       if ((resource?.crashed && !resource.closing) || /(?:Target|Page) crashed/i.test(`${error.message} ${error.cause?.message || ""}`)) {
         logger.warn(`[raid-log] browser_crashed ${JSON.stringify({
-          id: log.id, view, tab, bracketed, player: player?.label || supportName || "team", stage, clip, deviceScaleFactor: 1,
-          browserMode: "headless-shell", memoryBefore, memoryAtScreenshot,
+          id: log.id, view, tab, bracketed, player: player?.label || supportName || "team", stage: diag.stage, clip: diag.clip, deviceScaleFactor: 1,
+          browserMode: "headless-shell", memoryBefore: diag.memoryBefore, memoryAtScreenshot: diag.memoryAtScreenshot,
           memoryAfter: await readMemoryBeforeDeadline().catch(() => ({})), cause: error.cause?.message || error.message,
         })}`);
         const crashed = new RaidLogError("browser_crashed", error);
-        crashed.stage = stage;
+        crashed.stage = diag.stage;
         throw crashed;
       }
-      error.stage ??= stage;
+      error.stage ??= diag.stage;
       throw error;
     } finally {
       clearTimeout(timer);
