@@ -137,6 +137,35 @@ test("capturer captures G1 and G2 Party Buffs sequentially, stitches them, and u
   assert.equal(uploads[0].isPng, true);
 });
 
+test("capturer forwards remaining totalBudgetMs as timeoutMs to captureRaidLog on each gate", async () => {
+  let clock = 10_000;
+  const timeouts = [];
+  const capturer = createProposalEvidenceCapturer({
+    totalBudgetMs: 60_000,
+    nowFn: () => clock,
+    captureRaidLog: async (_url, options) => {
+      timeouts.push(options.timeoutMs);
+      clock += 42_000;
+      return { images: [{ buffer: makeSolidPng(300, 100, "#27272a") }] };
+    },
+    uploadProposalEvidence: async () => ({ uploaded: true, status: "attached" }),
+    readMemory: async () => ({}),
+    log: { log() {}, warn() {} },
+  });
+
+  const outcome = await capturer({
+    requestId: "44444444-4444-4444-8444-444444444444",
+    supportName: "BudgetSup",
+    raid: "Belgardin Hard",
+    gates: [
+      { gate: "G1", logsUrl: "https://lostark.bible/logs/g1" },
+      { gate: "G2", logsUrl: "https://lostark.bible/logs/g2" },
+    ],
+  });
+  assert.equal(outcome.ok, true);
+  assert.deepEqual(timeouts, [60_000, 18_000]);
+});
+
 test("capturer aborts immediately on HTTP 429 and uploads partial gate when one gate times out", async () => {
   const rateCalls = [];
   const rateCapturer = createProposalEvidenceCapturer({

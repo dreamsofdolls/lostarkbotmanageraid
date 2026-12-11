@@ -32,13 +32,27 @@ function unfilter(scanline, previous, channels) {
   const filter = scanline[0];
   if (filter > 4) throw new Error("Invalid PNG scanline filter");
   const pixels = scanline.subarray(1);
-  for (let index = 0; index < pixels.length && filter !== 0; index++) {
-    const left = index >= channels ? pixels[index - channels] : 0;
-    const up = previous[index];
-    const upperLeft = index >= channels ? previous[index - channels] : 0;
-    pixels[index] += filterPredictor(filter, left, up, upperLeft);
+  const len = pixels.length;
+  switch (filter) {
+    case 0:
+      return pixels;
+    case 1:
+      for (let i = channels; i < len; i++) pixels[i] += pixels[i - channels];
+      return pixels;
+    case 2:
+      for (let i = 0; i < len; i++) pixels[i] += previous[i];
+      return pixels;
+    case 3:
+      for (let i = 0; i < channels && i < len; i++) pixels[i] += previous[i] >> 1;
+      for (let i = channels; i < len; i++) pixels[i] += (pixels[i - channels] + previous[i]) >> 1;
+      return pixels;
+    default:
+      for (let i = 0; i < channels && i < len; i++) pixels[i] += previous[i];
+      for (let i = channels; i < len; i++) {
+        pixels[i] += paeth(pixels[i - channels], previous[i], previous[i - channels]);
+      }
+      return pixels;
   }
-  return pixels;
 }
 
 /**
@@ -152,7 +166,7 @@ async function frameCaptureImage(buffer, { width, height }, { signal } = {}) {
   header.writeUInt32BE(frameWidth, 0);
   header[9] = 6;
   const output = [PNG_SIGNATURE, pngChunk("IHDR", header), ...metadata];
-  await pipeline(Readable.from(compressed), createInflate(), padding, createDeflate(), new Writable({
+  await pipeline(Readable.from(compressed), createInflate(), padding, createDeflate({ level: 3 }), new Writable({
     write(chunk, encoding, callback) {
       output.push(pngChunk("IDAT", chunk));
       callback();

@@ -62,11 +62,20 @@ function formatClock(ms) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const VN_FIXED_UTC7_SINCE = Date.UTC(1975, 5, 13);
+const pad2 = n => (n < 10 ? `0${n}` : String(n));
+
 /**
  * @param {number} timestamp epoch ms
  * @returns {string} dd/MM HH:mm in Vietnam time, as the panel has always shown
  */
 function formatWhen(timestamp) {
+  const ms = Number(timestamp);
+  if (Number.isFinite(ms) && ms >= VN_FIXED_UTC7_SINCE) {
+    const d = new Date(ms + VN_OFFSET_MS);
+    return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+  }
   const parts = Object.fromEntries(WHEN.formatToParts(timestamp).map(part => [part.type, part.value]));
   return `${parts.day}/${parts.month} ${parts.hour}:${parts.minute}`;
 }

@@ -435,3 +435,15 @@ test("closed menus carry their facts: raid best parse, log figures, player icon 
   assert.deepEqual(players[1].emoji, { animated: false, name: "aeromancer", id: "111111111111111111" });
   assert.equal(players[2].emoji, undefined);
 });
+
+test("forged or disabled log controls reject before hitting logCatalog.verify", async () => {
+  const f = fixture();
+  await f.run();
+  f.events.length = 0;
+  // tab_prev is disabled on tab 0; forged raid/log values are not in the offered options.
+  await f.click(f.owner("tab_prev"));
+  await f.click(f.owner("raid", "forged-raid"));
+  await f.click(f.owner("log", "forged-log"));
+  assert.equal(f.events.filter(event => event === "verify").length, 0, "invalid clicks must not hit Bible");
+  assert.equal(captures(f).length, 0);
+});

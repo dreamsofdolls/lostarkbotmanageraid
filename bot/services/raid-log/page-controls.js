@@ -107,5 +107,5 @@ async function waitForCharts(page) {
 
 module.exports = {
   selectCaptureTab, fitCaptureTables, waitForCharts, setNormalized, returnToOverview,
-  bibleButton, waitForPartyTables, OVERVIEW_BUTTON,
+  bibleButton, waitForPartyTables, OVERVIEW_BUTTON, NORMALIZED_SWITCH,
 };

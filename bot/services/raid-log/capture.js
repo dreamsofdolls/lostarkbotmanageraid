@@ -112,6 +112,8 @@ function createRaidLogCapture({
   const queue = createRenderQueue({ maxPending });
   let warm;
   let activeResource = null;
+  let activeController = null;
+  let activeRun = Promise.resolve();
   let closeGeneration = 0;
   let idleTimer;
   let disposing = Promise.resolve();
@@ -142,12 +144,14 @@ function createRaidLogCapture({
     let clip;
     let memoryAtScreenshot;
     const controller = new AbortController();
+    activeController = controller;
     let rejectDeadline;
     let settleDeadline;
     const deadlineReached = new Promise((resolve, reject) => {
       settleDeadline = resolve;
       rejectDeadline = reject;
     });
+    deadlineReached.catch(() => {});
     const timer = setTimeout(() => {
       expired = true;
       const error = new RaidLogError("timeout");
@@ -161,10 +165,13 @@ function createRaidLogCapture({
     try {
       memoryBefore = await readMemoryBeforeDeadline();
       await disposing;
+      if (generation !== closeGeneration) throw new RaidLogError("unavailable");
       if (expired || Date.now() >= deadline) throw new RaidLogError("timeout");
       if (resource && (resource.crashed || shouldReleaseBrowser(memoryBefore))) {
-        await closeResource(resource);
+        const stale = resource;
         resource = null;
+        if (activeResource === stale) activeResource = null;
+        await closeResource(stale);
       }
       const focusedSupportCapture = Boolean(supportName && tab === "party_buffs" && !player);
       const needsTeamMetrics = !focusedSupportCapture;
@@ -272,7 +279,7 @@ function createRaidLogCapture({
         if (needsTeamMetrics) {
           stage = "team-metrics";
           resource.baseline.players = await collectTeamMetrics(page, resource.baseline.players, {
-            logId: log.id, summary: resource.baseline.summary, log: logger,
+            logId: log.id, summary: resource.baseline.summary, log: logger, bracketed,
           });
           resource.hasTeamMetrics = true;
           stage = "navigation";
@@ -364,11 +371,17 @@ function createRaidLogCapture({
         }
       }
       if (!resource.closing && shouldReleaseBrowser(await readMemoryBeforeDeadline())) await closeResource(resource);
+      if (generation !== closeGeneration) throw new RaidLogError("unavailable");
       controller.signal.throwIfAborted();
       if (Date.now() >= deadline) throw new RaidLogError("timeout");
       succeeded = true;
       return { ...log, view, tab, bracketed, ...evidence, players: resource.baseline.players, images };
     } catch (error) {
+      if (generation !== closeGeneration) {
+        const closed = new RaidLogError("unavailable", error);
+        closed.stage = stage;
+        throw closed;
+      }
       if (expired || error.name === "TimeoutError") {
         const timeout = new RaidLogError("timeout", error);
         timeout.stage = stage;
@@ -378,7 +391,7 @@ function createRaidLogCapture({
         logger.warn(`[raid-log] browser_crashed ${JSON.stringify({
           id: log.id, view, tab, bracketed, player: player?.label || supportName || "team", stage, clip, deviceScaleFactor: 1,
           browserMode: "headless-shell", memoryBefore, memoryAtScreenshot,
-          memoryAfter: await readMemoryBeforeDeadline(), cause: error.cause?.message || error.message,
+          memoryAfter: await readMemoryBeforeDeadline().catch(() => ({})), cause: error.cause?.message || error.message,
         })}`);
         const crashed = new RaidLogError("browser_crashed", error);
         crashed.stage = stage;
@@ -389,6 +402,7 @@ function createRaidLogCapture({
     } finally {
       clearTimeout(timer);
       settleDeadline();
+      if (activeController === controller) activeController = null;
       if (activeResource === resource) activeResource = null;
       if (succeeded && idleMs > 0 && !expired && generation === closeGeneration && !resource.crashed && !resource.closing) {
         warm = resource;
@@ -401,7 +415,7 @@ function createRaidLogCapture({
     }
   }
 
-  async function captureRaidLog(input, { view = "full", tab = "damage", bracketed = true, player = null, supportName = "", useCache = false, refresh = false } = {}) {
+  async function captureRaidLog(input, { view = "full", tab = "damage", bracketed = true, player = null, supportName = "", useCache = false, refresh = false, timeoutMs: requestTimeoutMs } = {}) {
     const log = parsePublicLogUrl(input);
     if (!["team", "full"].includes(view)) throw new RaidLogError("invalid_view");
     if (!Object.hasOwn(tabsForPlayer(player), tab) || typeof bracketed !== "boolean" || typeof supportName !== "string"
@@ -425,17 +439,25 @@ function createRaidLogCapture({
     const shared = (useCache || refresh) && pendingCaptures.get(key);
     if (shared && (!refresh || shared.refresh)) return { ...await shared.promise, cached: true };
     const started = Date.now();
-    const deadline = started + timeoutMs;
+    const effectiveTimeoutMs = Number.isFinite(requestTimeoutMs)
+      ? Math.max(1, Math.min(timeoutMs, Math.floor(requestTimeoutMs)))
+      : timeoutMs;
+    const deadline = started + effectiveTimeoutMs;
     const pending = { refresh };
     const capture = queue.run(async () => {
+      const runGeneration = closeGeneration;
       const queueMs = Date.now() - started;
       // Another queued request may already have rendered this exact view.
       const ready = fromCache();
       if (ready) return { ...ready, cached: true, queueMs };
       if (refresh) cache.invalidateLog(log.id);
-      const attempt = () => capturePage(log, {
-        view, tab, bracketed, player, supportName: focusedSupport, refresh,
-      }, deadline);
+      const attempt = () => {
+        const run = capturePage(log, {
+          view, tab, bracketed, player, supportName: focusedSupport, refresh,
+        }, deadline);
+        activeRun = run.catch(() => {});
+        return run;
+      };
       let result;
       try {
         result = await attempt();
@@ -445,7 +467,7 @@ function createRaidLogCapture({
         logger.warn(`[raid-log] retrying capture once after browser crash id=${log.id} view=${view}`);
         result = await attempt();
       }
-      if (useCache) cache.set(key, result);
+      if (useCache && runGeneration === closeGeneration) cache.set(key, result);
       return { ...result, queueMs };
     }, deadline, () => {
       // Only an accepted refresh separates new requests from older captures.
@@ -459,20 +481,25 @@ function createRaidLogCapture({
     try { return await capture; }
     finally { if (pendingCaptures.get(key) === pending) pendingCaptures.delete(key); }
   }
-  captureRaidLog.close = () => {
+  captureRaidLog.close = async () => {
     closeGeneration++;
     clearTimeout(idleTimer);
     cache.clear();
     assets.clear();
+    const controller = activeController;
+    if (controller && !controller.signal.aborted) {
+      controller.abort(new RaidLogError("unavailable"));
+    }
     const idleResource = warm;
     warm = null;
     const inFlightResource = activeResource;
-    const closings = [];
+    const closings = [activeRun];
     if (idleResource) closings.push(closeResource(idleResource));
     if (inFlightResource && inFlightResource !== idleResource) {
       closings.push(closeResource(inFlightResource));
     }
-    return closings.length > 0 ? Promise.all(closings).then(() => {}) : disposing;
+    await Promise.all(closings);
+    await disposing;
   };
   return captureRaidLog;
 }

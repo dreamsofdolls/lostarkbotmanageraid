@@ -1187,3 +1187,109 @@ test("missing/invalid names reject privately before lookup and private character
     assert.doesNotMatch(noticeText(fixture.calls.at(-1)[1]), /raid-log\./);
   }
 });
+
+test("closing capture during image framing aborts framing and never repopulates the cleared cache", async () => {
+  const fake = fakeBrowser();
+  let frameSignal;
+  let releaseFrame;
+  let enteredFrame;
+  let frameCalls = 0;
+  const framingStarted = new Promise(resolve => { enteredFrame = resolve; });
+  const capture = createRaidLogCapture({
+    ...fake,
+    idleMs: 0,
+    frameImage: async (buffer, _clip, { signal }) => {
+      frameSignal = signal;
+      if (++frameCalls === 1) {
+        enteredFrame();
+        await new Promise(resolve => { releaseFrame = resolve; });
+      }
+      return buffer;
+    },
+  });
+  const first = capture(URL, { useCache: true });
+  await framingStarted;
+  const closing = capture.close();
+  assert.equal(frameSignal.aborted, true, "close() must abort active framing signal");
+  releaseFrame();
+  await assert.rejects(first, { code: "unavailable" });
+  await closing;
+  // A follow-up capture must not receive a stale cached entry written after close().
+  const after = await capture(URL, { useCache: true });
+  assert.equal(after.cached, undefined);
+  assert.equal(fake.state.navigations, 2);
+  await capture.close();
+});
+
+test("closing capture waits for an in-flight browser launch to finish and close Chromium", async () => {
+  const fake = fakeBrowser();
+  let launchStarted;
+  let releaseLaunch;
+  const launched = new Promise(resolve => { launchStarted = resolve; });
+  const capture = createRaidLogCapture({
+    ...fake,
+    idleMs: 45_000,
+    launchBrowser: async options => {
+      launchStarted();
+      await new Promise(resolve => { releaseLaunch = resolve; });
+      return fake.launchBrowser(options);
+    },
+  });
+  const pending = capture(URL);
+  await launched;
+  let closeResolved = false;
+  const closing = capture.close().then(() => { closeResolved = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(closeResolved, false, "close() must not resolve before an in-flight launch settles");
+  releaseLaunch();
+  await assert.rejects(pending, { code: "unavailable" });
+  await closing;
+  assert.equal(fake.state.closed, 1, "browser launched during close() must be closed before close() resolves");
+});
+
+test("a readMemory error inside the browser crash handler still classifies and retries browser_crashed", async () => {
+  let attempts = 0;
+  let memoryCalls = 0;
+  const instances = [];
+  const capture = createRaidLogCapture({
+    idleMs: 0,
+    log: silentLog,
+    readMemory: async () => {
+      memoryCalls++;
+      // Succeed on initial pre-check and screenshot check, fail on catch memoryAfter read.
+      if (memoryCalls === 3) throw new Error("cgroup read failed");
+      return { max: "max" };
+    },
+    launchBrowser: async options => {
+      attempts++;
+      const fake = fakeBrowser({
+        screenshotError: attempts === 1 ? new Error("Page crashed") : null,
+      });
+      instances.push(fake);
+      return fake.launchBrowser(options);
+    },
+  });
+  const result = await capture(URL);
+  assert.equal(attempts, 2, "must still retry once on browser_crashed even if memoryAfter read fails");
+  assert.equal(result.images.length, 1);
+  assert.equal(instances[0].state.closed, 1);
+  assert.equal(instances[1].state.closed, 1);
+});
+
+test("per-request timeoutMs caps capture deadline without exceeding the service default", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
+  let enteredNav;
+  const navStarted = new Promise(resolve => { enteredNav = resolve; });
+  const fake = fakeBrowser({ holdNavigation: true, onNavigate: enteredNav });
+  const capture = createRaidLogCapture({ ...fake, timeoutMs: 60_000 });
+  let settled = false;
+  const rejected = assert.rejects(capture(URL, { timeoutMs: 25 }), { code: "timeout" })
+    .then(() => { settled = true; });
+  await navStarted;
+  t.mock.timers.tick(25);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(settled, true, "capture must time out at the per-request 25ms cap, not 60s");
+  await rejected;
+  assert.equal(fake.state.closed, 1);
+  await capture.close();
+});

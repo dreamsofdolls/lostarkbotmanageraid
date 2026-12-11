@@ -42,7 +42,7 @@ function createRecentRaidLogs({
   function candidatesOf(accounts = []) {
     const characters = accounts.flatMap(account => (account.characters || [])
       .filter(character => String(getCharacterName(character)).trim()));
-    characters.sort((a, b) => b.itemLevel - a.itemLevel);
+    characters.sort((a, b) => (Number(b.itemLevel) || 0) - (Number(a.itemLevel) || 0));
     // Legacy/corrupt rosters can hold the same character under two accounts.
     // Keep the highest-iLvl copy before applying the cap so it consumes one
     // Bible request and cannot displace another real character.
@@ -64,13 +64,21 @@ function createRecentRaidLogs({
     };
   }
 
+  async function fetchMatchedProfile(name, signal) {
+    const profile = await client.fetchBibleCharacterProfileWithLimiter(name, { signal });
+    if (profile?.name && normalizeCharacterName(profile.name) !== normalizeCharacterName(name)) {
+      throw new RaidLogError("character_mismatch");
+    }
+    return profile;
+  }
+
   async function logsOf(character, signal) {
     const { name } = character;
     let { serial, cid, rid, className } = character;
     signal.throwIfAborted();
     const usedCachedMeta = Boolean(serial && cid && rid);
     if (!usedCachedMeta) {
-      const profile = await client.fetchBibleCharacterProfileWithLimiter(name, { signal });
+      const profile = await fetchMatchedProfile(name, signal);
       ({ sn: serial, cid, rid } = profile);
       className = profile.className || className;
     }
@@ -82,7 +90,7 @@ function createRecentRaidLogs({
       if (!usedCachedMeta || !isRosterMismatchError(error)) throw error;
       log.warn(`[raid-log] recent logs refreshing stale Bible ids for ${name}: ${error.message}`);
       signal.throwIfAborted();
-      const profile = await client.fetchBibleCharacterProfileWithLimiter(name, { signal });
+      const profile = await fetchMatchedProfile(name, signal);
       ({ sn: serial, cid, rid } = profile);
       className = profile.className || className;
       signal.throwIfAborted();
@@ -148,15 +156,19 @@ function createRecentRaidLogs({
         }
       }
     });
+    work.catch(() => {});
     let timer;
     let timedOut;
     try {
       timedOut = await Promise.race([
         work.then(() => false),
-        new Promise(resolve => { timer = setTimeout(() => {
-          controller.abort(new DOMException("Recent logs deadline exceeded", "TimeoutError"));
-          resolve(true);
-        }, deadlineMs); }),
+        new Promise(resolve => {
+          timer = setTimeout(() => {
+            controller.abort(new DOMException("Recent logs deadline exceeded", "TimeoutError"));
+            resolve(true);
+          }, deadlineMs);
+          timer.unref?.();
+        }),
       ]);
     } finally { clearTimeout(timer); }
     // An empty successful read cannot establish that the failed characters have no logs.
@@ -164,7 +176,9 @@ function createRecentRaidLogs({
       throw failures.find(error => raidLogErrorCode(error) === "rate_limited") || failures[0];
     }
     if (!gathered.length && timedOut) throw new RaidLogError("timeout");
-    const entries = [...gathered].sort((a, b) => b.timestamp - a.timestamp);
+    const entries = [...gathered].sort((a, b) => b.timestamp - a.timestamp
+      || a.id.localeCompare(b.id)
+      || a.character.localeCompare(b.character));
     const value = {
       entries: entries.slice(0, MAX_ENTRIES), private: [...privateNames].sort((a, b) => a.localeCompare(b)),
       characters, logs: entries.length, capped, timedOut,

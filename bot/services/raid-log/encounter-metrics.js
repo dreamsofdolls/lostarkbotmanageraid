@@ -50,19 +50,35 @@ function syntaxError() {
   return new SyntaxError("Invalid embedded encounter data");
 }
 
+const ASCII_IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const BARE_INT = /^(?:0|[1-9]\d*)$/;
+const JSON5_PRIMITIVE = /^(?:true|false|null|[+-]?(?:Infinity|NaN|0[xX][0-9a-fA-F]+|(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?))$/;
+
+function isWhitespace(source, index) {
+  const code = source.charCodeAt(index);
+  if (code <= 32) return code === 32 || code === 9 || code === 10 || code === 13 || code === 11 || code === 12;
+  if (code < 128) return false;
+  return code === 0x00a0 || code === 0xfeff || /[\s\u00a0\ufeff]/u.test(source[index]);
+}
+
+function isLineTerminator(code) {
+  return code === 10 || code === 13 || code === 0x2028 || code === 0x2029;
+}
+
 // Keep large non-support payloads as source ranges. JSON5 parses only the
 // identity and contribution scalars needed for the public figures.
 function skipTrivia(source, start, limit) {
   let index = start;
   while (index < limit) {
-    if (/[\s\u00a0\ufeff]/u.test(source[index])) { index++; continue; }
-    if (source[index] !== "/") break;
-    if (source[index + 1] === "/") {
+    if (isWhitespace(source, index)) { index++; continue; }
+    if (source.charCodeAt(index) !== 47) break;
+    const next = source.charCodeAt(index + 1);
+    if (next === 47) {
       index += 2;
-      while (index < limit && !/[\n\r\u2028\u2029]/u.test(source[index])) index++;
+      while (index < limit && !isLineTerminator(source.charCodeAt(index))) index++;
       continue;
     }
-    if (source[index + 1] === "*") {
+    if (next === 42) {
       const end = source.indexOf("*/", index + 2);
       if (end < 0 || end >= limit) throw syntaxError();
       index = end + 2;
@@ -74,119 +90,124 @@ function skipTrivia(source, start, limit) {
 }
 
 function quotedEnd(source, start, limit) {
-  const quote = source[start];
+  const quote = source.charCodeAt(start);
   for (let index = start + 1; index < limit; index++) {
-    const char = source[index];
-    if (char === quote) return index + 1;
-    if (char === "\n" || char === "\r") throw syntaxError();
-    if (char === "\\") {
+    const code = source.charCodeAt(index);
+    if (code === quote) return index + 1;
+    if (code === 10 || code === 13) throw syntaxError();
+    if (code === 92) {
       index++;
       if (index >= limit) throw syntaxError();
-      const escaped = source[index];
-      if (/[1-9]/.test(escaped) || (escaped === "0" && /\d/.test(source[index + 1]))) throw syntaxError();
-      if (escaped === "x" || escaped === "u") {
-        const digits = escaped === "x" ? 2 : 4;
+      const escaped = source.charCodeAt(index);
+      if ((escaped >= 49 && escaped <= 57) || (escaped === 48 && source.charCodeAt(index + 1) >= 48 && source.charCodeAt(index + 1) <= 57)) {
+        throw syntaxError();
+      }
+      if (escaped === 120 || escaped === 117) {
+        const digits = escaped === 120 ? 2 : 4;
         for (let offset = 1; offset <= digits; offset++) {
-          if (!/[0-9a-f]/i.test(source[index + offset])) throw syntaxError();
+          const hex = source.charCodeAt(index + offset);
+          if (!((hex >= 48 && hex <= 57) || (hex >= 65 && hex <= 70) || (hex >= 97 && hex <= 102))) throw syntaxError();
         }
         index += digits;
-      } else if (escaped === "\r" && source[index + 1] === "\n") index++;
+      } else if (escaped === 13 && source.charCodeAt(index + 1) === 10) index++;
     }
   }
   throw syntaxError();
 }
 
 function compositeEnd(source, start, limit) {
-  const closing = [source[start] === "{" ? "}" : "]"];
+  const closing = [source.charCodeAt(start) === 123 ? 125 : 93];
   for (let index = start + 1; index < limit; index++) {
-    const char = source[index];
-    if (char === '"' || char === "'") { index = quotedEnd(source, index, limit) - 1; continue; }
-    if (char === "/" && (source[index + 1] === "/" || source[index + 1] === "*")) {
+    const code = source.charCodeAt(index);
+    if (code === 34 || code === 39) { index = quotedEnd(source, index, limit) - 1; continue; }
+    if (code === 47 && (source.charCodeAt(index + 1) === 47 || source.charCodeAt(index + 1) === 42)) {
       index = skipTrivia(source, index, limit) - 1;
       continue;
     }
-    if (char === "{" || char === "[") closing.push(char === "{" ? "}" : "]");
-    else if (char === "}" || char === "]") {
-      if (closing.pop() !== char) throw syntaxError();
+    if (code === 123 || code === 91) closing.push(code === 123 ? 125 : 93);
+    else if (code === 125 || code === 93) {
+      if (closing.pop() !== code) throw syntaxError();
       if (!closing.length) return index + 1;
     }
   }
   throw syntaxError();
 }
 
-function valueEnd(source, start, limit) {
+function valueEnd(source, start, limit, validated = false) {
   const index = skipTrivia(source, start, limit);
-  const char = source[index];
-  if (char === '"' || char === "'") return quotedEnd(source, index, limit);
-  if (char === "{" || char === "[") return compositeEnd(source, index, limit);
+  const code = source.charCodeAt(index);
+  if (code === 34 || code === 39) return quotedEnd(source, index, limit);
+  if (code === 123 || code === 91) return compositeEnd(source, index, limit);
   let end = index;
-  while (end < limit && !/[\s,}\]\u00a0\ufeff]/u.test(source[end])) {
-    if (source[end] === "/") break;
+  while (end < limit) {
+    const ch = source.charCodeAt(end);
+    if (ch === 44 || ch === 125 || ch === 93 || ch === 47 || isWhitespace(source, end)) break;
     end++;
   }
   if (end === index) throw syntaxError();
-  JSON5.parse(source.slice(index, end));
+  if (!validated && !JSON5_PRIMITIVE.test(source.slice(index, end))) throw syntaxError();
   return end;
 }
 
 function propertyName(source, start, limit) {
-  if (source[start] === '"' || source[start] === "'") {
+  const first = source.charCodeAt(start);
+  if (first === 34 || first === 39) {
     const end = quotedEnd(source, start, limit);
     return { name: JSON5.parse(source.slice(start, end)), end };
   }
   let end = start;
-  while (end < limit && !/[\s:\u00a0\ufeff]/u.test(source[end])) {
-    if (source[end] === "/") break;
+  while (end < limit) {
+    const ch = source.charCodeAt(end);
+    if (ch === 58 || ch === 47 || isWhitespace(source, end)) break;
     end++;
   }
   if (end === start) throw syntaxError();
   const bareName = source.slice(start, end);
-  // JavaScript accepts bare integer keys; JSON5 accepts only identifiers.
-  if (/^(?:0|[1-9]\d*)$/.test(bareName)) return { name: bareName, end };
+  if (ASCII_IDENT.test(bareName) || BARE_INT.test(bareName)) return { name: bareName, end };
   const holder = JSON5.parse("{" + bareName + ":null}");
   return { name: Object.keys(holder)[0], end };
 }
 
 function validateValue(source, start, limit) {
   let index = skipTrivia(source, start, limit);
-  const opening = source[index];
-  if (opening === '"' || opening === "'") return quotedEnd(source, index, limit);
-  if (opening !== "{" && opening !== "[") return valueEnd(source, index, limit);
-  const closing = opening === "{" ? "}" : "]";
+  const opening = source.charCodeAt(index);
+  if (opening === 34 || opening === 39) return quotedEnd(source, index, limit);
+  if (opening !== 123 && opening !== 91) return valueEnd(source, index, limit, false);
+  const closing = opening === 123 ? 125 : 93;
   index = skipTrivia(source, index + 1, limit);
-  while (index < limit && source[index] !== closing) {
-    if (opening === "{") {
+  while (index < limit && source.charCodeAt(index) !== closing) {
+    if (opening === 123) {
       const property = propertyName(source, index, limit);
       index = skipTrivia(source, property.end, limit);
-      if (source[index++] !== ":") throw syntaxError();
+      if (source.charCodeAt(index++) !== 58) throw syntaxError();
     }
     index = validateValue(source, index, limit);
     index = skipTrivia(source, index, limit);
-    if (source[index] === closing) return index + 1;
-    if (source[index++] !== ",") throw syntaxError();
+    if (source.charCodeAt(index) === closing) return index + 1;
+    if (source.charCodeAt(index++) !== 44) throw syntaxError();
     index = skipTrivia(source, index, limit);
   }
-  if (source[index] !== closing) throw syntaxError();
+  if (source.charCodeAt(index) !== closing) throw syntaxError();
   return index + 1;
 }
 
 function objectProperties(source, range) {
   const start = skipTrivia(source, range.start, range.end);
-  if (source[start] !== "{") return null;
-  const end = source[range.end - 1] === "}" ? range.end : compositeEnd(source, start, range.end);
+  if (source.charCodeAt(start) !== 123) return null;
+  const end = source.charCodeAt(range.end - 1) === 125 ? range.end : compositeEnd(source, start, range.end);
   if (end !== range.end && skipTrivia(source, end, range.end) !== range.end) throw syntaxError();
   const properties = new Map();
   let index = skipTrivia(source, start + 1, end - 1);
   while (index < end - 1) {
     const property = propertyName(source, index, end - 1);
     index = skipTrivia(source, property.end, end - 1);
-    if (source[index++] !== ":") throw syntaxError();
+    if (source.charCodeAt(index++) !== 58) throw syntaxError();
     const valueStart = skipTrivia(source, index, end - 1);
-    const valueFinish = valueEnd(source, valueStart, end - 1);
+    const valueFinish = valueEnd(source, valueStart, end - 1, true);
     properties.set(property.name, { start: valueStart, end: valueFinish });
     index = skipTrivia(source, valueFinish, end - 1);
     if (index === end - 1) break;
-    if (source[index++] !== ",") throw syntaxError();
+    if (source.charCodeAt(index++) !== 44) throw syntaxError();
     index = skipTrivia(source, index, end - 1);
   }
   return properties;
@@ -194,17 +215,17 @@ function objectProperties(source, range) {
 
 function arrayValues(source, range) {
   const start = skipTrivia(source, range.start, range.end);
-  if (source[start] !== "[") return null;
-  const end = source[range.end - 1] === "]" ? range.end : compositeEnd(source, start, range.end);
+  if (source.charCodeAt(start) !== 91) return null;
+  const end = source.charCodeAt(range.end - 1) === 93 ? range.end : compositeEnd(source, start, range.end);
   if (end !== range.end && skipTrivia(source, end, range.end) !== range.end) throw syntaxError();
   const values = [];
   let index = skipTrivia(source, start + 1, end - 1);
   while (index < end - 1) {
-    const valueFinish = valueEnd(source, index, end - 1);
+    const valueFinish = valueEnd(source, index, end - 1, true);
     values.push({ start: index, end: valueFinish });
     index = skipTrivia(source, valueFinish, end - 1);
     if (index === end - 1) break;
-    if (source[index++] !== ",") throw syntaxError();
+    if (source.charCodeAt(index++) !== 44) throw syntaxError();
     index = skipTrivia(source, index, end - 1);
   }
   return values;

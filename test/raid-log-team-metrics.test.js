@@ -93,3 +93,28 @@ test("legacy logs read team figures once without waiting for an absent percentil
   assert.deepEqual(players[0].badges.normalized, []);
   assert.deepEqual(players.map(player => player.buffedShare), [null, 31.8, 14.3]);
 });
+
+test("collectTeamMetrics minimizes percentile switch clicks when starting or ending in Normalized", async () => {
+  const countClicks = async (startNormalized, bracketed) => {
+    let clicks = 0;
+    const { page, state } = fakePage({ startNormalized });
+    const origLocator = page.locator;
+    page.locator = (...args) => {
+      const loc = origLocator(...args);
+      return {
+        filter: (...fArgs) => {
+          const filtered = loc.filter(...fArgs);
+          return {
+            click: async () => { clicks++; return filtered.click(); },
+          };
+        },
+      };
+    };
+    const players = await collectTeamMetrics(page, PLAYERS, { ...options, bracketed });
+    assert.deepEqual(players[0].badges, { bracketed: [99], normalized: [98] });
+    return { clicks, endedNormalized: state.normalized };
+  };
+  assert.deepEqual(await countClicks(true, true), { clicks: 1, endedNormalized: false });
+  assert.deepEqual(await countClicks(false, false), { clicks: 1, endedNormalized: true });
+  assert.deepEqual(await countClicks(false, true), { clicks: 2, endedNormalized: false });
+});

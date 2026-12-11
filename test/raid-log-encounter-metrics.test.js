@@ -101,6 +101,10 @@ test("mismatched and incomplete encounter containers fail closed", () => {
     "{id:'public-log',encounter:{entityList:[{name:'Paladin #1'}",
     "{broken:{foo bar},id:'public-log',encounter:{entityList:[]}}",
     "{id:'public-log',encounter:{entityList:[{junk:{foo bar},name:'Paladin #1',class:'Paladin',entityType:'PLAYER',skills:{}}]}}",
+    "{id:'public-log',bad:01,encounter:{entityList:[]}}",
+    "{id:'public-log',bad:1e,encounter:{entityList:[]}}",
+    "{id:'public-log',bad:0x,encounter:{entityList:[]}}",
+    "{id:'public-log',bad:.,encounter:{entityList:[]}}",
   ]) {
     assert.throws(() => supportSharesFromEncounter(literal, options), SyntaxError);
   }

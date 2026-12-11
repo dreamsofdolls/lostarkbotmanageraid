@@ -207,7 +207,11 @@ function createRaidLogCommand({
         next => interaction.editReply(buildRecentView(next, builders)));
     } catch (error) {
       // Put the card the loading card replaced back, controls included, before the notice.
-      await interaction.editReply(state.stage === "recent" ? buildRecentView(state, builders) : buildLogPicker(state, builders));
+      await interaction.editReply(state.stage === "recent" ? buildRecentView(state, builders) : buildLogPicker(state, builders))
+        .catch(restoreError => {
+          log.warn(`[raid-log] recent card restore failed: ${restoreError.message}`);
+        });
+      error.cardRestored = true;
       throw error;
     }
   }
@@ -228,7 +232,9 @@ function createRaidLogCommand({
 
   function stepTab(state, direction) {
     const tabs = Object.keys(tabsForPlayer(state.player, state.result));
-    return { tab: tabs[tabs.indexOf(state.tab) + direction] };
+    const nextIndex = tabs.indexOf(state.tab) + direction;
+    if (nextIndex < 0 || nextIndex >= tabs.length) throw new RaidLogError("invalid_selection");
+    return { tab: tabs[nextIndex] };
   }
   const viewSelections = {
     bracketed: state => ({ bracketed: !state.bracketed }),
@@ -239,12 +245,15 @@ function createRaidLogCommand({
     player: (state, value) => ({ player: state.result.players?.find(entry => entry.id === value) || null, tab: "damage" }),
   };
 
-  // The session fields a log-panel control changes.
-  async function applySelection(state, action, value) {
-    const control = buildLogComponents(state).flatMap(row => row.toJSON().components)
+  function validateLogControl(components, action, value) {
+    const control = components.flatMap(row => row.toJSON().components)
       .find(component => component.custom_id.endsWith(`:${action}`));
     if (!control || control.disabled) throw new RaidLogError("invalid_selection");
     if (control.options) requireOption(control.options, value);
+  }
+
+  // The session fields a log-panel control changes.
+  async function applySelection(state, action, value) {
     if (Object.hasOwn(viewSelections, action)) return viewSelections[action](state, value);
     if (value === "__refresh") {
       const catalog = await logCatalog.refresh(state.catalog);
@@ -267,8 +276,9 @@ function createRaidLogCommand({
     return changes;
   }
 
-  async function changeView(interaction, state, action) {
+  async function changeView(interaction, state, action, currentComponents) {
     const value = interaction.values?.[0];
+    validateLogControl(currentComponents || buildLogComponents(state), action, value);
     // Refresh re-reads the log list itself, so it skips the separate privacy check.
     const refreshing = action === "raid" && value === "__refresh";
     if (!refreshing) await logCatalog.verify(state.catalog);
@@ -306,19 +316,21 @@ function createRaidLogCommand({
     const started = now();
     let waitingShown = false;
     let completed = false;
+    let currentComponents;
     try {
       if (action !== "search") {
         // Acknowledge and show progress in one request, before any DB/Bible work.
         // The card's controls stay locked until the result replaces them.
+        currentComponents = cardComponents(state);
         const waiting = `${t("raid-log.waiting", state.lang)}\n-# ${t("raid-log.waitingHint", state.lang)}`;
         await interaction.update({
           content: waiting,
-          components: buildWaitingComponents(cardComponents(state), interaction),
+          components: buildWaitingComponents(currentComponents, interaction),
           allowedMentions: { parse: [] },
         });
         waitingShown = true;
       }
-      await stages[state.stage](interaction, state, action);
+      await stages[state.stage](interaction, state, action, currentComponents);
       completed = true;
     } catch (error) {
       const code = raidLogErrorCode(error);
@@ -333,9 +345,11 @@ function createRaidLogCommand({
         });
       } else {
         // The session stayed on the card it showed, so its controls come back as they were.
-        if (waitingShown) await interaction.editReply({ content: null, components: cardComponents(state) }).catch(cleanupError => {
-          log.warn(`[raid-log] waiting notice cleanup: ${cleanupError.message}`);
-        });
+        if (waitingShown && !error.cardRestored) {
+          await interaction.editReply({ content: null, components: currentComponents || cardComponents(state) }).catch(cleanupError => {
+            log.warn(`[raid-log] waiting notice cleanup: ${cleanupError.message}`);
+          });
+        }
         const payload = {
           embeds: [buildRaidLogNotice(code, { EmbedBuilder, lang: state.lang, logUrl: error.logUrl })],
           flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] },

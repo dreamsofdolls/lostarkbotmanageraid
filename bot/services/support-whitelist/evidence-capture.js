@@ -194,12 +194,14 @@ function createProposalEvidenceCapturer({
           break;
         }
         try {
+          const remainingMs = Math.max(1, deadline - nowFn());
           const result = await captureRaidLog(entry.logsUrl.trim(), {
             view: "team",
             tab: "party_buffs",
             bracketed: true,
             supportName: job.supportName || "",
             useCache: false,
+            timeoutMs: remainingMs,
           });
           const buffer = result?.images?.[0]?.buffer;
           if (Buffer.isBuffer(buffer) && buffer.length > 0) {

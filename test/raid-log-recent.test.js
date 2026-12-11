@@ -336,3 +336,55 @@ test("stale cached Bible ids that fail with HTTP 400 roster mismatch refresh pro
   assert.deepEqual(result.entries.map(entry => entry.id), ["fresh-1"]);
   assert.equal(warnings.length, 1);
 });
+
+test("missing or non-numeric itemLevel does not corrupt top-24 candidate ordering", async () => {
+  const characters = [
+    character("NoIlvlA", { itemLevel: undefined }),
+    character("NoIlvlB", { itemLevel: null }),
+    ...Array.from({ length: 12 }, (_, i) => character(`Low${i}`, { itemLevel: 1600 + i })),
+    ...Array.from({ length: 15 }, (_, i) => character(`High${i}`, { itemLevel: 1700 + i })),
+  ];
+  const f = fixture();
+  await f.recent.load("owner", [{ accountName: "Main", characters }]);
+  const queried = new Set(f.calls.map(call => call[1]));
+  assert.equal(queried.size, 24);
+  for (let i = 0; i < 15; i++) {
+    assert.ok(queried.has(`High${i}`), `High${i} must not be displaced by NaN itemLevel`);
+  }
+  assert.ok(!queried.has("NoIlvlA"));
+  assert.ok(!queried.has("NoIlvlB"));
+});
+
+test("profile name mismatch fails before fetching logs and same-timestamp ties stay deterministic", async () => {
+  let logCalls = 0;
+  const recent = createRecentRaidLogs({
+    log: silentLog,
+    client: {
+      fetchBibleCharacterProfileWithLimiter: async () => ({ sn: "sn-other", cid: 1, rid: 2, name: "DifferentChar", className: "Bard" }),
+      fetchBibleLogsWithLimiter: async () => { logCalls++; return []; },
+    },
+  });
+  await assert.rejects(
+    recent.load("owner", [{ characters: [{ name: "RequestedChar", class: "Bard", itemLevel: 1760 }] }]),
+    { code: "character_mismatch" }
+  );
+  assert.equal(logCalls, 0, "mismatched profile must not issue a second Bible logs request");
+
+  // Deterministic tie-breaking when two characters share the exact same fight timestamp regardless of return order.
+  const makeTieFixture = async (slowName) => {
+    const f = fixture({
+      held: [slowName],
+      rowsByName: {
+        Alpha: [bibleRow("log-same", "Alpha", NOW)],
+        Beta: [bibleRow("log-same", "Beta", NOW)],
+      },
+    });
+    const pending = f.recent.load("owner", [{ characters: [character("Alpha", { itemLevel: 1780 }), character("Beta", { itemLevel: 1770 })] }]);
+    await new Promise(resolve => setImmediate(resolve));
+    f.release(slowName);
+    return (await pending).entries.map(e => `${e.id}:${e.character}`);
+  };
+  const orderA = await makeTieFixture("Alpha");
+  const orderB = await makeTieFixture("Beta");
+  assert.deepEqual(orderA, orderB, "identical timestamps must sort deterministically regardless of fetch arrival order");
+});

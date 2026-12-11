@@ -163,7 +163,14 @@ function pagedChoices(choices, page, lang, size = PAGE_SIZE) {
 
 function raidOptions(state, support) {
   const raids = new Map();
-  for (const entry of state.catalog.logs) raids.set(entry.raidKey, [...(raids.get(entry.raidKey) || []), entry]);
+  for (const entry of state.catalog.logs) {
+    let list = raids.get(entry.raidKey);
+    if (!list) {
+      list = [];
+      raids.set(entry.raidKey, list);
+    }
+    list.push(entry);
+  }
   const options = [...raids].map(([raidKey, logs]) => {
     const percents = logs.map(entry => headlinePercent(entry, support, state.bracketed)).filter(percent => percent !== null);
     const best = percents.length ? Math.max(...percents) : null;
@@ -250,9 +257,9 @@ function buildLogComponents(state, disabled = false) {
     .setCustomId(id(action)).setPlaceholder(t(`raid-log.controls.${placeholder}`, state.lang)).setDisabled(disabled).addOptions(options));
   return [
     new ActionRowBuilder().addComponents(
-      button("tab_prev").setEmoji("◀️").setDisabled(disabled || tabIndex === 0),
+      button("tab_prev").setEmoji("◀️").setDisabled(disabled || tabIndex <= 0),
       button("tab_label").setEmoji(TAB_EMOJI[state.tab]).setLabel(`${tabs[state.tab]} · ${tabIndex + 1}/${tabKeys.length}`).setDisabled(true),
-      button("tab_next").setEmoji("▶️").setDisabled(disabled || tabIndex === tabKeys.length - 1),
+      button("tab_next").setEmoji("▶️").setDisabled(disabled || tabIndex < 0 || tabIndex >= tabKeys.length - 1),
       button("bracketed", state.bracketed ? ButtonStyle.Primary : ButtonStyle.Secondary).setEmoji("📐")
         .setLabel(state.bracketed ? "Bracketed" : "Normalized"),
       button("reset").setEmoji("↩️").setLabel(t("raid-log.controls.reset", state.lang)),

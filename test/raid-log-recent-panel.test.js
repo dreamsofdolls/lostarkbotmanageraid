@@ -119,12 +119,16 @@ test("when Bible fails for the whole roster the previous card comes back with a 
   const f = fixture({ accounts });
   f.recentResult = limited;
   await f.open();
+  f.events.length = 0;
   await f.click(f.owner("recent_open"));
   const [event, notice] = f.events.at(-1);
   assert.equal(event, "followUp");
   assert.match(noticeText(notice), /Bible đang giới hạn/);
   assert.equal(f.payload.embeds[0].toJSON().title, "📜 Raid log");
   assert.deepEqual(actionsOf(f.payload), [["search", "recent_open"], ["character"]]);
+  const editsDuringFailure = f.events.filter(event => event === "edit").length;
+  // Waiting update + loading card + single restore edit (no redundant second restore editReply).
+  assert.equal(editsDuringFailure, 3, "failed recent open should issue waiting + loading + one restore edit");
   f.recentResult = RECENT;
   await f.click(f.owner("recent_open"));
   f.recentResult = limited;
