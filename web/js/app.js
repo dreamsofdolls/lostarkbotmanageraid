@@ -80,37 +80,40 @@ const fileMeta = $("file-meta");
 const changeFileBtn = $("change-file");
 const whoEl = $("who");
 
-// Cache only the last atomically committed query result so the Sync button
-// can POST it without accepting data from a superseded refresh.
-let lastDeltas = null;
-let lastPartyDeltas = null;
-let lastSupportCandidates = [];
-let lastSupportWeekKey = "";
-let lastClearCount = 0;
-let previewUtilsPromise = null;
-let supportBuffQueryPromise = null;
-let selectedLocalFile = null;
-let selectedFileHandle = null;
-let selectedFileRevision = null;
-let lastRenderedRevision = null;
-let fileChangeMonitor = null;
-let selectionSerial = 0;
-let sqliteRuntimePromise = null;
-let previewRetryTimer = null;
-let previewRetryAttempts = 0;
-// The job this page stored and has not seen applied. A retry must reuse it:
-// the gates an earlier attempt wrote reach party propagation only through
-// the same job, and a new job would supersede it.
-let pendingJobId = null;
-// A remembered file whose read permission needs a click to re-grant.
-let pendingRestoreHandle = null;
-let currentPrompt = { titleKey: "well.drop", hintKey: "well.dropHint" };
-let shownCount = 0;
-let countFrame = 0;
-let dragDepth = 0;
-// True from a Sync click until its requests settle. The pre-send refresh
-// commits a preview mid-click, and that commit must not move the stage.
-let sendInFlight = false;
+// Mutable page state shared by the view, file input, preview refresh and send code.
+const page = {
+  // Cache only the last atomically committed query result so the Sync button
+  // can POST it without accepting data from a superseded refresh.
+  lastDeltas: null,
+  lastPartyDeltas: null,
+  lastSupportCandidates: [],
+  lastSupportWeekKey: "",
+  lastClearCount: 0,
+  previewUtilsPromise: null,
+  supportBuffQueryPromise: null,
+  selectedLocalFile: null,
+  selectedFileHandle: null,
+  selectedFileRevision: null,
+  lastRenderedRevision: null,
+  fileChangeMonitor: null,
+  selectionSerial: 0,
+  sqliteRuntimePromise: null,
+  previewRetryTimer: null,
+  previewRetryAttempts: 0,
+  // The job this page stored and has not seen applied. A retry must reuse it:
+  // the gates an earlier attempt wrote reach party propagation only through
+  // the same job, and a new job would supersede it.
+  pendingJobId: null,
+  // A remembered file whose read permission needs a click to re-grant.
+  pendingRestoreHandle: null,
+  currentPrompt: { titleKey: "well.drop", hintKey: "well.dropHint" },
+  shownCount: 0,
+  countFrame: 0,
+  dragDepth: 0,
+  // True from a Sync click until its requests settle. The pre-send refresh
+  // commits a preview mid-click, and that commit must not move the stage.
+  sendInFlight: false,
+};
 const PRE_SEND_CHANGE_SETTLE_MS = 80;
 const COUNT_UP_MS = 650;
 const COUNT_STAGES = new Set(["ready", "syncing", "error"]);
@@ -140,10 +143,10 @@ function makeProblemError(problemKey, message) {
   return error;
 }
 
-function throwIfPreviewSuperseded(context, expectedSelection = selectionSerial) {
+function throwIfPreviewSuperseded(context, expectedSelection = page.selectionSerial) {
   if (context?.signal?.aborted
       || (typeof context?.isCurrent === "function" && !context.isCurrent())
-      || expectedSelection !== selectionSerial) {
+      || expectedSelection !== page.selectionSerial) {
     throw makeAbortError();
   }
 }
@@ -158,13 +161,13 @@ function updateSyncButton() {
   const current = stage.dataset.stage;
   let labelKey = "sync.btn";
   if (current === "syncing") labelKey = "sync.syncing";
-  else if (current === "error" && pendingJobId) labelKey = "sync.retry";
+  else if (current === "error" && page.pendingJobId) labelKey = "sync.retry";
   syncBtn.textContent = t(labelKey);
   syncBtn.disabled = !(current === "ready" || current === "error")
-    || sendInFlight
+    || page.sendInFlight
     || !previewRefreshRunner.isIdle()
-    || lastRenderedRevision?.writeVersion === 2
-    || (!pendingJobId && !(lastDeltas?.length > 0));
+    || page.lastRenderedRevision?.writeVersion === 2
+    || (!page.pendingJobId && !(page.lastDeltas?.length > 0));
 }
 
 function setStage(next) {
@@ -178,7 +181,7 @@ function setStage(next) {
 // meanwhile only updates the preview data; the retry applies the stored job
 // and the re-read after it shows anything newer.
 function syncOwnsStage() {
-  return sendInFlight || pendingJobId !== null;
+  return page.sendInFlight || page.pendingJobId !== null;
 }
 
 function setBusy(busy) {
@@ -195,20 +198,20 @@ function renderPromptText(titleKey, hintKey) {
 }
 
 function showPrompt(titleKey, hintKey) {
-  currentPrompt = { titleKey, hintKey };
+  page.currentPrompt = { titleKey, hintKey };
   renderPromptText(titleKey, hintKey);
 }
 
 function resetCount() {
-  cancelAnimationFrame(countFrame);
-  shownCount = 0;
+  cancelAnimationFrame(page.countFrame);
+  page.shownCount = 0;
   countEl.textContent = "0";
 }
 
 function showCount(target) {
-  cancelAnimationFrame(countFrame);
-  const from = shownCount;
-  shownCount = target;
+  cancelAnimationFrame(page.countFrame);
+  const from = page.shownCount;
+  page.shownCount = target;
   if (from === target || reducedMotion()) {
     countEl.textContent = String(target);
     return;
@@ -218,9 +221,9 @@ function showCount(target) {
     const progress = Math.min(1, (now - startedAt) / COUNT_UP_MS);
     const eased = progress === 1 ? 1 : 1 - 2 ** (-10 * progress);
     countEl.textContent = String(Math.round(from + (target - from) * eased));
-    if (progress < 1) countFrame = requestAnimationFrame(step);
+    if (progress < 1) page.countFrame = requestAnimationFrame(step);
   };
-  countFrame = requestAnimationFrame(step);
+  page.countFrame = requestAnimationFrame(step);
 }
 
 function setStatus(tone, key, vars) {
@@ -274,9 +277,9 @@ function showProblem(problemKey) {
 function showBlocked(kind) {
   stopFileMonitoring();
   // A file read still in flight must not come back and replace this screen.
-  selectionSerial += 1;
+  page.selectionSerial += 1;
   resetSyncSurface({ keepFile: false });
-  pendingRestoreHandle = null;
+  page.pendingRestoreHandle = null;
   clearStatus();
   setBusy(false);
   setStage("blocked");
@@ -286,37 +289,37 @@ function showBlocked(kind) {
 // ----- Preview state -----
 
 function stopFileMonitoring() {
-  fileChangeMonitor?.stop();
-  fileChangeMonitor = null;
+  page.fileChangeMonitor?.stop();
+  page.fileChangeMonitor = null;
 }
 
 function clearPreviewRetry({ resetAttempts = true } = {}) {
-  if (previewRetryTimer != null) clearTimeout(previewRetryTimer);
-  previewRetryTimer = null;
-  if (resetAttempts) previewRetryAttempts = 0;
+  if (page.previewRetryTimer != null) clearTimeout(page.previewRetryTimer);
+  page.previewRetryTimer = null;
+  if (resetAttempts) page.previewRetryAttempts = 0;
 }
 
-function schedulePreviewRetry(expectedSelection = selectionSerial) {
-  const hasRetrySource = Boolean(selectedFileHandle || (selectedLocalFile && selectedFileRevision));
-  if (previewRetryTimer != null || !hasRetrySource) return;
-  const delay = Math.min(30_000, 1_250 * (2 ** Math.min(previewRetryAttempts, 5)));
-  previewRetryAttempts += 1;
-  previewRetryTimer = setTimeout(async () => {
-    previewRetryTimer = null;
-    if (expectedSelection !== selectionSerial) return;
-    if (!selectedFileHandle && (!selectedLocalFile || !selectedFileRevision)) return;
+function schedulePreviewRetry(expectedSelection = page.selectionSerial) {
+  const hasRetrySource = Boolean(page.selectedFileHandle || (page.selectedLocalFile && page.selectedFileRevision));
+  if (page.previewRetryTimer != null || !hasRetrySource) return;
+  const delay = Math.min(30_000, 1_250 * (2 ** Math.min(page.previewRetryAttempts, 5)));
+  page.previewRetryAttempts += 1;
+  page.previewRetryTimer = setTimeout(async () => {
+    page.previewRetryTimer = null;
+    if (expectedSelection !== page.selectionSerial) return;
+    if (!page.selectedFileHandle && (!page.selectedLocalFile || !page.selectedFileRevision)) return;
     try {
       const snapshot = await resolveRetryableFileSnapshot({
-        handle: selectedFileHandle,
-        file: selectedLocalFile,
-        revision: selectedFileRevision,
+        handle: page.selectedFileHandle,
+        file: page.selectedLocalFile,
+        revision: page.selectedFileRevision,
       });
       if (!snapshot) {
         schedulePreviewRetry(expectedSelection);
         return;
       }
-      selectedLocalFile = snapshot.file;
-      selectedFileRevision = snapshot.revision;
+      page.selectedLocalFile = snapshot.file;
+      page.selectedFileRevision = snapshot.revision;
       void queuePreviewRefresh(snapshot, {
         reason: "retry",
         expectedSelection,
@@ -329,26 +332,26 @@ function schedulePreviewRetry(expectedSelection = selectionSerial) {
 }
 
 function loadPreviewUtils() {
-  if (!previewUtilsPromise) {
-    previewUtilsPromise = import("/sync/js/sync/preview-utils.js").then(async (mod) => {
+  if (!page.previewUtilsPromise) {
+    page.previewUtilsPromise = import("/sync/js/sync/preview-utils.js").then(async (mod) => {
       await mod.loadCatalog();
       return mod;
     }).catch((err) => {
-      previewUtilsPromise = null;
+      page.previewUtilsPromise = null;
       throw err;
     });
   }
-  return previewUtilsPromise;
+  return page.previewUtilsPromise;
 }
 
 function loadSupportBuffQuery() {
-  if (!supportBuffQueryPromise) {
-    supportBuffQueryPromise = import("/sync/js/sync/support-buff-query.js").catch((err) => {
-      supportBuffQueryPromise = null;
+  if (!page.supportBuffQueryPromise) {
+    page.supportBuffQueryPromise = import("/sync/js/sync/support-buff-query.js").catch((err) => {
+      page.supportBuffQueryPromise = null;
       throw err;
     });
   }
-  return supportBuffQueryPromise;
+  return page.supportBuffQueryPromise;
 }
 
 const previewRefreshRunner = createLatestOnlyRunner(runPreviewRefresh);
@@ -357,24 +360,24 @@ function resetSyncSurface({ keepFile = true } = {}) {
   clearPreviewRetry();
   previewRefreshRunner.invalidate();
   if (!keepFile) {
-    selectedLocalFile = null;
-    selectedFileHandle = null;
-    selectedFileRevision = null;
+    page.selectedLocalFile = null;
+    page.selectedFileHandle = null;
+    page.selectedFileRevision = null;
   }
-  lastDeltas = null;
-  lastPartyDeltas = null;
-  lastSupportCandidates = [];
-  lastSupportWeekKey = "";
-  lastRenderedRevision = null;
-  lastClearCount = 0;
-  pendingJobId = null;
+  page.lastDeltas = null;
+  page.lastPartyDeltas = null;
+  page.lastSupportCandidates = [];
+  page.lastSupportWeekKey = "";
+  page.lastRenderedRevision = null;
+  page.lastClearCount = 0;
+  page.pendingJobId = null;
   renderConflictWarning([]);
 }
 
 function queuePreviewRefresh(snapshot, {
   reason = "manual",
   showLoading = false,
-  expectedSelection = selectionSerial,
+  expectedSelection = page.selectionSerial,
   scheduleOnFailure = true,
 } = {}) {
   if (!snapshot?.file || !snapshot?.revision) return Promise.resolve(null);
@@ -387,12 +390,12 @@ function queuePreviewRefresh(snapshot, {
   updateSyncButton();
   const promise = previewRefreshRunner.request({
     ...snapshot,
-    handle: selectedFileHandle,
+    handle: page.selectedFileHandle,
     reason,
     expectedSelection,
   });
   promise.catch((error) => {
-    if (error?.name === "AbortError" || expectedSelection !== selectionSerial) return;
+    if (error?.name === "AbortError" || expectedSelection !== page.selectionSerial) return;
     console.error("[local-sync] preview refresh failed:", error);
     if (!syncOwnsStage()) showProblem(error.problemKey || "problem.openFailed");
     if (scheduleOnFailure && !error.problemKey) schedulePreviewRetry(expectedSelection);
@@ -409,7 +412,7 @@ async function activateSyncPreview(file, { revision = null } = {}) {
   return queuePreviewRefresh({ file, revision: nextRevision }, {
     reason: "initial",
     showLoading: true,
-    expectedSelection: selectionSerial,
+    expectedSelection: page.selectionSerial,
   });
 }
 
@@ -456,29 +459,29 @@ const authSession = bootstrapAuthSession({
 
 async function loadFile(file, { handle = null } = {}) {
   stopFileMonitoring();
-  selectionSerial += 1;
-  const expectedSelection = selectionSerial;
+  page.selectionSerial += 1;
+  const expectedSelection = page.selectionSerial;
   resetSyncSurface({ keepFile: false });
-  pendingRestoreHandle = null;
+  page.pendingRestoreHandle = null;
   clearStatus();
   const revision = await readFileRevision(file);
   // Auto-restore and a user-initiated picker can overlap during page startup.
   // Whichever selection started last owns the UI; an older getFile()/header
   // read must never come back later and replace it.
-  if (expectedSelection !== selectionSerial) return;
-  selectedLocalFile = file;
-  selectedFileHandle = handle;
-  selectedFileRevision = revision;
+  if (expectedSelection !== page.selectionSerial) return;
+  page.selectedLocalFile = file;
+  page.selectedFileHandle = handle;
+  page.selectedFileRevision = revision;
   renderFileLine(file, Boolean(handle));
   if (handle) {
-    fileChangeMonitor = createFileChangeMonitor({
+    page.fileChangeMonitor = createFileChangeMonitor({
       handle,
       onChange: (snapshot) => {
-        if (expectedSelection !== selectionSerial || handle !== selectedFileHandle) {
+        if (expectedSelection !== page.selectionSerial || handle !== page.selectedFileHandle) {
           return null;
         }
-        selectedLocalFile = snapshot.file;
-        selectedFileRevision = snapshot.revision;
+        page.selectedLocalFile = snapshot.file;
+        page.selectedFileRevision = snapshot.revision;
         return queuePreviewRefresh(snapshot, {
           reason: "file-change",
           expectedSelection,
@@ -486,7 +489,7 @@ async function loadFile(file, { handle = null } = {}) {
         });
       },
       onStatus: ({ type }) => {
-        if (expectedSelection !== selectionSerial) return;
+        if (expectedSelection !== page.selectionSerial) return;
         if (type === "detected" || type === "stable") {
           syncBtn.disabled = true;
         } else if (type === "error") {
@@ -494,15 +497,15 @@ async function loadFile(file, { handle = null } = {}) {
         }
       },
     });
-    fileChangeMonitor.start({ baselineRevision: selectedFileRevision });
+    page.fileChangeMonitor.start({ baselineRevision: page.selectedFileRevision });
   } else {
     setStatus("info", "file.liveStatic");
   }
-  await activateSyncPreview(file, { revision: selectedFileRevision }).catch(() => {
+  await activateSyncPreview(file, { revision: page.selectedFileRevision }).catch(() => {
     // queuePreviewRefresh already rendered the failure. Keep the selected
     // handle alive so the monitor can retry after the file settles.
   });
-  if (expectedSelection !== selectionSerial || handle !== selectedFileHandle) return;
+  if (expectedSelection !== page.selectionSerial || handle !== page.selectedFileHandle) return;
   // Persist the handle for next visit. Plain File (drag-drop without
   // FSA handle promotion) can't persist - skip silently in that case.
   if (handle && window.__artistDiscordId) {
@@ -537,7 +540,7 @@ async function openPicker() {
 }
 
 async function restoreRememberedFile() {
-  const handle = pendingRestoreHandle;
+  const handle = page.pendingRestoreHandle;
   try {
     const permission = await handle.requestPermission({ mode: "read" });
     if (permission !== "granted") {
@@ -553,7 +556,7 @@ async function restoreRememberedFile() {
 
 well.addEventListener("click", () => {
   // The permission prompt only opens inside this click's user gesture.
-  if (stage.dataset.stage === "restore" && pendingRestoreHandle) {
+  if (stage.dataset.stage === "restore" && page.pendingRestoreHandle) {
     void restoreRememberedFile();
     return;
   }
@@ -564,7 +567,7 @@ changeFileBtn.addEventListener("click", () => {
 });
 
 function canAcceptDrop() {
-  return DROP_STAGES.has(stage.dataset.stage) && !sendInFlight;
+  return DROP_STAGES.has(stage.dataset.stage) && !page.sendInFlight;
 }
 
 function hasDraggedFiles(event) {
@@ -577,14 +580,14 @@ function setDragging(dragging) {
   else delete stage.dataset.drag;
   if (!DROP_PROMPT_STAGES.has(stage.dataset.stage)) return;
   if (active) renderPromptText("well.dragging", null);
-  else renderPromptText(currentPrompt.titleKey, currentPrompt.hintKey);
+  else renderPromptText(page.currentPrompt.titleKey, page.currentPrompt.hintKey);
 }
 
 document.addEventListener("dragenter", (e) => {
   if (!hasDraggedFiles(e)) return;
   e.preventDefault();
-  dragDepth += 1;
-  if (dragDepth === 1) setDragging(true);
+  page.dragDepth += 1;
+  if (page.dragDepth === 1) setDragging(true);
 });
 document.addEventListener("dragover", (e) => {
   if (!hasDraggedFiles(e)) return;
@@ -593,13 +596,13 @@ document.addEventListener("dragover", (e) => {
 });
 document.addEventListener("dragleave", (e) => {
   if (!hasDraggedFiles(e)) return;
-  dragDepth = Math.max(0, dragDepth - 1);
-  if (dragDepth === 0) setDragging(false);
+  page.dragDepth = Math.max(0, page.dragDepth - 1);
+  if (page.dragDepth === 0) setDragging(false);
 });
 document.addEventListener("drop", async (e) => {
   if (!hasDraggedFiles(e)) return;
   e.preventDefault();
-  dragDepth = 0;
+  page.dragDepth = 0;
   setDragging(false);
   if (!canAcceptDrop()) return;
   // Prefer DataTransferItem.getAsFileSystemHandle() so the resulting
@@ -636,7 +639,7 @@ document.addEventListener("drop", async (e) => {
 // every visit") makes this seamless when granted; otherwise the well asks
 // for a click so requestPermission() runs inside a user gesture.
 async function attemptRestoreFromIdb() {
-  const expectedRestoreSelection = selectionSerial;
+  const expectedRestoreSelection = page.selectionSerial;
   let restore;
   try {
     restore = await tryRestoreForUser(window.__artistDiscordId);
@@ -646,19 +649,19 @@ async function attemptRestoreFromIdb() {
   }
   // A manual pick that happened while IndexedDB was opening always outranks
   // the automatic restore started at page boot.
-  if (expectedRestoreSelection !== selectionSerial || selectedLocalFile) return;
+  if (expectedRestoreSelection !== page.selectionSerial || page.selectedLocalFile) return;
   if (!restore) return;
   if (restore.granted) {
     try {
       const file = await restore.handle.getFile();
-      if (expectedRestoreSelection !== selectionSerial || selectedLocalFile) return;
+      if (expectedRestoreSelection !== page.selectionSerial || page.selectedLocalFile) return;
       await loadFile(file, { handle: restore.handle });
     } catch (err) {
       console.warn("[local-sync] auto-restore getFile failed:", err?.message || err);
     }
     return;
   }
-  pendingRestoreHandle = restore.handle;
+  page.pendingRestoreHandle = restore.handle;
   setStage("restore");
   showPrompt("well.restore", "well.restoreHint");
 }
@@ -687,8 +690,8 @@ window.addEventListener("beforeunload", () => {
 const WA_SQLITE_BASE = "/sync/vendor/wa-sqlite";
 
 async function loadSqliteRuntime() {
-  if (!sqliteRuntimePromise) {
-    sqliteRuntimePromise = (async () => {
+  if (!page.sqliteRuntimePromise) {
+    page.sqliteRuntimePromise = (async () => {
       // Imports and WASM compilation are cached once for the entire tab.
       // Realtime refreshes only swap the File snapshot inside the same VFS.
       const [SQLiteESMFactoryModule, SQLiteAPI, FileVfsModule] = await Promise.all([
@@ -702,11 +705,11 @@ async function loadSqliteRuntime() {
       sqlite3.vfs_register(vfs, false);
       return { sqlite3, SQLiteAPI, vfs };
     })().catch((error) => {
-      sqliteRuntimePromise = null;
+      page.sqliteRuntimePromise = null;
       throw error;
     });
   }
-  return sqliteRuntimePromise;
+  return page.sqliteRuntimePromise;
 }
 
 async function queryPreviewFile(file, context, expectedSelection) {
@@ -872,26 +875,26 @@ async function buildPreviewStateFromRows(
 
 function commitPreview(result) {
   if (result.kind === "problem") {
-    lastDeltas = [];
-    lastPartyDeltas = [];
-    lastSupportCandidates = [];
-    lastSupportWeekKey = "";
-    lastClearCount = 0;
+    page.lastDeltas = [];
+    page.lastPartyDeltas = [];
+    page.lastSupportCandidates = [];
+    page.lastSupportWeekKey = "";
+    page.lastClearCount = 0;
     if (!syncOwnsStage()) showProblem(result.key);
     return;
   }
   const state = result.kind === "rows" ? result.state : null;
-  lastDeltas = state?.deltas || [];
-  lastPartyDeltas = state?.partyDeltas || [];
-  lastSupportCandidates = Array.isArray(result.supportCandidates) ? result.supportCandidates : [];
-  lastSupportWeekKey = result.supportWeekKey || "";
-  lastClearCount = state?.clearCount || 0;
+  page.lastDeltas = state?.deltas || [];
+  page.lastPartyDeltas = state?.partyDeltas || [];
+  page.lastSupportCandidates = Array.isArray(result.supportCandidates) ? result.supportCandidates : [];
+  page.lastSupportWeekKey = result.supportWeekKey || "";
+  page.lastClearCount = state?.clearCount || 0;
   renderConflictWarning(state?.conflicts || []);
   if (syncOwnsStage()) return;
   const current = stage.dataset.stage;
-  if (lastClearCount > 0) {
+  if (page.lastClearCount > 0) {
     if (current !== "ready") setStage("ready");
-    showCount(lastClearCount);
+    showCount(page.lastClearCount);
   } else if (current !== "done") {
     // After a sync the next read finds nothing new; the stamp stays up.
     setStage("nothing");
@@ -932,12 +935,12 @@ async function runPreviewRefresh(request, context) {
   // File objects are immutable snapshots. Re-open the handle after all async
   // SQLite/network work; if LOA Logs committed meanwhile, discard everything
   // above and queue only the newest on-disk state.
-  if (handle && handle === selectedFileHandle) {
+  if (handle && handle === page.selectedFileHandle) {
     const latest = await readFileHandleSnapshot(handle);
     throwIfPreviewSuperseded(context, expectedSelection);
     if (!sameFileRevision(revision, latest.revision)) {
-      selectedLocalFile = latest.file;
-      selectedFileRevision = latest.revision;
+      page.selectedLocalFile = latest.file;
+      page.selectedFileRevision = latest.revision;
       void queuePreviewRefresh(latest, {
         reason: "post-query-change",
         expectedSelection,
@@ -953,12 +956,12 @@ async function runPreviewRefresh(request, context) {
   if (previewState?.rosterError) {
     setStatus("warn", "sync.rosterRetrying");
     schedulePreviewRetry(expectedSelection);
-    return { revision, actionable: lastDeltas?.length || 0 };
+    return { revision, actionable: page.lastDeltas?.length || 0 };
   }
 
-  lastRenderedRevision = revision;
-  selectedLocalFile = file;
-  selectedFileRevision = revision;
+  page.lastRenderedRevision = revision;
+  page.selectedLocalFile = file;
+  page.selectedFileRevision = revision;
   renderFileLine(file, Boolean(handle));
   commitPreview(previewState
     ? {
@@ -968,7 +971,7 @@ async function runPreviewRefresh(request, context) {
         supportWeekKey: queryResult.supportWeekKey,
       }
     : queryResult);
-  fileChangeMonitor?.setBaseline(revision);
+  page.fileChangeMonitor?.setBaseline(revision);
 
   clearPreviewRetry();
   if (!handle) {
@@ -978,18 +981,18 @@ async function runPreviewRefresh(request, context) {
   } else if (!syncOwnsStage()) {
     clearStatus();
   }
-  return { revision, actionable: lastDeltas.length };
+  return { revision, actionable: page.lastDeltas.length };
 }
 
 // ----- 4. Sync -----
 
 async function ensureFreshPreviewBeforeSend(maxAttempts = 4) {
-  if (!selectedFileHandle) return true;
-  const expectedHandle = selectedFileHandle;
-  const expectedSelection = selectionSerial;
+  if (!page.selectedFileHandle) return true;
+  const expectedHandle = page.selectedFileHandle;
+  const expectedSelection = page.selectionSerial;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     await previewRefreshRunner.whenIdle();
-    if (expectedHandle !== selectedFileHandle || expectedSelection !== selectionSerial) {
+    if (expectedHandle !== page.selectedFileHandle || expectedSelection !== page.selectionSerial) {
       return false;
     }
     // Fast path: a fresh 100-byte header probe proves that the immutable file
@@ -997,9 +1000,9 @@ async function ensureFreshPreviewBeforeSend(maxAttempts = 4) {
     // endpoint re-projects against the current roster, so an unchanged file
     // does not need another SQLite scan or roster round trip on every click.
     const latest = await readFileHandleSnapshot(expectedHandle);
-    selectedLocalFile = latest.file;
-    selectedFileRevision = latest.revision;
-    if (sameFileRevision(lastRenderedRevision, latest.revision)) {
+    page.selectedLocalFile = latest.file;
+    page.selectedFileRevision = latest.revision;
+    if (sameFileRevision(page.lastRenderedRevision, latest.revision)) {
       return true;
     }
 
@@ -1011,24 +1014,24 @@ async function ensureFreshPreviewBeforeSend(maxAttempts = 4) {
       initialSnapshot: latest,
     });
     if (!stable) return false;
-    selectedLocalFile = stable.file;
-    selectedFileRevision = stable.revision;
+    page.selectedLocalFile = stable.file;
+    page.selectedFileRevision = stable.revision;
     const outcome = await queuePreviewRefresh(stable, {
       reason: "pre-send",
       expectedSelection,
     });
     if (outcome?.status === "completed"
-        && sameFileRevision(lastRenderedRevision, stable.revision)) {
+        && sameFileRevision(page.lastRenderedRevision, stable.revision)) {
       // Close the post-query window with one immediate header read. A commit
       // after this read belongs to the next user action; a commit before it is
       // detected and sent through another latest-only iteration.
       const finalSnapshot = await readFileHandleSnapshot(expectedHandle);
-      if (expectedHandle !== selectedFileHandle || expectedSelection !== selectionSerial) {
+      if (expectedHandle !== page.selectedFileHandle || expectedSelection !== page.selectionSerial) {
         return false;
       }
-      selectedLocalFile = finalSnapshot.file;
-      selectedFileRevision = finalSnapshot.revision;
-      if (sameFileRevision(lastRenderedRevision, finalSnapshot.revision)) {
+      page.selectedLocalFile = finalSnapshot.file;
+      page.selectedFileRevision = finalSnapshot.revision;
+      if (sameFileRevision(page.lastRenderedRevision, finalSnapshot.revision)) {
         return true;
       }
     }
@@ -1052,8 +1055,8 @@ async function postJson(path, body) {
 
 async function createPreviewJob() {
   const data = await postJson("/api/local-sync/preview-job", {
-    deltas: lastDeltas.map((delta) => ({ ...delta })),
-    partyDeltas: (lastPartyDeltas || []).map((delta) => ({ ...delta })),
+    deltas: page.lastDeltas.map((delta) => ({ ...delta })),
+    partyDeltas: (page.lastPartyDeltas || []).map((delta) => ({ ...delta })),
   });
   return data.jobId;
 }
@@ -1061,9 +1064,9 @@ async function createPreviewJob() {
 // Back from a Sync attempt that wrote nothing, to whatever the current
 // preview shows.
 function returnToPreview(tone, key) {
-  if (lastClearCount > 0) {
+  if (page.lastClearCount > 0) {
     setStage("ready");
-    showCount(lastClearCount);
+    showCount(page.lastClearCount);
   } else {
     setStage("nothing");
     showPrompt("well.nothing", "well.nothingHint");
@@ -1072,23 +1075,23 @@ function returnToPreview(tone, key) {
 }
 
 function refreshSelectedFile() {
-  if (selectedFileHandle) {
-    void readFileHandleSnapshot(selectedFileHandle)
+  if (page.selectedFileHandle) {
+    void readFileHandleSnapshot(page.selectedFileHandle)
       .then((snapshot) => queuePreviewRefresh(snapshot, { reason: "stale-job" }))
       .catch((err) => console.warn("[local-sync] stale-job refresh failed:", err?.message || err));
-  } else if (selectedLocalFile && selectedFileRevision) {
-    void queuePreviewRefresh({ file: selectedLocalFile, revision: selectedFileRevision }, { reason: "stale-job" });
+  } else if (page.selectedLocalFile && page.selectedFileRevision) {
+    void queuePreviewRefresh({ file: page.selectedLocalFile, revision: page.selectedFileRevision }, { reason: "stale-job" });
   }
 }
 
 function renderApplyOutcome(outcome) {
   if (outcome.state === "applied") {
-    pendingJobId = null;
-    lastDeltas = [];
-    lastPartyDeltas = [];
-    lastSupportCandidates = [];
-    lastSupportWeekKey = "";
-    lastClearCount = 0;
+    page.pendingJobId = null;
+    page.lastDeltas = [];
+    page.lastPartyDeltas = [];
+    page.lastSupportCandidates = [];
+    page.lastSupportWeekKey = "";
+    page.lastClearCount = 0;
     // Only a number is interpolated into the markup of done.title.
     doneTitle.innerHTML = t("done.title", { n: Number(outcome.written?.raids) || 0 });
     const rejected = Number(outcome.rejected) || 0;
@@ -1104,7 +1107,7 @@ function renderApplyOutcome(outcome) {
   if (outcome.retryable) {
     const written = Number(outcome.written?.raids) || 0;
     setStage("error");
-    if (written > 0) setStatus("error", "sync.partial", { done: written, total: lastClearCount });
+    if (written > 0) setStatus("error", "sync.partial", { done: written, total: page.lastClearCount });
     else setStatus("error", "sync.retryable");
     return;
   }
@@ -1115,7 +1118,7 @@ function renderApplyOutcome(outcome) {
   }
   // expired, superseded, cancelled or failed: this job can no longer be
   // applied, so the next Sync builds a fresh one from a new read.
-  pendingJobId = null;
+  page.pendingJobId = null;
   setStage("error");
   setStatus("warn", "sync.stale");
   refreshSelectedFile();
@@ -1128,7 +1131,7 @@ function renderSyncError(err) {
     return;
   }
   if (err instanceof ApiError && err.status === 404) {
-    pendingJobId = null;
+    page.pendingJobId = null;
     setStage("error");
     setStatus("warn", "sync.stale");
     refreshSelectedFile();
@@ -1140,39 +1143,39 @@ function renderSyncError(err) {
 }
 
 syncBtn.addEventListener("click", async () => {
-  if (sendInFlight) return;
-  sendInFlight = true;
+  if (page.sendInFlight) return;
+  page.sendInFlight = true;
   // A blocked link or another picked file resets the selection mid-click, and
   // this click's outcome must not replace that screen.
-  const clickSelection = selectionSerial;
+  const clickSelection = page.selectionSerial;
   clearStatus();
   setStage("syncing");
   try {
-    if (!pendingJobId) {
+    if (!page.pendingJobId) {
       const fresh = await ensureFreshPreviewBeforeSend();
-      if (clickSelection !== selectionSerial) return;
+      if (clickSelection !== page.selectionSerial) return;
       if (!fresh) {
         returnToPreview("warn", "sync.fileBusy");
         return;
       }
-      if (lastRenderedRevision?.writeVersion === 2) {
+      if (page.lastRenderedRevision?.writeVersion === 2) {
         returnToPreview("warn", "sync.walUnsafe");
         return;
       }
-      if (!(lastDeltas?.length > 0)) {
+      if (!(page.lastDeltas?.length > 0)) {
         returnToPreview();
         return;
       }
       const jobId = await createPreviewJob();
-      if (clickSelection !== selectionSerial) return;
-      pendingJobId = jobId;
+      if (clickSelection !== page.selectionSerial) return;
+      page.pendingJobId = jobId;
     }
-    const supportCandidatesToSend = syncScope !== "solo" && Array.isArray(lastSupportCandidates)
-      ? [...lastSupportCandidates]
+    const supportCandidatesToSend = syncScope !== "solo" && Array.isArray(page.lastSupportCandidates)
+      ? [...page.lastSupportCandidates]
       : [];
-    const supportWeekKeyToSend = lastSupportWeekKey;
-    const outcome = await postJson("/api/local-sync/apply", { jobId: pendingJobId });
-    if (clickSelection !== selectionSerial) return;
+    const supportWeekKeyToSend = page.lastSupportWeekKey;
+    const outcome = await postJson("/api/local-sync/apply", { jobId: page.pendingJobId });
+    if (clickSelection !== page.selectionSerial) return;
     if (outcome?.state === "applied" && supportCandidatesToSend.length > 0) {
       void loadSupportBuffQuery()
         .then(({ forwardSupportCandidatesInChunks }) => forwardSupportCandidatesInChunks(
@@ -1186,10 +1189,10 @@ syncBtn.addEventListener("click", async () => {
     renderApplyOutcome(outcome);
   } catch (err) {
     console.error("[local-sync] sync failed:", err);
-    if (clickSelection !== selectionSerial) return;
+    if (clickSelection !== page.selectionSerial) return;
     renderSyncError(err);
   } finally {
-    sendInFlight = false;
+    page.sendInFlight = false;
     updateSyncButton();
   }
 });
