@@ -12,24 +12,6 @@ const {
   parseTaskToggleValue,
   toggleParsedSideTask,
 } = require("../task/task-actions");
-const {
-  GOLD_RECEIVE_AUTO,
-  RAID_VISIBILITY_HIDE_ALL,
-  RAID_VISIBILITY_SHOW_ALL,
-  parseGoldModeValues,
-  parseGoldReceiveValues,
-  parseRaidVisibilityValues,
-  saveBulkGoldReceive,
-  saveBulkRaidModes,
-  saveBulkRaidVisibility,
-} = require("../gold/gold-actions");
-const { goldReceiveDefaults } = require("../gold/gold-ui/toggle-rows");
-const {
-  buildGoldReceiveSummaryNotice,
-  buildModeSummaryNotice,
-  buildVisibilitySummaryNotice,
-} = require("../gold/gold-summary");
-const { getClassEmoji: defaultGetClassEmoji } = require("../../../models/Class");
 const { createStatusRedraw } = require("../view/redraw");
 const {
   NoticeKind,
@@ -56,7 +38,6 @@ const {
 } = require("../sync/local-sync-view");
 const {
   firstSelectValue,
-  selectValues,
 } = require("../../../utils/discord/component-values");
 const {
   t,
@@ -69,6 +50,7 @@ const {
   STALE_CARD_KEYS,
   createStatusWriteHelpers,
 } = require("./write-context");
+const { createGoldComponentHandlers } = require("./gold-handlers");
 
 const ROSTER_REFRESH_NOTICES = Object.freeze({
   updated: {
@@ -126,9 +108,6 @@ function createStatusComponentRouteHandlers(ctx) {
     getAccessibleAccountsFn,
     refreshLocalSyncSnapshot = async () => null,
     runLocalSyncAction = async () => ({ ok: false, reason: "missing", job: null, applied: false }),
-    getGoldSelection = () => [],
-    getVisibilitySelection = () => [],
-    getClassEmoji = defaultGetClassEmoji,
     // The session's shared redraw (view/redraw.js); built here when not given.
     redrawMessage = createStatusRedraw({
       interaction,
@@ -138,12 +117,7 @@ function createStatusComponentRouteHandlers(ctx) {
     }),
   } = ctx;
   let latestViewTicket = 0;
-  const {
-    resolveCurrentAccountWriteContext,
-    shareRefusalNotice,
-    staleCardNotice,
-    followUpShareRefusal,
-  } = createStatusWriteHelpers({
+  const writeHelpers = createStatusWriteHelpers({
     session,
     EmbedBuilder,
     discordId,
@@ -151,6 +125,12 @@ function createStatusComponentRouteHandlers(ctx) {
     canEditAccountFn,
     getAccessibleAccountsFn,
   });
+  const {
+    resolveCurrentAccountWriteContext,
+    shareRefusalNotice,
+    staleCardNotice,
+    followUpShareRefusal,
+  } = writeHelpers;
 
   // Both Local Reader link buttons need PUBLIC_BASE_URL.
   function localReaderUnavailableNotice() {
@@ -170,112 +150,6 @@ function createStatusComponentRouteHandlers(ctx) {
       fields: [buildErrorDetailField(err, lang)],
       tip: t("raid-status.sync.linkFailedTip", lang),
     };
-  }
-
-  // A null write context is either a share the owner revoked or downgraded
-  // since the card was drawn, or a card page with no roster; only the share
-  // case has a reason to show.
-  async function followUpGoldShareRefusal(component, shareKind = "gold") {
-    const sharedFrom = session.accounts[session.currentPage]?._sharedFrom;
-    if (!sharedFrom) return;
-    await followUpShareRefusal(component, shareKind, sharedFrom);
-  }
-
-  function saveFailedNotice(descriptionKey) {
-    return {
-      kind: NoticeKind.FAILURE,
-      title: t("raid-status.goldView.saveFailedTitle", lang),
-      description: t(descriptionKey, lang),
-      tip: t("raid-status.goldView.saveFailedTip", lang),
-    };
-  }
-
-  async function followUpGoldNotice(component, notice) {
-    if (notice) await followUpNotice(component, EmbedBuilder, notice).catch(() => {});
-  }
-
-  // A save, or a selected character gone from the fresh document, leaves the
-  // session snapshot stale. The viewer's own saved document feeds the reload
-  // directly; a shared roster is read again.
-  async function reloadAfterGoldWrite(result, writeDiscordId, isMissing) {
-    if (!result.ok && !result.results.some(isMissing)) return;
-    await reloadViewerAccounts(result.ok && writeDiscordId === discordId ? result.userDoc : null);
-  }
-
-  // The bulk writers load the owner's document fresh, apply to every selected
-  // character and save once. A view-only or revoked share gets the refusal
-  // notice and no redraw; every other outcome redraws, which also clears the
-  // dropdown's client-side ticks.
-  async function runGoldBulkWrite(component, {
-    logLabel,
-    selection,
-    write,
-    onSaveError,
-    shareKind = "gold",
-    summarize,
-  }) {
-    const writeContext = await resolveCurrentAccountWriteContext({
-      logLabel,
-      detail: `chars=${selection.length}`,
-    });
-    if (!writeContext) {
-      await followUpGoldShareRefusal(component, shareKind);
-      return noRedraw();
-    }
-    const { targetAccount, targetAccountName, writeDiscordId, canWrite } = writeContext;
-
-    let result;
-    try {
-      result = await write({
-        User,
-        saveWithRetry,
-        discordId: writeDiscordId,
-        targetAccountName,
-        canWrite,
-        targetCharNames: selection.map((entry) => entry.name),
-      });
-    } catch (err) {
-      console.warn(`[${logLabel}] save failed:`, err?.message || err);
-      await followUpGoldNotice(component, onSaveError);
-      return redraw();
-    }
-    if (result.denied) {
-      await followUpShareRefusal(component, shareKind, targetAccount._sharedFrom);
-      return noRedraw();
-    }
-    const { isMissing, notice } = summarize(result);
-    await reloadAfterGoldWrite(result, writeDiscordId, isMissing);
-    await followUpGoldNotice(component, notice);
-    return redraw();
-  }
-
-  // One gold-set write for the selected characters, shared by the gold
-  // dropdown and the reset button.
-  function writeGoldReceive(component, { logLabel, selection, receive, ignoredTicks }) {
-    return runGoldBulkWrite(component, {
-      logLabel,
-      selection,
-      write: (target) => saveBulkGoldReceive({ ...target, receive }),
-      onSaveError: saveFailedNotice("raid-status.goldView.saveFailedDescription"),
-      summarize: (result) => ({
-        isMissing: (entry) => entry.status === "missing",
-        notice: buildGoldReceiveSummaryNotice({ result, receive, ignoredTicks, lang, getClassEmoji }),
-      }),
-    });
-  }
-
-  function writeRaidVisibility(component, { logLabel, selection, visibility }) {
-    return runGoldBulkWrite(component, {
-      logLabel,
-      selection,
-      shareKind: "visibility",
-      write: (target) => saveBulkRaidVisibility({ ...target, visibility }),
-      onSaveError: saveFailedNotice("raid-status.goldView.visibilitySaveFailedDescription"),
-      summarize: (result) => ({
-        isMissing: (entry) => entry.status === "missing",
-        notice: buildVisibilitySummaryNotice({ result, visibility, lang, getClassEmoji }),
-      }),
-    });
   }
 
   return {
@@ -672,117 +546,8 @@ function createStatusComponentRouteHandlers(ctx) {
       return redraw();
     },
 
-    [STATUS_COMPONENT_ACTION.goldChars]: async (component) => {
-      const picked = selectValues(component).filter(Boolean);
-      if (picked.length > 0) {
-        session.setGoldCharSelectionForPage(session.currentPage, picked);
-      }
-      return redraw();
-    },
-
-    [STATUS_COMPONENT_ACTION.goldReceive]: async (component) => {
-      const values = selectValues(component);
-      const receive = parseGoldReceiveValues(values);
-      const selection = getGoldSelection();
-      if (receive.kind === "invalid" || selection.length === 0) return noRedraw();
-      // Closing the dropdown on its pre-ticked set must not pin characters
-      // that already receive those raids automatically.
-      const preTicked = goldReceiveDefaults(selection);
-      if (receive.kind !== GOLD_RECEIVE_AUTO && sameRaidKeySet(receive.raidKeys, preTicked)) {
-        return redraw();
-      }
-
-      return writeGoldReceive(component, {
-        logLabel: "raid-status gold receive",
-        selection,
-        receive,
-        // Raids left ticked from the pre-ticked set are the card's own
-        // state; only a raid the user added on top of it was ignored.
-        ignoredTicks: receive.kind === GOLD_RECEIVE_AUTO && values.some((value) => (
-          value !== GOLD_RECEIVE_AUTO && !preTicked.includes(value)
-        )),
-      });
-    },
-
-    // The reset button does what the dropdown's auto option does, in one click.
-    [STATUS_COMPONENT_ACTION.goldReset]: async (component) => {
-      const selection = getGoldSelection();
-      if (selection.length === 0) return noRedraw();
-      return writeGoldReceive(component, {
-        logLabel: "raid-status gold reset",
-        selection,
-        receive: { kind: GOLD_RECEIVE_AUTO },
-        ignoredTicks: false,
-      });
-    },
-
-    // One raid-visibility write (or show-all reset) for the selected characters.
-    [STATUS_COMPONENT_ACTION.goldSubView]: async () => {
-      session.goldSubView = session.goldSubView === "visibility" ? "gold" : "visibility";
-      return redraw();
-    },
-
-    [STATUS_COMPONENT_ACTION.goldVisibilityChars]: async (component) => {
-      const picked = selectValues(component).filter(Boolean);
-      if (picked.length > 0) {
-        session.setVisibilityCharSelectionForPage(session.currentPage, picked);
-      }
-      return redraw();
-    },
-
-    [STATUS_COMPONENT_ACTION.goldVisibility]: async (component) => {
-      const visibility = parseRaidVisibilityValues(selectValues(component));
-      const selection = getVisibilitySelection();
-      if (visibility.kind === "invalid" || selection.length === 0) return noRedraw();
-
-      return writeRaidVisibility(component, {
-        logLabel: "raid-status raid visibility",
-        selection,
-        visibility,
-      });
-    },
-
-    [STATUS_COMPONENT_ACTION.goldVisibilityReset]: async (component) => {
-      const selection = getVisibilitySelection();
-      if (selection.length === 0) return noRedraw();
-      return writeRaidVisibility(component, {
-        logLabel: "raid-status raid visibility reset",
-        selection,
-        visibility: { kind: RAID_VISIBILITY_SHOW_ALL },
-      });
-    },
-
-    [STATUS_COMPONENT_ACTION.goldVisibilityHideAll]: async (component) => {
-      const selection = getVisibilitySelection();
-      if (selection.length === 0) return noRedraw();
-      return writeRaidVisibility(component, {
-        logLabel: "raid-status raid visibility hide-all",
-        selection,
-        visibility: { kind: RAID_VISIBILITY_HIDE_ALL },
-      });
-    },
-
-    [STATUS_COMPONENT_ACTION.goldMode]: async (component) => {
-      const { decisions, collapsed, invalid } = parseGoldModeValues(selectValues(component));
-      const selection = getGoldSelection();
-      if (invalid || selection.length === 0) return noRedraw();
-
-      return runGoldBulkWrite(component, {
-        logLabel: "raid-status gold mode",
-        selection,
-        write: (target) => saveBulkRaidModes({ ...target, decisions }),
-        onSaveError: saveFailedNotice("raid-status.goldView.saveFailedDescription"),
-        summarize: (result) => ({
-          isMissing: (entry) => entry.missing,
-          notice: buildModeSummaryNotice({ result, collapsed, lang, getClassEmoji }),
-        }),
-      });
-    },
+    ...createGoldComponentHandlers(ctx, writeHelpers),
   };
-}
-
-function sameRaidKeySet(left, right) {
-  return left.length === right.length && left.every((raidKey) => right.includes(raidKey));
 }
 
 module.exports = {
