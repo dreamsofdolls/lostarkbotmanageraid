@@ -56,8 +56,9 @@ function fixtureDatabase(clears) {
     difficulty TEXT, cleared INTEGER, players TEXT)`);
   const insert = db.prepare(`INSERT INTO encounter_preview
     (current_boss, fight_start, local_player, difficulty, cleared, players) VALUES (?, ?, ?, ?, 1, ?)`);
+  // Counting up from now keeps every clear inside the current reset week.
   const now = Date.now();
-  clears.forEach((clear, index) => insert.run(clear.boss, now - index * 1000, clear.char, clear.difficulty, clear.players || ""));
+  clears.forEach((clear, index) => insert.run(clear.boss, now + index, clear.char, clear.difficulty, clear.players || ""));
   db.close();
   const bytes = fs.readFileSync(file).toString("base64");
   fs.rmSync(dir, { recursive: true, force: true });
@@ -86,10 +87,10 @@ function sendJson(res, body, status = 200) {
  * @param {Array<object>} scenario.roster - roster accounts before the sync
  * @param {Array<object>} [scenario.rosterAfterApply] - roster once an apply succeeds
  * @param {Array<object>} [scenario.applyOutcomes] - apply responses, in order; the last repeats
- * @returns {Promise<{ baseUrl: string, calls: { previewJobs: Array<object>, applies: Array<object> }, stop: Function }>}
+ * @returns {Promise<{ baseUrl: string, calls: { rosterFetches: number, previewJobs: Array<object>, applies: Array<object> }, stop: Function }>}
  */
 async function startHarness({ roster, rosterAfterApply = roster, applyOutcomes = [{ state: "applied", written: { raids: 1 }, rejected: 0 }] }) {
-  const calls = { previewJobs: [], applies: [] };
+  const calls = { rosterFetches: 0, previewJobs: [], applies: [] };
   let currentRoster = roster;
   const { server, ready, stop } = startLocalSyncHttpServer({
     port: 0,
@@ -97,7 +98,10 @@ async function startHarness({ roster, rosterAfterApply = roster, applyOutcomes =
     waSqliteDir: path.join(ROOT, "node_modules", "@journeyapps", "wa-sqlite"),
     apiHandlers: {
       "GET /api/local-sync/catalog": (req, res) => sendJson(res, { catalog: buildLocalSyncCatalog(), supportWhitelistEnabled: false }),
-      "GET /api/me/roster": (req, res) => sendJson(res, { accounts: currentRoster }),
+      "GET /api/me/roster": (req, res) => {
+        calls.rosterFetches += 1;
+        sendJson(res, { accounts: currentRoster });
+      },
       "POST /api/local-sync/preview-job": async (req, res) => {
         calls.previewJobs.push(await readJson(req));
         sendJson(res, { jobId: `job-${calls.previewJobs.length}` });
@@ -138,8 +142,36 @@ async function openPage(url) {
   return { page, errors, close: () => context.close() };
 }
 
+/**
+ * Start a scenario and open the page, registering teardown on the test so the
+ * page closes and the server stops even when opening the page fails.
+ * @param {object} t - node:test context
+ * @param {object} scenario - startHarness scenario
+ * @param {{ token?: boolean }} [options] - open without a token when false
+ * @returns {Promise<{ harness: object, page: object, errors: string[] }>}
+ */
+async function openScenario(t, scenario, { token = true } = {}) {
+  const harness = await startHarness(scenario);
+  let close = async () => {};
+  t.after(async () => {
+    await close();
+    await harness.stop();
+  });
+  const opened = await openPage(token ? validTokenUrl(harness.baseUrl) : `${harness.baseUrl}/sync/`);
+  close = opened.close;
+  return { harness, page: opened.page, errors: opened.errors };
+}
+
 async function waitForStage(page, stage) {
   await page.waitForFunction((want) => document.getElementById("stage")?.dataset.stage === want, stage, { timeout: WAIT_MS });
+}
+
+async function waitUntil(check, label) {
+  const deadline = Date.now() + WAIT_MS;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
 }
 
 async function dropDatabase(page, base64) {
@@ -164,105 +196,89 @@ function validTokenUrl(baseUrl, extra = {}) {
   return `${baseUrl}/sync/#token=${token}`;
 }
 
-test("a dropped file previews its clears, Sync sends them, and the done screen stays", async () => {
+test("a dropped file previews its clears, Sync sends them, and the done screen stays", async (t) => {
   const now = Date.now();
-  const harness = await startHarness({
+  const { harness, page, errors } = await openScenario(t, {
     roster: account({ name: "Aki" }),
     rosterAfterApply: account({
       name: "Aki",
       assignedRaids: { serca: { G1: { completedDate: now, difficulty: "hard" }, G2: { completedDate: now, difficulty: "hard" } } },
     }),
   });
-  const { page, errors, close } = await openPage(validTokenUrl(harness.baseUrl));
-  try {
-    await waitForStage(page, "empty");
-    await dropDatabase(page, fixtureDatabase([
-      { boss: SERCA_G1, difficulty: "Hard", char: "Aki", players: "1:Aki,2:Mira" },
-      { boss: SERCA_G2, difficulty: "Hard", char: "Aki" },
-    ]));
-    await waitForStage(page, "ready");
-    assert.equal((await page.textContent("#count")).trim(), "1");
+  await waitForStage(page, "empty");
+  await dropDatabase(page, fixtureDatabase([
+    { boss: SERCA_G1, difficulty: "Hard", char: "Aki", players: "1:Aki,2:Mira" },
+    { boss: SERCA_G2, difficulty: "Hard", char: "Aki" },
+  ]));
+  await waitForStage(page, "ready");
+  assert.equal((await page.textContent("#count")).trim(), "1");
 
-    await page.click("#sync-btn");
-    await waitForStage(page, "done");
-    assert.equal(harness.calls.previewJobs.length, 1);
-    const job = harness.calls.previewJobs[0];
-    assert.deepEqual(job.deltas.map((delta) => [delta.boss, delta.difficulty, delta.charName]).sort(), [
-      [SERCA_G2, "Hard", "Aki"],
-      [SERCA_G1, "Hard", "Aki"],
-    ].sort());
-    assert.deepEqual(job.partyDeltas.map((delta) => [delta.boss, delta.charName, delta.sourceCharName]), [[SERCA_G1, "Mira", "Aki"]]);
-    assert.deepEqual(harness.calls.applies, [{ jobId: "job-1" }]);
-    assert.match(await page.textContent("#done-title"), /1/);
+  await page.click("#sync-btn");
+  await waitForStage(page, "done");
+  assert.equal(harness.calls.previewJobs.length, 1);
+  const job = harness.calls.previewJobs[0];
+  assert.deepEqual(job.deltas.map((delta) => [delta.boss, delta.difficulty, delta.charName]).sort(), [
+    [SERCA_G2, "Hard", "Aki"],
+    [SERCA_G1, "Hard", "Aki"],
+  ].sort());
+  assert.deepEqual(job.partyDeltas.map((delta) => [delta.boss, delta.charName, delta.sourceCharName]), [[SERCA_G1, "Mira", "Aki"]]);
+  assert.deepEqual(harness.calls.applies, [{ jobId: "job-1" }]);
+  assert.match(await page.textContent("#done-title"), /1/);
 
-    // The page re-reads file and roster after the apply; it must stay on done.
-    await page.waitForTimeout(1500);
-    assert.equal(await page.evaluate(() => document.getElementById("stage").dataset.stage), "done");
-    assert.deepEqual(errors, []);
-  } finally {
-    await close();
-    await harness.stop();
-  }
+  // The page re-reads file and roster after the apply; once that refresh has
+  // fetched the roster again and gone idle, it must still be on done.
+  await waitUntil(() => harness.calls.rosterFetches >= 2, "the post-apply roster read");
+  await page.waitForFunction(() => document.getElementById("stage").dataset.busy === "false", null, { timeout: WAIT_MS });
+  assert.equal(await page.evaluate(() => document.getElementById("stage").dataset.stage), "done");
+  assert.deepEqual(errors, []);
 });
 
-test("after an applied Sync the page re-reads and offers a clear the roster still lacks", async () => {
-  const harness = await startHarness({
+test("after an applied Sync the page re-reads and offers a clear the roster still lacks", async (t) => {
+  const { page, errors } = await openScenario(t, {
     roster: account({ name: "Aki" }),
     // The server recorded Serca only, as when a clear lands while the Sync runs.
     rosterAfterApply: account({ name: "Aki", assignedRaids: { serca: { G1: { completedDate: Date.now(), difficulty: "hard" } } } }),
   });
-  const { page, errors, close } = await openPage(validTokenUrl(harness.baseUrl));
-  try {
-    await waitForStage(page, "empty");
-    await dropDatabase(page, fixtureDatabase([
-      { boss: SERCA_G1, difficulty: "Hard", char: "Aki" },
-      { boss: KAZEROS_G1, difficulty: "Hard", char: "Aki" },
-    ]));
-    await waitForStage(page, "ready");
-    assert.equal((await page.textContent("#count")).trim(), "2");
+  await waitForStage(page, "empty");
+  await dropDatabase(page, fixtureDatabase([
+    { boss: SERCA_G1, difficulty: "Hard", char: "Aki" },
+    { boss: KAZEROS_G1, difficulty: "Hard", char: "Aki" },
+  ]));
+  await waitForStage(page, "ready");
+  assert.equal((await page.textContent("#count")).trim(), "2");
 
-    // Done is brief here: the re-read flips it back to ready within a frame or
-    // two, so record every stage instead of polling for the transient one.
-    await page.evaluate(() => {
-      const stageEl = document.getElementById("stage");
-      window.__stages = [];
-      new MutationObserver(() => window.__stages.push(stageEl.dataset.stage))
-        .observe(stageEl, { attributes: true, attributeFilter: ["data-stage"] });
-    });
-    await page.click("#sync-btn");
-    await page.waitForFunction(() => {
-      const stages = window.__stages;
-      const done = stages.indexOf("done");
-      return done >= 0 && stages.slice(done + 1).includes("ready");
-    }, null, { timeout: WAIT_MS });
-    assert.equal((await page.textContent("#count")).trim(), "1");
-    assert.deepEqual(errors, []);
-  } finally {
-    await close();
-    await harness.stop();
-  }
+  // Done is brief here: the re-read flips it back to ready within a frame or
+  // two, so record every stage instead of polling for the transient one.
+  await page.evaluate(() => {
+    const stageEl = document.getElementById("stage");
+    window.__stages = [];
+    new MutationObserver(() => window.__stages.push(stageEl.dataset.stage))
+      .observe(stageEl, { attributes: true, attributeFilter: ["data-stage"] });
+  });
+  await page.click("#sync-btn");
+  await page.waitForFunction(() => {
+    const stages = window.__stages;
+    const done = stages.indexOf("done");
+    return done >= 0 && stages.slice(done + 1).includes("ready");
+  }, null, { timeout: WAIT_MS });
+  assert.equal((await page.textContent("#count")).trim(), "1");
+  assert.deepEqual(errors, []);
 });
 
-test("a clear that replaces a stored difficulty shows the conflict warning", async () => {
-  const harness = await startHarness({
+test("a clear that replaces a stored difficulty shows the conflict warning", async (t) => {
+  const { page, errors } = await openScenario(t, {
     roster: account({ name: "Aki", assignedRaids: { kazeros: { G1: { completedDate: Date.now(), difficulty: "Hard" } } } }),
   });
-  const { page, errors, close } = await openPage(validTokenUrl(harness.baseUrl));
-  try {
-    await waitForStage(page, "empty");
-    await dropDatabase(page, fixtureDatabase([{ boss: KAZEROS_G1, difficulty: "Normal", char: "Aki" }]));
-    await waitForStage(page, "ready");
-    assert.equal(await page.isVisible("#warn"), true);
-    assert.notEqual((await page.textContent("#warn")).trim(), "");
-    assert.deepEqual(errors, []);
-  } finally {
-    await close();
-    await harness.stop();
-  }
+  await waitForStage(page, "empty");
+  await dropDatabase(page, fixtureDatabase([{ boss: KAZEROS_G1, difficulty: "Normal", char: "Aki" }]));
+  await waitForStage(page, "ready");
+  assert.equal(await page.isVisible("#warn"), true);
+  assert.notEqual((await page.textContent("#warn")).trim(), "");
+  assert.deepEqual(errors, []);
 });
 
-test("a retryable apply keeps the job and the second Sync reuses it", async () => {
-  const harness = await startHarness({
+test("a retryable apply keeps the job and the second Sync reuses it", async (t) => {
+  const { harness, page, errors } = await openScenario(t, {
     roster: account({ name: "Aki" }),
     rosterAfterApply: account({ name: "Aki", assignedRaids: { serca: { G1: { completedDate: Date.now(), difficulty: "hard" } } } }),
     applyOutcomes: [
@@ -270,34 +286,22 @@ test("a retryable apply keeps the job and the second Sync reuses it", async () =
       { state: "applied", written: { raids: 1 }, rejected: 0 },
     ],
   });
-  const { page, errors, close } = await openPage(validTokenUrl(harness.baseUrl));
-  try {
-    await waitForStage(page, "empty");
-    await dropDatabase(page, fixtureDatabase([{ boss: SERCA_G1, difficulty: "Hard", char: "Aki" }]));
-    await waitForStage(page, "ready");
+  await waitForStage(page, "empty");
+  await dropDatabase(page, fixtureDatabase([{ boss: SERCA_G1, difficulty: "Hard", char: "Aki" }]));
+  await waitForStage(page, "ready");
 
-    await page.click("#sync-btn");
-    await waitForStage(page, "error");
-    await page.click("#sync-btn");
-    await waitForStage(page, "done");
+  await page.click("#sync-btn");
+  await waitForStage(page, "error");
+  await page.click("#sync-btn");
+  await waitForStage(page, "done");
 
-    assert.equal(harness.calls.previewJobs.length, 1);
-    assert.deepEqual(harness.calls.applies, [{ jobId: "job-1" }, { jobId: "job-1" }]);
-    assert.deepEqual(errors, []);
-  } finally {
-    await close();
-    await harness.stop();
-  }
+  assert.equal(harness.calls.previewJobs.length, 1);
+  assert.deepEqual(harness.calls.applies, [{ jobId: "job-1" }, { jobId: "job-1" }]);
+  assert.deepEqual(errors, []);
 });
 
-test("the page without a token shows the blocked screen", async () => {
-  const harness = await startHarness({ roster: account({ name: "Aki" }) });
-  const { page, errors, close } = await openPage(`${harness.baseUrl}/sync/`);
-  try {
-    await waitForStage(page, "blocked");
-    assert.deepEqual(errors, []);
-  } finally {
-    await close();
-    await harness.stop();
-  }
+test("the page without a token shows the blocked screen", async (t) => {
+  const { page, errors } = await openScenario(t, { roster: account({ name: "Aki" }) }, { token: false });
+  await waitForStage(page, "blocked");
+  assert.deepEqual(errors, []);
 });
