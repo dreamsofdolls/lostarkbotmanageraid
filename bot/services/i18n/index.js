@@ -168,7 +168,7 @@ async function getStoredLanguage(id, { cache, pending, Model, idField }) {
     .then((doc) => {
       const lang = request.replacement || normalizeLanguage(doc?.language);
       // A cache clear detaches old reads; a saved preference supersedes them.
-      if (pending.get(id) === loads) cache.set(id, lang);
+      if (pending.get(id) === loads) setCacheBounded(cache, id, lang);
       return lang;
     })
     .catch(() => request.replacement || DEFAULT_LANGUAGE)
@@ -186,11 +186,15 @@ async function getStoredLanguage(id, { cache, pending, Model, idField }) {
 // staleness risk.
 const LANGUAGE_CACHE_MAX_ENTRIES = 20000;
 
-function publishLanguage(id, lang, cache, pending) {
+function setCacheBounded(cache, id, lang) {
   cache.set(id, lang);
   if (cache.size > LANGUAGE_CACHE_MAX_ENTRIES) {
     cache.delete(cache.keys().next().value);
   }
+}
+
+function publishLanguage(id, lang, cache, pending) {
+  setCacheBounded(cache, id, lang);
   for (const request of pending.get(id)?.values() || []) request.replacement = lang;
 }
 

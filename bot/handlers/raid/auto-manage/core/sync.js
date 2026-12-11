@@ -14,6 +14,9 @@ const {
 } = require("../../../../services/auto-manage/reports/utils");
 const { buildAutoManageStateNotice } = require("../action-policy");
 const { hasRosterAccounts } = require("../../../../utils/user-doc");
+const {
+  publishRaidProgressUpdated: defaultPublishRaidProgressUpdated,
+} = require("../../../../services/local-sync/core/apply-events");
 
 function buildSyncCooldownNotice({
   lang,
@@ -113,7 +116,9 @@ function createAutoManageSyncHandler({
   gatherAutoManageLogsForUserDoc,
   applyAutoManageCollected,
   buildAutoManageSyncReportEmbed,
+  stampAutoManageAttempt = null,
   onAutoManageCollected = null,
+  publishRaidProgressUpdated = defaultPublishRaidProgressUpdated,
 }) {
   return async function handleSync({
     interaction,
@@ -168,6 +173,10 @@ function createAutoManageSyncHandler({
         return;
       }
 
+      if (userDoc) {
+        publishRaidProgressUpdated({ discordId });
+      }
+
       if (
         typeof onAutoManageCollected === "function"
         && userDoc
@@ -191,6 +200,7 @@ function createAutoManageSyncHandler({
         return;
       }
       console.error("[auto-manage] sync failed:", err?.message || err);
+      await stampAutoManageAttempt?.(discordId);
       await editAutoNotice({
         kind: NoticeKind.FAILURE,
         title: t("raid-auto-manage.sync.failTitle", lang),

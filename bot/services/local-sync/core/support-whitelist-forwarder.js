@@ -208,7 +208,13 @@ function createSupportWhitelistForwarder({
       return { forwarded: false, reason: "daily_user_cap", skippedGuildMembers: 0 };
     }
 
-    const registeredKeys = await loadRegisteredGuildCharacterKeys(User);
+    let registeredKeys;
+    try {
+      registeredKeys = await loadRegisteredGuildCharacterKeys(User);
+    } catch (err) {
+      log.warn("[support-whitelist-forwarder] guild roster lookup failed:", err?.message || err);
+      return { forwarded: false, reason: "roster_lookup_failed", skippedGuildMembers: 0 };
+    }
     const { kept, skippedGuildMembers } = filterOutGuildRosterSupports(candidates, registeredKeys);
     if (kept.length === 0) {
       return { forwarded: false, reason: "all_guild_members", skippedGuildMembers };
@@ -240,6 +246,14 @@ function createSupportWhitelistForwarder({
         return {
           forwarded: false,
           reason: `http_${res.status}`,
+          skippedGuildMembers,
+        };
+      }
+      if (!data || data.ok !== true) {
+        log.warn("[support-whitelist-forwarder] LoaLogs evaluate returned invalid body");
+        return {
+          forwarded: false,
+          reason: "invalid_body",
           skippedGuildMembers,
         };
       }

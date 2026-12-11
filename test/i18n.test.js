@@ -290,3 +290,30 @@ test("slash command defaults are English for clients outside vi and ja", () => {
     "キャラを含むロスター（アカウント）- オートコンプリート"
   );
 });
+
+test("getUserLanguage bounds stored-language cache to prevent unbounded growth", async () => {
+  const { getUserLanguage, clearUserLanguageCache } = require("../bot/services/i18n");
+  clearUserLanguageCache();
+  let reads = 0;
+  const UserModel = {
+    findOne: () => ({
+      lean: async () => {
+        reads += 1;
+        return { language: "en" };
+      },
+    }),
+  };
+
+  try {
+    for (let i = 0; i <= 20_000; i += 1) {
+      await getUserLanguage(`u-${i}`, { UserModel });
+    }
+    const readsAfterFill = reads;
+    await getUserLanguage("u-20000", { UserModel });
+    assert.equal(reads, readsAfterFill, "most recently stored user stays cached");
+    await getUserLanguage("u-0", { UserModel });
+    assert.equal(reads, readsAfterFill + 1, "oldest stored user was evicted past cap");
+  } finally {
+    clearUserLanguageCache();
+  }
+});

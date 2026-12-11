@@ -753,3 +753,32 @@ test("only an attempted refresh stamps the attempt time", () => {
   assert.equal(user.accounts[1].lastRefreshAttemptAt, undefined);
   assert.equal(user.accounts[0].lastRefreshedAt, 0, "no roster came back, so no success stamp");
 });
+
+test("collectStaleAccountRefreshes accepts overlap by saved bibleCid when a character was renamed", async () => {
+  const service = makeService(async () => [
+    {
+      charName: "NewNameAfterRename",
+      className: "Bard",
+      itemLevel: 1755,
+      cid: 987654,
+      sn: "sn-1",
+      rid: 10,
+    },
+  ]);
+  const user = {
+    discordId: "user-rename",
+    accounts: [
+      {
+        accountName: "OldMain",
+        lastRefreshedAt: 0,
+        characters: [
+          { name: "OldMain", class: "Bard", itemLevel: 1740, bibleCid: 987654 },
+        ],
+      },
+    ],
+  };
+
+  const results = await service.collectStaleAccountRefreshes(user);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].fetchedChars?.[0]?.charName, "NewNameAfterRename");
+});

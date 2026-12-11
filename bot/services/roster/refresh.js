@@ -194,6 +194,7 @@ function createRosterRefreshService(deps) {
     const seenSeedNames = new Set();
     const savedNames = new Set();
     const savedFoldedNames = new Set();
+    const savedCids = new Set();
 
     function addSeed(name) {
       const queryName = String(name || "").trim().normalize("NFC");
@@ -212,9 +213,11 @@ function createRosterRefreshService(deps) {
       if (normalizedName) savedNames.add(normalizedName);
       const foldedName = foldName(name);
       if (foldedName) savedFoldedNames.add(foldedName);
+      const cid = Number(character?.bibleCid);
+      if (Number.isInteger(cid) && cid > 0) savedCids.add(cid);
     }
 
-    return { seeds, savedNames, savedFoldedNames };
+    return { seeds, savedNames, savedFoldedNames, savedCids };
   }
 
   async function collectOneStaleAccountRefresh(account, accountNameCounts) {
@@ -223,7 +226,7 @@ function createRosterRefreshService(deps) {
     // identity used by account lookup. This prevents case/whitespace variants
     // of one character from consuming separate Bible requests. Saved-name
     // overlap indexes are built in the same character pass.
-    const { seeds, savedNames, savedFoldedNames } = buildRefreshSearchState(account);
+    const { seeds, savedNames, savedFoldedNames, savedCids } = buildRefreshSearchState(account);
     if (seeds.length === 0) {
       return {
         accountName: originalName,
@@ -244,10 +247,12 @@ function createRosterRefreshService(deps) {
         const fetched = await fetchRosterCharacters(seed);
         if (!Array.isArray(fetched) || fetched.length === 0) continue;
 
-        const hasOverlap = fetched.some((c) =>
-          savedNames.has(normalizeName(c.charName)) ||
-          savedFoldedNames.has(foldName(c.charName))
-        );
+        const hasOverlap = fetched.some((c) => {
+          const cid = Number(c.cid);
+          return savedNames.has(normalizeName(c.charName))
+            || savedFoldedNames.has(foldName(c.charName))
+            || (Number.isInteger(cid) && cid > 0 && savedCids.has(cid));
+        });
         if (!hasOverlap) {
           zeroOverlapCount += 1;
           continue;

@@ -321,6 +321,7 @@ function extractPublicSupportCandidates(
   const entityList = Array.isArray(encounter?.entityList) ? encounter.entityList : [];
   const entityByName = new Map();
   for (const entity of entityList) {
+    if (entity?.entityType && entity.entityType !== "PLAYER") continue;
     const name = String(entity?.name || "").trim();
     if (name && !entityByName.has(name)) entityByName.set(name, entity);
   }

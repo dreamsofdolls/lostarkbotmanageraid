@@ -794,3 +794,22 @@ test("Phase 2 runner emits one concise pass summary log with backlog and guild-m
   assert.equal(infoLogs.length, 2);
   assert.match(infoLogs[1], /\[support-whitelist-public\] pass outcome=all_seen eligible=5 unseen=0 batch=0/);
 });
+
+test("public support extractor ignores non-PLAYER entities sharing a player name", () => {
+  const info = makeBardEncounterInfo();
+  info.encounter.entityList.unshift({
+    name: "Zukiee",
+    entityType: "ESTHER",
+    class: "Esther",
+    classId: 0,
+    spec: "",
+    damageStats: { damageDealt: 10 },
+  });
+  const res = extractPublicSupportCandidates(info, {
+    encounterId: "TB0zuGl",
+    resolveRaidGate: getRaidGateForBoss,
+  });
+  assert.equal(res.eligible, true);
+  assert.equal(res.candidates.length, 1);
+  assert.equal(res.candidates[0].support.name, "Zukiee");
+});

@@ -74,6 +74,7 @@ function createAutoManageCoreActionHandlers({
       gatherAutoManageLogsForUserDoc,
       applyAutoManageCollected,
       buildAutoManageSyncReportEmbed,
+      stampAutoManageAttempt,
       onAutoManageCollected,
     }),
   };

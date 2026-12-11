@@ -30,6 +30,9 @@ const { hasRosterAccounts } = require("../../../utils/user-doc");
 const {
   weeklyResetStartMs: weekResetStartMs,
 } = require("../../../utils/raid/schedule/reset-windows");
+const {
+  publishRaidProgressUpdated: defaultPublishRaidProgressUpdated,
+} = require("../../local-sync/core/apply-events");
 
 function createAutoManageCoreService({
   EmbedBuilder,
@@ -52,6 +55,7 @@ function createAutoManageCoreService({
   bibleLimiter,
   getAutoManageCooldownMs = getAutoManageCooldownMsDefault,
   onAutoManageCollected = null,
+  publishRaidProgressUpdated = defaultPublishRaidProgressUpdated,
 }) {
   const {
     fetchBibleCharacterMetaWithLimiter,
@@ -175,6 +179,10 @@ function createAutoManageCoreService({
       await fresh.save();
       savedDoc = fresh;
     });
+
+    if (savedDoc) {
+      publishRaidProgressUpdated({ discordId });
+    }
 
     if (
       typeof onAutoManageCollected === "function"

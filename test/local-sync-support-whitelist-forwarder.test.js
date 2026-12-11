@@ -230,3 +230,72 @@ test("fetchConfigEnabled warns once per distinct failure kind and resets after r
   assert.equal(warnings.length, 4, "recovery resets dedupe so a later 404 warns again");
   assert.match(warnings[3], /HTTP 404/);
 });
+
+test("forwardCandidates fails soft when guild roster lookup throws and rejects HTTP 200 without ok:true", async () => {
+  const warnings = [];
+  const candidate = {
+    supportName: "GoodSup",
+    className: "Bard",
+    raidKey: "kazeros",
+    difficulty: "Hard",
+    gate: "G1",
+    brandTenths: 970,
+    buffAtkTenths: 980,
+    identityTenths: 860,
+  };
+
+  const failingRosterForwarder = createSupportWhitelistForwarder({
+    baseUrl: "https://loalogs.internal",
+    secret: "a".repeat(32),
+    User: {
+      find: () => ({
+        select: () => ({
+          lean: async () => { throw new Error("mongo unavailable"); },
+        }),
+      }),
+    },
+    fetchImpl: async () => assert.fail("must not post when roster filter failed"),
+    log: { warn: (...args) => warnings.push(args.join(" ")) },
+  });
+  const dbFail = await failingRosterForwarder.forwardCandidates({
+    source: "local",
+    weekKey: "2026-12-09",
+    reportedByDiscordId: "u1",
+    candidates: [candidate],
+  });
+  assert.deepEqual(dbFail, {
+    forwarded: false,
+    reason: "roster_lookup_failed",
+    skippedGuildMembers: 0,
+  });
+
+  const invalidBodyForwarder = createSupportWhitelistForwarder({
+    baseUrl: "https://loalogs.internal",
+    secret: "a".repeat(32),
+    User: {
+      find: () => ({
+        select: () => ({
+          lean: async () => [],
+        }),
+      }),
+    },
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => { throw new SyntaxError("Unexpected token <"); },
+    }),
+    log: { warn: (...args) => warnings.push(args.join(" ")) },
+  });
+  const badBody = await invalidBodyForwarder.forwardCandidates({
+    source: "local",
+    weekKey: "2026-12-09",
+    reportedByDiscordId: "u1",
+    candidates: [candidate],
+  });
+  assert.deepEqual(badBody, {
+    forwarded: false,
+    reason: "invalid_body",
+    skippedGuildMembers: 0,
+  });
+  assert.equal(warnings.length, 2);
+});
