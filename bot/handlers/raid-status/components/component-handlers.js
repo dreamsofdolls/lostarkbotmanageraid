@@ -62,26 +62,13 @@ const {
   t,
 } = require("../../../services/i18n");
 const { buildRosterRefreshNotice } = require("../../../services/roster/refresh-outcome");
+const { canEditAccount } = require("../../../services/access/access-control");
 const {
-  canEditAccount,
-  getAccessibleAccounts,
-  isShareStillListed,
-} = require("../../../services/access/access-control");
-const { escapeEmbedText } = require("../../../utils/discord/embed-text");
-
-function noRedraw() {
-  return { redraw: false };
-}
-
-function redraw() {
-  return { redraw: true };
-}
-
-const STALE_CARD_KEYS = Object.freeze({
-  title: "raid-status.notice.staleCardTitle",
-  description: "raid-status.notice.staleCardDescription",
-  tip: "raid-status.notice.staleCardTip",
-});
+  noRedraw,
+  redraw,
+  STALE_CARD_KEYS,
+  createStatusWriteHelpers,
+} = require("./write-context");
 
 const ROSTER_REFRESH_NOTICES = Object.freeze({
   updated: {
@@ -97,33 +84,6 @@ const ROSTER_REFRESH_NOTICES = Object.freeze({
   },
   // The refresh found no such user or roster: the card is older than the data.
   missing: { kind: NoticeKind.EXPIRED, ...STALE_CARD_KEYS },
-});
-
-// Title and tip per share state: the view-only pair shows while the owner
-// still shares a roster with the viewer, the revoked pair once nothing is
-// shared. The sentence names the refused action.
-const SHARE_REFUSAL_STATE_KEYS = Object.freeze({
-  viewOnly: { title: "raid-task.shareViewOnly.title", tip: "raid-task.shareViewOnly.tip" },
-  revoked: { title: "raid-task.shareRevoked.title", tip: "raid-task.shareRevoked.tip" },
-});
-
-const SHARE_REFUSAL_DESCRIPTIONS = Object.freeze({
-  task: {
-    viewOnly: "raid-task.shareViewOnly.description",
-    revoked: "raid-task.shareRevoked.description",
-  },
-  gold: {
-    viewOnly: "raid-status.goldView.shareViewOnlyDescription",
-    revoked: "raid-status.goldView.shareRevokedDescription",
-  },
-  visibility: {
-    viewOnly: "raid-status.goldView.visibilityShareViewOnlyDescription",
-    revoked: "raid-status.goldView.visibilityShareRevokedDescription",
-  },
-  rosterRefresh: {
-    viewOnly: "raid-status.sync.rosterRefreshSharedLockedDescription",
-    revoked: "raid-status.sync.rosterRefreshShareRevokedDescription",
-  },
 });
 
 function buildRosterRefreshFollowupPayload(result, lang) {
@@ -163,7 +123,7 @@ function createStatusComponentRouteHandlers(ctx) {
     isReplyPrivate,
     rotateLocalSyncTokenFn = rotateLocalSyncToken,
     canEditAccountFn = canEditAccount,
-    getAccessibleAccountsFn = getAccessibleAccounts,
+    getAccessibleAccountsFn,
     refreshLocalSyncSnapshot = async () => null,
     runLocalSyncAction = async () => ({ ok: false, reason: "missing", job: null, applied: false }),
     getGoldSelection = () => [],
@@ -178,68 +138,19 @@ function createStatusComponentRouteHandlers(ctx) {
     }),
   } = ctx;
   let latestViewTicket = 0;
-
-  // _sharedFrom was read when /raid-status opened, and the owner can revoke
-  // or downgrade the share while the card stays open, so writes to a shared
-  // roster ask RosterShare again instead of trusting it.
-  async function resolveCurrentAccountWriteContext({ logLabel, detail = "" }) {
-    const targetAccount = session.accounts[session.currentPage];
-    const targetAccountName = targetAccount?.accountName || "";
-    if (!targetAccountName) return null;
-
-    const sharedFrom = targetAccount?._sharedFrom;
-    const detailSuffix = detail ? ` ${detail}` : "";
-    if (sharedFrom && !(await canEditAccountFn(discordId, sharedFrom.ownerDiscordId))) {
-      console.log(
-        `[${logLabel}] share without edit rejected ` +
-        `executor=${discordId} owner=${sharedFrom.ownerDiscordId}${detailSuffix}`,
-      );
-      return null;
-    }
-
-    const writeDiscordId = sharedFrom ? sharedFrom.ownerDiscordId : discordId;
-    if (sharedFrom) {
-      console.log(
-        `[${logLabel}] share-write executor=${discordId} ` +
-        `owner=${writeDiscordId}${detailSuffix}`,
-      );
-    }
-    return {
-      targetAccount,
-      targetAccountName,
-      writeDiscordId,
-      // The writers ask again on every save attempt.
-      canWrite: sharedFrom ? () => canEditAccountFn(discordId, sharedFrom.ownerDiscordId) : null,
-    };
-  }
-
-  // A refused write only says the viewer cannot edit. The owner's shares to the
-  // viewer tell a downgraded share, which is still listed, from a revoked one;
-  // a failed lookup counts as downgraded.
-  async function shareRefusalNotice(kind, sharedFrom) {
-    const stillShared = await isShareStillListed(discordId, sharedFrom?.ownerDiscordId, {
-      getAccessibleAccounts: getAccessibleAccountsFn,
-    });
-    const state = stillShared ? "viewOnly" : "revoked";
-    const keys = SHARE_REFUSAL_STATE_KEYS[state];
-    return {
-      kind: NoticeKind.GUARD,
-      title: t(keys.title, lang),
-      description: t(SHARE_REFUSAL_DESCRIPTIONS[kind][state], lang, {
-        owner: escapeEmbedText(sharedFrom?.ownerLabel || "(unknown)"),
-      }),
-      tip: t(keys.tip, lang),
-    };
-  }
-
-  function staleCardNotice() {
-    return {
-      kind: NoticeKind.EXPIRED,
-      title: t(STALE_CARD_KEYS.title, lang),
-      description: t(STALE_CARD_KEYS.description, lang),
-      tip: t(STALE_CARD_KEYS.tip, lang),
-    };
-  }
+  const {
+    resolveCurrentAccountWriteContext,
+    shareRefusalNotice,
+    staleCardNotice,
+    followUpShareRefusal,
+  } = createStatusWriteHelpers({
+    session,
+    EmbedBuilder,
+    discordId,
+    lang,
+    canEditAccountFn,
+    getAccessibleAccountsFn,
+  });
 
   // Both Local Reader link buttons need PUBLIC_BASE_URL.
   function localReaderUnavailableNotice() {
@@ -259,10 +170,6 @@ function createStatusComponentRouteHandlers(ctx) {
       fields: [buildErrorDetailField(err, lang)],
       tip: t("raid-status.sync.linkFailedTip", lang),
     };
-  }
-
-  async function followUpShareRefusal(component, kind, sharedFrom) {
-    await followUpNotice(component, EmbedBuilder, await shareRefusalNotice(kind, sharedFrom)).catch(() => {});
   }
 
   // A null write context is either a share the owner revoked or downgraded
