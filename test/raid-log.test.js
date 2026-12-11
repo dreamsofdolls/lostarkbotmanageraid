@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { JSDOM } = require("jsdom");
 const { EmbedBuilder, AttachmentBuilder, MessageFlags } = require("discord.js");
-const { createRaidLogCapture, isAllowedRequest, inspectDamagePage } = require("../bot/services/raid-log/capture");
+const { createRaidLogCapture, isAllowedRequest, inspectDamagePage, MAX_IMAGE_BYTES } = require("../bot/services/raid-log/capture");
 const { readPartyMetrics } = require("../bot/services/raid-log/metrics");
 const { parsePublicLogUrl } = require("../bot/services/raid-log/source");
 const { RaidLogError } = require("../bot/services/raid-log/errors");
@@ -692,7 +692,25 @@ test("a focused support capture keeps its own crop: one -support image, no frami
   assert.deepEqual(shots, [supportClip]);
   assert.equal(framed, 0);
 
-  await assert.rejects(run(Buffer.alloc(8 * 1024 * 1024 + 1)), { code: "too_large" });
+  await assert.rejects(run(Buffer.alloc(MAX_IMAGE_BYTES + 1)), { code: "too_large" });
+});
+
+test("an ordinary screenshot over 8 MiB is rejected as too_large", async () => {
+  const fake = fakeBrowser();
+  fake.page.screenshot = async () => Buffer.alloc(MAX_IMAGE_BYTES + 1);
+  // Framing returns a small image, so only the check on the raw screenshot can reject it.
+  const capture = createRaidLogCapture({ ...fake, frameImage: async () => Buffer.from("framed") });
+  try {
+    await assert.rejects(capture(URL), { code: "too_large" });
+  } finally { await capture.close(); }
+});
+
+test("a framed image over 8 MiB is rejected as too_large", async () => {
+  const fake = fakeBrowser();
+  const capture = createRaidLogCapture({ ...fake, frameImage: async () => Buffer.alloc(MAX_IMAGE_BYTES + 1) });
+  try {
+    await assert.rejects(capture(URL), { code: "too_large" });
+  } finally { await capture.close(); }
 });
 
 test("closing capture during an active render closes the browser and does not leave it warm", async () => {

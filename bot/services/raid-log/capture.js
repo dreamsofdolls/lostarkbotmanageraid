@@ -18,6 +18,15 @@ const { captureFocusedSupportParty } = require("./support-party-crop");
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_CONTEXT_NAVIGATIONS = 4;
 
+/**
+ * Rejects an image Discord would refuse as an attachment.
+ * @param {Buffer} buffer PNG bytes of one capture image
+ * @returns {void}
+ */
+function assertImageSize(buffer) {
+  if (buffer.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
+}
+
 function isAllowedRequest(requestUrl, isNavigation, logUrl, resourceType) {
   try {
     const url = new URL(requestUrl);
@@ -333,7 +342,7 @@ function createRaidLogCapture({
         controller.signal.throwIfAborted();
         if (focused) {
           diag.clip = focused.clip;
-          if (focused.buffer.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
+          assertImageSize(focused.buffer);
           images.push({ buffer: focused.buffer, filename: `${filenameBase}-support.png`, clip: focused.clip });
           skipFrame = true;
         }
@@ -348,7 +357,7 @@ function createRaidLogCapture({
           // (+ scrollX / + scrollY), so fullPage: true keeps team clips aligned.
           const screenshot = await page.screenshot({ clip: region, fullPage: true, type: "png", scale: "css", animations: "disabled" });
           controller.signal.throwIfAborted();
-          if (screenshot.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
+          assertImageSize(screenshot);
           images.push({ buffer: screenshot, filename: `${filenameBase}${player ? `-${index === 0 ? "top" : "bottom"}` : ""}.png`, clip: region });
         }
       }
@@ -365,7 +374,7 @@ function createRaidLogCapture({
           controller.signal.throwIfAborted();
           const buffer = await frameImage(image.buffer, image.clip, { signal: controller.signal });
           controller.signal.throwIfAborted();
-          if (buffer.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
+          assertImageSize(buffer);
           image.buffer = buffer;
         }
       }
