@@ -15,7 +15,7 @@ import { capPartyDeltas } from "./encounter-query.js";
  * @param {Function} makeBucketKey - (charName, raidKey, modeKey) => key
  * @returns {Array<{ charName: string, raidKey: string, modeKey: string, replacedModeKey: string }>}
  */
-export function collectModeConflicts(diff, actionableKeys, makeBucketKey) {
+function collectModeConflicts(diff, actionableKeys, makeBucketKey) {
   const conflicts = [];
   for (const account of diff) {
     for (const character of account.characters || []) {
