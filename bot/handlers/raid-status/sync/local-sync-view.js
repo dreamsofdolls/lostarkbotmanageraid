@@ -19,6 +19,7 @@ const {
   getLatestPreviewJob,
   getOrMintLocalSyncToken,
   getPreviewJob,
+  getPreviewJobForUser,
   issueLocalSyncAccessUrl,
 } = require("../../../services/local-sync");
 const {
@@ -76,8 +77,14 @@ async function loadLocalSyncSnapshot({
   }
 
   const job = jobId
-    ? await getPreviewJob(jobId, jobDeps).catch(() => null)
-    : await getLatestPreviewJob(discordUser.id, jobDeps).catch(() => null);
+    ? await getPreviewJobForUser(jobId, discordUser.id, jobDeps).catch((err) => {
+        console.warn("[raid-status local-sync] job lookup failed:", err?.message || err);
+        return null;
+      })
+    : await getLatestPreviewJob(discordUser.id, jobDeps).catch((err) => {
+        console.warn("[raid-status local-sync] latest job lookup failed:", err?.message || err);
+        return null;
+      });
 
   let summary = job?.projection || null;
   try {
@@ -110,14 +117,7 @@ async function loadLocalSyncSnapshot({
   return { job, summary, readerUrl, activeScope };
 }
 
-/**
- * Build the sync view embeds from a snapshot: the card, then the party
- * embed when an applied card reached party members.
- * @param {object} options
- * @param {object|null} options.snapshot - result of loadLocalSyncSnapshot
- * @returns {object[]} EmbedBuilder instances, empty when there is no snapshot yet
- */
-function buildLocalSyncViewEmbeds({
+function buildLocalSyncViewPayload({
   snapshot,
   lang,
   rosterFilter = null,
@@ -130,8 +130,7 @@ function buildLocalSyncViewEmbeds({
   UI,
   formatGold,
 }) {
-  if (!snapshot) return [];
-  const payload = buildLocalSyncConsolePayload({
+  return buildLocalSyncConsolePayload({
     ...snapshot,
     lang,
     buttonPrefix: STATUS_BUTTON_PREFIX,
@@ -145,7 +144,18 @@ function buildLocalSyncViewEmbeds({
     UI,
     formatGold,
   });
-  return payload.embeds;
+}
+
+/**
+ * Build the sync view embeds from a snapshot: the card, then the party
+ * embed when an applied card reached party members.
+ * @param {object} options
+ * @param {object|null} options.snapshot - result of loadLocalSyncSnapshot
+ * @returns {object[]} EmbedBuilder instances, empty when there is no snapshot yet
+ */
+function buildLocalSyncViewEmbeds(options) {
+  if (!options?.snapshot) return [];
+  return buildLocalSyncViewPayload(options).embeds;
 }
 
 /**
@@ -155,44 +165,18 @@ function buildLocalSyncViewEmbeds({
  * @param {boolean} [options.disabled] - grey out every non-link button (expired session)
  * @returns {object[]} ActionRowBuilder rows, empty when there is no snapshot
  */
-function buildLocalSyncViewRows({
-  snapshot,
-  lang,
-  rosterFilter = null,
-  StringSelectMenuBuilder = null,
-  truncateText,
-  disabled = false,
-  EmbedBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  UI,
-  formatGold,
-}) {
-  if (!snapshot) return [];
-  const payload = buildLocalSyncConsolePayload({
-    ...snapshot,
-    lang,
-    buttonPrefix: STATUS_BUTTON_PREFIX,
-    rosterFilter,
-    EmbedBuilder,
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
-    StringSelectMenuBuilder,
-    truncateText,
-    UI,
-    formatGold,
-  });
-  if (!disabled) return payload.components;
+function buildLocalSyncViewRows(options) {
+  if (!options?.snapshot) return [];
+  const { components } = buildLocalSyncViewPayload(options);
+  if (!options.disabled) return components;
   // Link buttons cannot be disabled without dropping the URL, and a dead
   // session still lets the reader page open, so only customId buttons flip.
-  for (const row of payload.components) {
+  for (const row of components) {
     for (const component of row.components || []) {
       if (component?.data?.custom_id) component.setDisabled(true);
     }
   }
-  return payload.components;
+  return components;
 }
 
 /**
@@ -239,7 +223,12 @@ async function runLocalSyncViewAction({
       applyRaidSetBatchForDiscordId,
       acquireAutoManageSyncSlot,
     });
-    const job = outcome?.job || await getPreviewJob(jobId, jobDeps).catch(() => null) || existing;
+    const job = outcome?.job
+      || await getPreviewJob(jobId, jobDeps).catch((err) => {
+        console.warn("[raid-status local-sync] post-apply job reload failed:", err?.message || err);
+        return null;
+      })
+      || existing;
     // A write error, a write refused for a disabled scope, and a throw after the
     // deltas were applied list the gates written in their result, those an
     // earlier attempt stored included. A throw before that has no result, so the

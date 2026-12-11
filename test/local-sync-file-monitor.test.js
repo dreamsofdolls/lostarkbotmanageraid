@@ -252,3 +252,21 @@ test("file monitor re-arms settling after a transient snapshot read failure", as
   assert.deepEqual(changes, [41]);
   assert.equal(reads >= 4, true);
 });
+
+test("preview retry resolves static dropped files when no FileSystemFileHandle is present", async () => {
+  const {
+    readFileRevision,
+    resolveRetryableFileSnapshot,
+  } = await import("../web/js/sync/file/file-change-monitor.js");
+
+  const file = makeSqliteFile({ changeCounter: 12 });
+  const revision = await readFileRevision(file);
+
+  const staticSnap = await resolveRetryableFileSnapshot({
+    handle: null,
+    file,
+    revision,
+  });
+  assert.deepEqual(staticSnap, { file, revision });
+  assert.equal(await resolveRetryableFileSnapshot({ handle: null, file: null, revision: null }), null);
+});

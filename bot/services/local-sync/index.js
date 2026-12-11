@@ -53,6 +53,7 @@ module.exports = {
   resolvePreviewJobState: previewJobs.resolveJobState,
   createPreviewJob: previewJobs.createPreviewJob,
   getPreviewJob: previewJobs.getPreviewJob,
+  getPreviewJobForUser: previewJobs.getPreviewJobForUser,
   getLatestPreviewJob: previewJobs.getLatestPreviewJob,
   cancelPreviewJob: previewJobs.cancelPreviewJob,
   applyPreviewJob: applyPreview.applyPreviewJob,

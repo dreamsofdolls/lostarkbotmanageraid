@@ -129,6 +129,30 @@ export async function readStableFileHandleSnapshot(handle, {
 }
 
 /**
+ * Resolve the snapshot used by a scheduled preview retry. Handle-backed files
+ * re-read a settled snapshot from disk; static dropped files (no FSA handle)
+ * reuse the in-memory File + revision so transient roster errors can recover.
+ * @param {{ handle?: object|null, file?: object|null, revision?: object|null, readStableSnapshot?: Function, settleMs?: number, maxAttempts?: number }} options
+ * @returns {Promise<{ file: object, revision: object } | null>}
+ */
+export async function resolveRetryableFileSnapshot({
+  handle = null,
+  file = null,
+  revision = null,
+  readStableSnapshot = readStableFileHandleSnapshot,
+  settleMs = 200,
+  maxAttempts = 4,
+} = {}) {
+  if (handle) {
+    return readStableSnapshot(handle, { settleMs, maxAttempts });
+  }
+  if (file && revision) {
+    return { file, revision };
+  }
+  return null;
+}
+
+/**
  * Serialize expensive refresh work while retaining only the newest queued
  * request. Active work receives an AbortSignal and an isCurrent() guard so
  * late network/SQLite results cannot commit over a newer file revision.

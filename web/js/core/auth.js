@@ -121,3 +121,40 @@ export function bootstrapAuthSession({
     },
   };
 }
+
+/**
+ * Map a Local Reader API error status/message to the blocked-screen kind.
+ * @param {number} status
+ * @param {string} [error]
+ * @returns {"disabled"|"revoked"|"expired"|"malformed"|null}
+ */
+export function blockedKindForResponse(status, error = "") {
+  if (status === 409) return "disabled";
+  if (status !== 401) return null;
+  if (/revoked/.test(error)) return "revoked";
+  if (/expired/.test(error)) return "expired";
+  return "malformed";
+}
+
+/**
+ * Validate a `/api/me/roster` HTTP response and parsed JSON body.
+ * Treats HTTP 200 responses with non-JSON or missing `accounts` arrays as a
+ * retryable roster error rather than an empty roster.
+ * @param {{ ok: boolean, status: number }} resp
+ * @param {object|null} data
+ * @returns {{ rosterAccounts: Array<object>, rosterError?: string, blockedKind?: string|null }}
+ */
+export function parseRosterSnapshotResponse(resp, data) {
+  if (resp.ok) {
+    if (Array.isArray(data?.accounts)) {
+      return { rosterAccounts: data.accounts };
+    }
+    return { rosterAccounts: [], rosterError: "invalid roster response" };
+  }
+  const rosterError = data?.error || `HTTP ${resp.status}`;
+  return {
+    rosterAccounts: [],
+    rosterError,
+    blockedKind: blockedKindForResponse(resp.status, rosterError),
+  };
+}

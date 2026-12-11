@@ -791,3 +791,35 @@ test("the sync view falls back to the raid embed when no snapshot loaded", () =>
   // throw on a session that expired mid-fetch.
   assert.deepEqual(buildCurrentEmbeds().map((embed) => embed.toJSON().title), ["raid"]);
 });
+
+test("loadLocalSyncSnapshot scopes explicit jobId lookup by viewer discordId", async () => {
+  const queries = [];
+  const otherUsersJob = {
+    jobId: "foreign-job",
+    discordId: "other-user",
+    scope: "full",
+    status: "pending",
+    expiresAt: new Date(Date.now() + 60_000),
+    deltas: [],
+  };
+  const PreviewModel = {
+    findOne: (query) => {
+      queries.push(query);
+      const matches = query.jobId === otherUsersJob.jobId
+        && (!query.discordId || query.discordId === otherUsersJob.discordId);
+      return { lean: async () => (matches ? otherUsersJob : null) };
+    },
+  };
+
+  const snap = await loadLocalSyncSnapshot({
+    discordUser: { id: "viewer", username: "Viewer" },
+    userDoc: { localSyncEnabled: true, accounts: [] },
+    User: {},
+    PreviewModel,
+    lang: "vi",
+    jobId: "foreign-job",
+  });
+
+  assert.deepEqual(queries, [{ jobId: "foreign-job", discordId: "viewer" }]);
+  assert.equal(snap.job, null);
+});

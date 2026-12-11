@@ -31,8 +31,10 @@ import {
   getRaidSpecificModeLabel,
 } from "/sync/js/core/i18n.js";
 import {
+  blockedKindForResponse,
   bootstrapAuthSession,
   decodePayload,
+  parseRosterSnapshotResponse,
   readAndScrubLocalSyncToken,
   resolveCompanionScope,
 } from "/sync/js/core/auth.js";
@@ -56,7 +58,7 @@ import {
   createLatestOnlyRunner,
   readFileHandleSnapshot,
   readFileRevision,
-  readStableFileHandleSnapshot,
+  resolveRetryableFileSnapshot,
   sameFileRevision,
 } from "/sync/js/sync/file/file-change-monitor.js";
 
@@ -280,14 +282,6 @@ function showBlocked(kind) {
   showPrompt(`identity.${kind}`, `identity.${kind}Hint`);
 }
 
-function blockedKindForResponse(status, error = "") {
-  if (status === 409) return "disabled";
-  if (status !== 401) return null;
-  if (/revoked/.test(error)) return "revoked";
-  if (/expired/.test(error)) return "expired";
-  return "malformed";
-}
-
 // ----- Preview state -----
 
 function stopFileMonitoring() {
@@ -302,16 +296,19 @@ function clearPreviewRetry({ resetAttempts = true } = {}) {
 }
 
 function schedulePreviewRetry(expectedSelection = selectionSerial) {
-  if (previewRetryTimer != null || !selectedFileHandle) return;
+  const hasRetrySource = Boolean(selectedFileHandle || (selectedLocalFile && selectedFileRevision));
+  if (previewRetryTimer != null || !hasRetrySource) return;
   const delay = Math.min(30_000, 1_250 * (2 ** Math.min(previewRetryAttempts, 5)));
   previewRetryAttempts += 1;
   previewRetryTimer = setTimeout(async () => {
     previewRetryTimer = null;
-    if (expectedSelection !== selectionSerial || !selectedFileHandle) return;
+    if (expectedSelection !== selectionSerial) return;
+    if (!selectedFileHandle && (!selectedLocalFile || !selectedFileRevision)) return;
     try {
-      const snapshot = await readStableFileHandleSnapshot(selectedFileHandle, {
-        settleMs: 200,
-        maxAttempts: 4,
+      const snapshot = await resolveRetryableFileSnapshot({
+        handle: selectedFileHandle,
+        file: selectedLocalFile,
+        revision: selectedFileRevision,
       });
       if (!snapshot) {
         schedulePreviewRetry(expectedSelection);
@@ -829,16 +826,11 @@ async function fetchRosterSnapshot(context) {
       headers: { "Authorization": `Bearer ${window.__artistSyncToken}` },
     });
     const data = await resp.json().catch(() => null);
-    if (resp.ok) {
-      return { rosterAccounts: Array.isArray(data?.accounts) ? data.accounts : [] };
+    const parsed = parseRosterSnapshotResponse(resp, data);
+    if (parsed.rosterError) {
+      console.warn("[local-sync] roster fetch failed:", resp.status, parsed.rosterError);
     }
-    const rosterError = data?.error || `HTTP ${resp.status}`;
-    console.warn("[local-sync] roster fetch failed:", resp.status, rosterError);
-    return {
-      rosterAccounts: [],
-      rosterError,
-      blockedKind: blockedKindForResponse(resp.status, rosterError),
-    };
+    return parsed;
   } catch (err) {
     if (err?.name === "AbortError") throw err;
     console.warn("[local-sync] roster fetch threw:", err?.message || err);

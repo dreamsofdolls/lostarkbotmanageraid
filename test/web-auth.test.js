@@ -162,3 +162,28 @@ test("web auth reads fragment token and scrubs credentials from the address bar"
   assert.equal(readAndScrubLocalSyncToken(windowRef), "fragment");
   assert.deepEqual(replacements, [[null, "", "/sync?theme=dark#view=reader"]]);
 });
+
+test("roster snapshot parser rejects HTTP 200 non-JSON or missing accounts array as retryable error", async () => {
+  const { parseRosterSnapshotResponse } = await import("../web/js/core/auth.js");
+
+  assert.deepEqual(
+    parseRosterSnapshotResponse({ ok: true, status: 200 }, null),
+    { rosterAccounts: [], rosterError: "invalid roster response" }
+  );
+  assert.deepEqual(
+    parseRosterSnapshotResponse({ ok: true, status: 200 }, { ok: true }),
+    { rosterAccounts: [], rosterError: "invalid roster response" }
+  );
+  assert.deepEqual(
+    parseRosterSnapshotResponse({ ok: true, status: 200 }, { accounts: [{ accountName: "Main" }] }),
+    { rosterAccounts: [{ accountName: "Main" }] }
+  );
+  assert.deepEqual(
+    parseRosterSnapshotResponse({ ok: false, status: 401 }, { error: "token expired" }),
+    { rosterAccounts: [], rosterError: "token expired", blockedKind: "expired" }
+  );
+  assert.deepEqual(
+    parseRosterSnapshotResponse({ ok: false, status: 409 }, { error: "disabled" }),
+    { rosterAccounts: [], rosterError: "disabled", blockedKind: "disabled" }
+  );
+});
