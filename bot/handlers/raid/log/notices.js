@@ -1,13 +1,13 @@
 "use strict";
 
 /**
- * bot/handlers/raid/log-notices.js
+ * bot/handlers/raid/log/notices.js
  * Notice cards for /raid-log: one per error code, and the lock card that
  * replaces a panel whose character stopped sharing logs.
  */
 
-const { t } = require("../../services/i18n");
-const { NoticeKind, buildNoticeEmbed, formatCharacterLabel } = require("../../utils/raid/common/shared");
+const { t } = require("../../../services/i18n");
+const { NoticeKind, buildNoticeEmbed, formatCharacterLabel } = require("../../../utils/raid/common/shared");
 
 // The kind of each code; its copy is `raid-log.notices.<code>.title|description|tip`.
 // Unknown errors already arrive as `failed` (services/raid-log/errors.js).

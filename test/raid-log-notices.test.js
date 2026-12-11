@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { EmbedBuilder } = require("discord.js");
-const { buildRaidLogNotice, buildRevokedNotice } = require("../bot/handlers/raid/log-notices");
+const { buildRaidLogNotice, buildRevokedNotice } = require("../bot/handlers/raid/log/notices");
 const { buildNoticeEmbed } = require("../bot/utils/raid/common/shared");
 const { CLASS_EMOJI_MAP } = require("../bot/models/Class");
 

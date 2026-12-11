@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { EmbedBuilder, MessageFlags } = require("discord.js");
-const { buildRaidLogNotice } = require("../bot/handlers/raid/log-notices");
+const { buildRaidLogNotice } = require("../bot/handlers/raid/log/notices");
 const { fixture, captures, control, noticeText } = require("./helpers/raid-log-fixture");
 
 const SESSION_MS = 1000;

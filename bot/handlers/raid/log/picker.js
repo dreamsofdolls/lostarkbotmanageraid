@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * bot/handlers/raid/log-picker.js
+ * bot/handlers/raid/log/picker.js
  * The /raid-log opening card: search by name, or a menu of the caller's own
  * saved characters, and the search box.
  */
@@ -10,13 +10,13 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
   ModalBuilder, TextInputBuilder, TextInputStyle,
 } = require("discord.js");
-const { t } = require("../../services/i18n");
-const { getClassEmoji } = require("../../models/Class");
-const { parseCustomEmoji } = require("../../utils/discord/emoji");
-const { truncateSelectText } = require("../../utils/discord/select-options");
-const { normalizeCharacterName } = require("../../services/raid-log/source");
-const { getCharacterName, getCharacterClass } = require("../../utils/raid/common/shared");
-const { raidLogCustomId, pagedChoices, PAGE_SIZE } = require("./log-view");
+const { t } = require("../../../services/i18n");
+const { getClassEmoji } = require("../../../models/Class");
+const { parseCustomEmoji } = require("../../../utils/discord/emoji");
+const { truncateSelectText } = require("../../../utils/discord/select-options");
+const { normalizeCharacterName } = require("../../../services/raid-log/source");
+const { getCharacterName, getCharacterClass } = require("../../../utils/raid/common/shared");
+const { raidLogCustomId, pagedChoices, PAGE_SIZE } = require("./view");
 
 /**
  * @param {object[]} [accounts] the caller's saved accounts

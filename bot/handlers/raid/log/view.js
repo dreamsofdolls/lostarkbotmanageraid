@@ -1,22 +1,22 @@
 "use strict";
 
 /**
- * bot/handlers/raid/log-view.js
+ * bot/handlers/raid/log/view.js
  * The /raid-log log-book card (MVP and score fields, the raid's latest
  * logs, the capture) and its controls.
  */
 
 const { ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
-const { t } = require("../../services/i18n");
-const { getClassEmoji, isSupportClass } = require("../../models/Class");
-const { tabsForPlayer } = require("../../services/raid-log/tabs");
-const { pickHighlights } = require("../../services/raid-log/highlights");
-const { parseTier } = require("../../services/raid-log/parse-tiers");
-const { formatCompact, percentOf, formatPercent, formatShare, formatClock, formatWhen } = require("../../services/raid-log/format");
-const { parseCustomEmoji } = require("../../utils/discord/emoji");
-const { truncateSelectText } = require("../../utils/discord/select-options");
-const { normalizeCharacterName, splitPlayerLabel } = require("../../services/raid-log/source");
-const { escapeEmbedText } = require("../../utils/discord/embed-text");
+const { t } = require("../../../services/i18n");
+const { getClassEmoji, isSupportClass } = require("../../../models/Class");
+const { tabsForPlayer } = require("../../../services/raid-log/tabs");
+const { pickHighlights } = require("../../../services/raid-log/highlights");
+const { parseTier } = require("../../../services/raid-log/parse-tiers");
+const { formatCompact, percentOf, formatPercent, formatShare, formatClock, formatWhen } = require("../../../services/raid-log/format");
+const { parseCustomEmoji } = require("../../../utils/discord/emoji");
+const { truncateSelectText } = require("../../../utils/discord/select-options");
+const { normalizeCharacterName, splitPlayerLabel } = require("../../../services/raid-log/source");
+const { escapeEmbedText } = require("../../../utils/discord/embed-text");
 
 // ─── Card ───
 

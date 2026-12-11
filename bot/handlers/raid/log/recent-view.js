@@ -1,19 +1,19 @@
 "use strict";
 
 /**
- * bot/handlers/raid/log-recent-view.js
+ * bot/handlers/raid/log/recent-view.js
  * "Log gần đây": the newest public logs across the caller's saved roster,
  * ten fights on the card and a menu that opens any of the newest 25.
  */
 
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require("discord.js");
-const { t } = require("../../services/i18n");
-const { getClassEmoji } = require("../../models/Class");
-const { truncateSelectText } = require("../../utils/discord/select-options");
-const { parseTier } = require("../../services/raid-log/parse-tiers");
-const { formatCompact, percentOf, formatPercent, formatShare, formatClock, formatWhen } = require("../../services/raid-log/format");
-const { MAX_RECENT_CHARACTERS } = require("../../services/raid-log/recent");
-const { headlinePercent, raidLogCustomId } = require("./log-view");
+const { t } = require("../../../services/i18n");
+const { getClassEmoji } = require("../../../models/Class");
+const { truncateSelectText } = require("../../../utils/discord/select-options");
+const { parseTier } = require("../../../services/raid-log/parse-tiers");
+const { formatCompact, percentOf, formatPercent, formatShare, formatClock, formatWhen } = require("../../../services/raid-log/format");
+const { MAX_RECENT_CHARACTERS } = require("../../../services/raid-log/recent");
+const { headlinePercent, raidLogCustomId } = require("./view");
 
 const CARD_ENTRIES = 10;
 const MAX_PRIVATE_NAMES = 10;

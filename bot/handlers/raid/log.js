@@ -7,11 +7,11 @@ const { RaidLogError, raidLogErrorCode } = require("../../services/raid-log/erro
 const { MAX_IMAGE_BYTES } = require("../../services/raid-log/capture");
 const {
   buildLogComponents, buildLogEmbeds, buildWaitingComponents, openRaidLogs, PAGE_SIZE, PAGE_STEPS,
-} = require("./log-view");
+} = require("./log/view");
 const { tabsForPlayer } = require("../../services/raid-log/tabs");
-const { rosterChoices, pickerOptions, buildLogPicker, buildLogSearchModal } = require("./log-picker");
-const { buildRaidLogNotice, buildRevokedNotice } = require("./log-notices");
-const { buildRecentLoading, buildRecentView, recentOptions } = require("./log-recent-view");
+const { rosterChoices, pickerOptions, buildLogPicker, buildLogSearchModal } = require("./log/picker");
+const { buildRaidLogNotice, buildRevokedNotice } = require("./log/notices");
+const { buildRecentLoading, buildRecentView, recentOptions } = require("./log/recent-view");
 
 const PICKER_ACTION_TYPES = { search: "isButton", recent_open: "isButton", character: "isStringSelectMenu", submit: "isModalSubmit" };
 const RECENT_ACTION_TYPES = { picker: "isButton", recent_refresh: "isButton", recent: "isStringSelectMenu" };
