@@ -8,7 +8,8 @@
     "dev": "node --watch bot.js",
     "deploy:commands": "node scripts/deploy-commands.js",
     "preview:raid-log": "node scripts/preview-raid-log.js",
-    "test": "node --test test"
+    "test": "node --test test",
+    "test:browser": "node --test test-browser"
   },
   "dependencies": {
     "@journeyapps/wa-sqlite": "1.3.0",
