@@ -1372,3 +1372,26 @@ test("per-request timeoutMs caps capture deadline without exceeding the service 
   assert.equal(fake.state.closed, 1);
   await capture.close();
 });
+
+test("a deadline that passes while the browser launches still closes the browser that launch returns", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
+  const fake = fakeBrowser();
+  let launchStarted;
+  let releaseLaunch;
+  const started = new Promise(resolve => { launchStarted = resolve; });
+  const capture = createRaidLogCapture({ ...fake, launchBrowser: async options => {
+    launchStarted();
+    await new Promise(resolve => { releaseLaunch = resolve; });
+    return fake.launchBrowser(options);
+  } });
+  const rejected = assert.rejects(capture(URL, { timeoutMs: 25 }), { code: "timeout" });
+  await started;
+  // The deadline timer fires before the launch returns, so it has no browser to close yet.
+  t.mock.timers.tick(25);
+  releaseLaunch();
+  await rejected;
+  for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fake.state.launches, 1);
+  assert.equal(fake.state.closed, 1, "the browser launched across the deadline must be closed, not left running");
+  await capture.close();
+});
