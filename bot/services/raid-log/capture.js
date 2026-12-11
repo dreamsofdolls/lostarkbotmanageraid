@@ -243,6 +243,71 @@ function createRaidLogCapture({
     idleTimer.unref?.();
   }
 
+  /**
+   * Makes the capture's page ready: launches Chromium when the capture has none,
+   * recycles a context that served MAX_CONTEXT_NAVIGATIONS navigations when this
+   * capture navigates, and opens and sizes a fresh page when needed. A launched
+   * browser is stored on `run` before any later check can throw, so the deadline
+   * timer, the catch and the finally can always close it.
+   * @param {{ resource: object|null, expired: boolean }} run per-call browser and expiry
+   * @param {{ log: object, deadline: number, generation: number, needsNavigation: boolean, signal: AbortSignal }} context
+   * @returns {Promise<void>}
+   */
+  async function preparePage(run, { log, deadline, generation, needsNavigation, signal }) {
+    signal.throwIfAborted();
+    if (!run.resource) {
+      const launchBudgetMs = deadline - Date.now();
+      if (launchBudgetMs <= 0) throw new RaidLogError("timeout");
+      try {
+        // Playwright's headless shell avoids the full Chrome process set.
+        const browser = await launchBrowser({
+          headless: true,
+          timeout: Math.max(1, Math.min(launchBudgetMs, 15_000)),
+        });
+        run.resource = { browser, url: log.url, crashed: false, navigations: 0 };
+        activeResource = run.resource;
+      } catch (error) {
+        throw new RaidLogError("browser_unavailable", error);
+      }
+      if (run.expired) throw new RaidLogError("timeout");
+      if (generation !== closeGeneration) throw new RaidLogError("unavailable");
+      const opened = run.resource;
+      opened.browser.on("disconnected", () => { opened.crashed = true; });
+    }
+    // Playwright retains request/response bodies in the browser context.
+    // Periodic recycling bounds that history while keeping Chromium warm.
+    if (needsNavigation && run.resource.navigations >= MAX_CONTEXT_NAVIGATIONS) {
+      await run.resource.context.close();
+      run.resource.page = null;
+      run.resource.navigations = 0;
+    }
+    if (!run.resource.page) {
+      const opened = run.resource;
+      const context = opened.context = await opened.browser.newContext({
+        // Keep the desktop layout at one pixel per CSS pixel.
+        viewport: { width: 1600, height: 1200 }, deviceScaleFactor: 1,
+        locale: "en-GB", timezoneId: "Asia/Ho_Chi_Minh",
+        serviceWorkers: "block", acceptDownloads: false,
+      });
+      await context.route("**/*", route => {
+        const request = route.request();
+        if (!isAllowedRequest(request.url(), request.isNavigationRequest(), opened.url, request.resourceType())) return route.abort();
+        const asset = assets.get(request);
+        return asset ? assets.fulfill(route, asset) : route.continue();
+      });
+      opened.page = await context.newPage();
+      opened.page.on("crash", () => { opened.crashed = true; });
+      opened.page.on("response", response => { assets.remember(response); });
+    }
+    signal.throwIfAborted();
+    const page = run.resource.page;
+    page.setDefaultTimeout(12_000);
+    await page.setViewportSize({ width: 1600, height: 1200 });
+    await page.evaluate(() => {
+      for (const container of document.querySelectorAll(".max-w-7xl")) container.style.maxWidth = "";
+    });
+  }
+
   async function capturePage(log, { view, tab, bracketed, player, supportName = "", refresh }, deadline) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) throw new RaidLogError("timeout");
@@ -293,63 +358,9 @@ function createRaidLogCapture({
         || run.resource.url !== log.url
         || !run.resource.baseline
         || (needsTeamMetrics && !run.resource.hasTeamMetrics);
-      async function preparePage() {
-        controller.signal.throwIfAborted();
-        if (!run.resource) {
-          const launchBudgetMs = deadline - Date.now();
-          if (launchBudgetMs <= 0) throw new RaidLogError("timeout");
-          try {
-            // Playwright's headless shell avoids the full Chrome process set.
-            const browser = await launchBrowser({
-              headless: true,
-              timeout: Math.max(1, Math.min(launchBudgetMs, 15_000)),
-            });
-            run.resource = { browser, url: log.url, crashed: false, navigations: 0 };
-            activeResource = run.resource;
-          } catch (error) {
-            throw new RaidLogError("browser_unavailable", error);
-          }
-          if (run.expired) throw new RaidLogError("timeout");
-          if (generation !== closeGeneration) throw new RaidLogError("unavailable");
-          const opened = run.resource;
-          opened.browser.on("disconnected", () => { opened.crashed = true; });
-        }
-        // Playwright retains request/response bodies in the browser context.
-        // Periodic recycling bounds that history while keeping Chromium warm.
-        if (needsNavigation && run.resource.navigations >= MAX_CONTEXT_NAVIGATIONS) {
-          await run.resource.context.close();
-          run.resource.page = null;
-          run.resource.navigations = 0;
-        }
-        if (!run.resource.page) {
-          const opened = run.resource;
-          const context = opened.context = await opened.browser.newContext({
-            // Keep the desktop layout at one pixel per CSS pixel.
-            viewport: { width: 1600, height: 1200 }, deviceScaleFactor: 1,
-            locale: "en-GB", timezoneId: "Asia/Ho_Chi_Minh",
-            serviceWorkers: "block", acceptDownloads: false,
-          });
-          await context.route("**/*", route => {
-            const request = route.request();
-            if (!isAllowedRequest(request.url(), request.isNavigationRequest(), opened.url, request.resourceType())) return route.abort();
-            const asset = assets.get(request);
-            return asset ? assets.fulfill(route, asset) : route.continue();
-          });
-          opened.page = await context.newPage();
-          opened.page.on("crash", () => { opened.crashed = true; });
-          opened.page.on("response", response => { assets.remember(response); });
-        }
-        controller.signal.throwIfAborted();
-        const page = run.resource.page;
-        page.setDefaultTimeout(12_000);
-        await page.setViewportSize({ width: 1600, height: 1200 });
-        await page.evaluate(() => {
-          for (const container of document.querySelectorAll(".max-w-7xl")) container.style.maxWidth = "";
-        });
-      }
       if (needsNavigation) {
         const navigate = async () => {
-          await preparePage();
+          await preparePage(run, { log, deadline, generation, needsNavigation: true, signal: controller.signal });
           run.resource.url = log.url;
           run.resource.baseline = null;
           run.resource.player = null;
@@ -367,7 +378,7 @@ function createRaidLogCapture({
         };
         // Only page loading uses a Bible slot; local tabs and PNG encoding do not.
         await (bibleLimiter ? bibleLimiter.run(navigate, { signal: controller.signal }) : navigate());
-      } else await preparePage();
+      } else await preparePage(run, { log, deadline, generation, needsNavigation: false, signal: controller.signal });
       const page = run.resource.page;
       async function readEvidence(inspect, options) {
         let evidence = await page.evaluate(inspect, options);
