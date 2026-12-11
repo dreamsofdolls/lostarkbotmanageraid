@@ -665,6 +665,36 @@ test("focused support-buff captures skip team-metrics collection, and a later /r
   } finally { await capture.close(); }
 });
 
+test("a focused support capture keeps its own crop: one -support image, no framing, and too_large over 8 MiB", async () => {
+  const supportClip = { x: 20, y: 40, width: 640, height: 150 };
+  const run = async buffer => {
+    const fake = fakeBrowser();
+    const origEvaluate = fake.page.evaluate;
+    // className "" makes the crop skip tooltip hovering and keep every header column.
+    fake.page.evaluate = async (fn, ...args) => {
+      if (fn?.name === "markSupportPartyTable") return { className: "", thCount: 5 };
+      if (fn?.name === "applySupportPartyCrop") return supportClip;
+      if (fn?.name === "restoreSupportPartyCrop") return undefined;
+      return origEvaluate(fn, ...args);
+    };
+    const shots = [];
+    fake.page.screenshot = async options => { shots.push(options.clip); return buffer; };
+    let framed = 0;
+    const capture = createRaidLogCapture({ ...fake, frameImage: async image => { framed++; return image; } });
+    try {
+      return { result: await capture(URL, { view: "team", tab: "party_buffs", supportName: "Aurelia" }), shots, framed };
+    } finally { await capture.close(); }
+  };
+
+  const { result, shots, framed } = await run(Buffer.from("support-png"));
+  assert.deepEqual(result.images.map(image => image.filename), ["raid-log-S9NbBTM-team-party_buffs-bracketed-support.png"]);
+  assert.equal(result.images[0].buffer.toString(), "support-png");
+  assert.deepEqual(shots, [supportClip]);
+  assert.equal(framed, 0);
+
+  await assert.rejects(run(Buffer.alloc(8 * 1024 * 1024 + 1)), { code: "too_large" });
+});
+
 test("closing capture during an active render closes the browser and does not leave it warm", async () => {
   let enter;
   let release;
