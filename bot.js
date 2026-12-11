@@ -29,6 +29,7 @@ const {
   commands,
   handleRaidChannelMessage,
   applyLocalSyncPreviewJob,
+  closeRaidLogCapture,
   loadMonitorChannelCache,
   getCachedMonitorChannelId,
   startRaidChannelScheduler,
@@ -114,6 +115,7 @@ async function startBot() {
   const terminate = createProcessTerminator({
     client,
     getLocalSyncWeb: () => localSyncWeb,
+    closeRaidLogCapture,
     disconnect: disconnectDB,
   });
   installProcessLifecycle({ terminate });

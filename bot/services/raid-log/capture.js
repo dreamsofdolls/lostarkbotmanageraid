@@ -111,6 +111,8 @@ function createRaidLogCapture({
 } = {}) {
   const queue = createRenderQueue({ maxPending });
   let warm;
+  let activeResource = null;
+  let closeGeneration = 0;
   let idleTimer;
   let disposing = Promise.resolve();
   const cache = createImageCache();
@@ -129,9 +131,11 @@ function createRaidLogCapture({
   async function capturePage(log, { view, tab, bracketed, player, supportName = "", refresh }, deadline) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) throw new RaidLogError("timeout");
+    const generation = closeGeneration;
     clearTimeout(idleTimer);
     let resource = warm;
     warm = null;
+    if (resource) activeResource = resource;
     let succeeded = false;
     let expired = false;
     let stage = "launch";
@@ -166,14 +170,21 @@ function createRaidLogCapture({
       async function preparePage() {
         controller.signal.throwIfAborted();
         if (!resource) {
+          const launchBudgetMs = deadline - Date.now();
+          if (launchBudgetMs <= 0) throw new RaidLogError("timeout");
           try {
             // Playwright's headless shell avoids the full Chrome process set.
-            const browser = await launchBrowser({ headless: true, timeout: Math.min(deadline - Date.now(), 15_000) });
+            const browser = await launchBrowser({
+              headless: true,
+              timeout: Math.max(1, Math.min(launchBudgetMs, 15_000)),
+            });
             resource = { browser, url: log.url, crashed: false, navigations: 0 };
+            activeResource = resource;
           } catch (error) {
             throw new RaidLogError("browser_unavailable", error);
           }
           if (expired) throw new RaidLogError("timeout");
+          if (generation !== closeGeneration) throw new RaidLogError("unavailable");
           const opened = resource;
           opened.browser.on("disconnected", () => { opened.crashed = true; });
         }
@@ -316,7 +327,9 @@ function createRaidLogCapture({
           if (player) await page.requestGC();
           memoryAtScreenshot = await readMemoryBeforeDeadline();
           controller.signal.throwIfAborted();
-          const screenshot = await page.screenshot({ clip, fullPage: view === "full", type: "png", scale: "css", animations: "disabled" });
+          // inspectDamagePage and inspectPlayerPage compute document coordinates
+          // (+ scrollX / + scrollY), so fullPage: true keeps team clips aligned.
+          const screenshot = await page.screenshot({ clip, fullPage: true, type: "png", scale: "css", animations: "disabled" });
           controller.signal.throwIfAborted();
           if (screenshot.length > MAX_IMAGE_BYTES) throw new RaidLogError("too_large");
           images.push({ buffer: screenshot, filename: `${filenameBase}${player ? `-${index === 0 ? "top" : "bottom"}` : ""}.png`, clip });
@@ -365,7 +378,8 @@ function createRaidLogCapture({
     } finally {
       clearTimeout(timer);
       settleDeadline();
-      if (succeeded && idleMs > 0 && !expired && !resource.crashed && !resource.closing) {
+      if (activeResource === resource) activeResource = null;
+      if (succeeded && idleMs > 0 && !expired && generation === closeGeneration && !resource.crashed && !resource.closing) {
         warm = resource;
         idleTimer = setTimeout(() => {
           warm = null;
@@ -435,12 +449,19 @@ function createRaidLogCapture({
     finally { if (pendingCaptures.get(key) === pending) pendingCaptures.delete(key); }
   }
   captureRaidLog.close = () => {
+    closeGeneration++;
     clearTimeout(idleTimer);
     cache.clear();
     assets.clear();
-    const resource = warm;
+    const idleResource = warm;
     warm = null;
-    return closeResource(resource);
+    const inFlightResource = activeResource;
+    const closings = [];
+    if (idleResource) closings.push(closeResource(idleResource));
+    if (inFlightResource && inFlightResource !== idleResource) {
+      closings.push(closeResource(inFlightResource));
+    }
+    return closings.length > 0 ? Promise.all(closings).then(() => {}) : disposing;
   };
   return captureRaidLog;
 }

@@ -236,6 +236,7 @@ async function captureFocusedSupportParty(page, supportName, { signal } = {}) {
   const found = await page.evaluate(markSupportPartyTable, targetKey);
   if (!found) return null;
 
+  let tryFailed = false;
   try {
     const { className, thCount } = found;
     if (thCount <= FIRST_BUFF_TH_INDEX) return null;
@@ -246,21 +247,27 @@ async function captureFocusedSupportParty(page, supportName, { signal } = {}) {
     if (!clip) return null;
 
     signal?.throwIfAborted();
+    // applySupportPartyCrop returns document coordinates (+ scrollX / + scrollY),
+    // so fullPage: true is required to avoid viewport-relative clipping.
     const buffer = await page.screenshot({
       clip,
+      fullPage: true,
       type: "png",
       scale: "css",
       animations: "disabled",
     });
     return { buffer, clip };
+  } catch (err) {
+    tryFailed = true;
+    throw err;
   } finally {
     const closed = typeof page.isClosed === "function" && page.isClosed();
-    if (!closed) {
+    if (!closed && !signal?.aborted) {
       try {
         await page.evaluate(restoreSupportPartyCrop);
       } catch (err) {
         const closedAfter = typeof page.isClosed === "function" && page.isClosed();
-        if (!closedAfter) throw err;
+        if (!closedAfter && !tryFailed) throw err;
       }
     }
   }

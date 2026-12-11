@@ -302,3 +302,37 @@ test("results stay for five minutes per owner; refresh reads again; at most 25 e
   await f.recent.load("owner", accounts);
   assert.equal(f.calls.length, 3);
 });
+
+test("stale cached Bible ids that fail with HTTP 400 roster mismatch refresh profile and retry once", async () => {
+  const calls = [];
+  const mismatch = Object.assign(
+    new Error('Bible logs API returned HTTP 400 - {"error":"Character is not part of the given roster"}'),
+    { status: 400 }
+  );
+  const warnings = [];
+  const recent = createRecentRaidLogs({
+    log: { ...silentLog, warn: message => warnings.push(message) },
+    client: {
+      fetchBibleCharacterProfileWithLimiter: async name => {
+        calls.push(["profile", name]);
+        return { sn: "sn-fresh", cid: 42, rid: 99, name, className: "Bard" };
+      },
+      fetchBibleLogsWithLimiter: async args => {
+        calls.push(["logs", args.serial, args.cid, args.rid]);
+        if (args.serial === "sn-stale") throw mismatch;
+        return [bibleRow("fresh-1", "Qiylyn", NOW)];
+      },
+    },
+  });
+  const accounts = [{ accountName: "Main", characters: [
+    character("Qiylyn", { bibleSerial: "sn-stale", bibleCid: 1, bibleRid: 2, class: "Bard" }),
+  ] }];
+  const result = await recent.load("owner", accounts);
+  assert.deepEqual(calls, [
+    ["logs", "sn-stale", 1, 2],
+    ["profile", "Qiylyn"],
+    ["logs", "sn-fresh", 42, 99],
+  ]);
+  assert.deepEqual(result.entries.map(entry => entry.id), ["fresh-1"]);
+  assert.equal(warnings.length, 1);
+});

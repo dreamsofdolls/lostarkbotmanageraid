@@ -3,6 +3,7 @@
 function createProcessTerminator({
   client,
   getLocalSyncWeb = () => null,
+  closeRaidLogCapture = null,
   disconnect,
   exit = (code) => process.exit(code),
   logger = console,
@@ -22,6 +23,15 @@ function createProcessTerminator({
       logger.warn(
         "[bot] Local Reader shutdown failed:",
         stopError?.message || stopError
+      );
+    }
+
+    try {
+      await Promise.resolve(closeRaidLogCapture?.());
+    } catch (browserError) {
+      logger.warn(
+        "[bot] Raid-log browser shutdown failed:",
+        browserError?.message || browserError
       );
     }
 

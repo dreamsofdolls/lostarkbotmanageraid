@@ -427,12 +427,13 @@ test("captureFocusedSupportParty crops only the target support party, keeps dama
           }),
         }),
       }),
-      screenshot: async ({ clip }) => {
+      screenshot: async ({ clip, fullPage }) => {
         const p1 = document.getElementById("p1");
         const headCells = Array.from(p1.querySelectorAll("thead th"));
         const bodyCells = Array.from(p1.querySelectorAll("tbody tr")[0].children);
         observedDuringScreenshot = {
           clip,
+          fullPage,
           tableWidth: p1.style.width,
           spacerWidth: headCells[2].style.width,
           spacerClass: headCells[2].className,
@@ -450,6 +451,7 @@ test("captureFocusedSupportParty crops only the target support party, keeps dama
     const focused = await captureFocusedSupportParty(makeFakePage(), nfdName);
     assert.ok(focused);
     assert.deepEqual(focused.clip, { x: 20, y: 40, width: 640, height: 150 });
+    assert.equal(observedDuringScreenshot.fullPage, true);
     assert.equal(observedDuringScreenshot.tableWidth, "max-content");
     assert.equal(observedDuringScreenshot.spacerWidth, "16px");
     assert.equal(observedDuringScreenshot.spacerClass, "");
@@ -473,6 +475,29 @@ test("captureFocusedSupportParty crops only the target support party, keeps dama
     assert.equal(p1.hasAttribute("data-focus-crop-target"), false);
     assert.equal(p1.style.width, "100%");
     assert.equal(p1.querySelectorAll("thead th")[6].style.display, "");
+
+    // A restore failure must not mask the original screenshot error.
+    let restoreAttempts = 0;
+    const pageWithBrokenRestore = makeFakePage({ failScreenshot: true });
+    const origEval = pageWithBrokenRestore.evaluate;
+    pageWithBrokenRestore.evaluate = async (fn, arg) => {
+      if (fn.name === "restoreSupportPartyCrop") {
+        restoreAttempts += 1;
+        throw new Error("restore_boom");
+      }
+      return origEval(fn, arg);
+    };
+    await assert.rejects(() => captureFocusedSupportParty(pageWithBrokenRestore, nfdName), /screenshot_boom/);
+    assert.equal(restoreAttempts, 1);
+    // Clean up DOM state after the simulated failed restore.
+    await origEval((() => {
+      const table = document.querySelector("table[data-focus-crop-target]");
+      if (table) {
+        table.removeAttribute("data-focus-crop-target");
+        table.style.width = "100%";
+        for (const el of table.querySelectorAll("th, td")) el.style.display = "";
+      }
+    }));
 
     // Missing support falls back cleanly to null without mutating the DOM.
     const missing = await captureFocusedSupportParty(makeFakePage(), "NotInThisRaid");

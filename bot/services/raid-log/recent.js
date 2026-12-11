@@ -10,7 +10,7 @@
  */
 
 const { createBibleClient } = require("../auto-manage/bible/client");
-const { isPublicLogDisabledError } = require("../auto-manage/bible/error-kinds");
+const { isPublicLogDisabledError, isRosterMismatchError } = require("../auto-manage/bible/error-kinds");
 const { mapWithConcurrency } = require("../auto-manage/runtime/support/helpers");
 const { isSupportClass } = require("../../models/Class");
 const { getCharacterName, getCharacterClass } = require("../../utils/raid/common/shared");
@@ -68,11 +68,26 @@ function createRecentRaidLogs({
     const { name } = character;
     let { serial, cid, rid, className } = character;
     signal.throwIfAborted();
-    if (!serial || !cid || !rid) {
-      ({ sn: serial, cid, rid, className } = await client.fetchBibleCharacterProfileWithLimiter(name, { signal }));
+    const usedCachedMeta = Boolean(serial && cid && rid);
+    if (!usedCachedMeta) {
+      const profile = await client.fetchBibleCharacterProfileWithLimiter(name, { signal });
+      ({ sn: serial, cid, rid } = profile);
+      className = profile.className || className;
     }
     signal.throwIfAborted();
-    const rows = await client.fetchBibleLogsWithLimiter({ serial, cid, rid, className, page: 1 }, { signal });
+    let rows;
+    try {
+      rows = await client.fetchBibleLogsWithLimiter({ serial, cid, rid, className, page: 1 }, { signal });
+    } catch (error) {
+      if (!usedCachedMeta || !isRosterMismatchError(error)) throw error;
+      log.warn(`[raid-log] recent logs refreshing stale Bible ids for ${name}: ${error.message}`);
+      signal.throwIfAborted();
+      const profile = await client.fetchBibleCharacterProfileWithLimiter(name, { signal });
+      ({ sn: serial, cid, rid } = profile);
+      className = profile.className || className;
+      signal.throwIfAborted();
+      rows = await client.fetchBibleLogsWithLimiter({ serial, cid, rid, className, page: 1 }, { signal });
+    }
     return normalizeCatalogLogs(rows, name).map(entry => ({ ...entry, className, support: isSupportClass(className) }));
   }
 

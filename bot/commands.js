@@ -929,6 +929,7 @@ module.exports = {
   handleLocalSyncButton,
   handleLocalSyncRosterSelect,
   applyLocalSyncPreviewJob,
+  closeRaidLogCapture: captureRaidLog.close,
   loadMonitorChannelCache,
   getCachedMonitorChannelId,
   startRaidChannelScheduler,

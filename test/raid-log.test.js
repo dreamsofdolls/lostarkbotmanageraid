@@ -88,6 +88,7 @@ function fakeBrowser({ status = 200, screenshotError, holdNavigation = false, on
     mouse: { move: async () => {} },
     screenshot: async options => {
       state.clip = options.clip;
+      state.fullPage = options.fullPage;
       state.scale = options.scale;
       state.normalized = normalized;
       await onScreenshot?.(page);
@@ -626,6 +627,35 @@ test("closing the capture service releases cached PNGs before a subsequent captu
     assert.equal((await capture(URL, { useCache: true })).cached, undefined);
     assert.equal(fake.state.launches, 2);
   } finally { await capture.close(); }
+});
+
+test("team view captures pass fullPage: true for document-coordinate clips", async () => {
+  const fake = fakeBrowser();
+  const capture = createRaidLogCapture({ ...fake, idleMs: 0 });
+  try {
+    await capture(URL, { view: "team" });
+    assert.equal(fake.state.fullPage, true);
+  } finally { await capture.close(); }
+});
+
+test("closing capture during an active render closes the browser and does not leave it warm", async () => {
+  let enter;
+  let release;
+  const entered = new Promise(resolve => { enter = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  const fake = fakeBrowser({
+    onScreenshot: async () => {
+      enter();
+      await held;
+    },
+  });
+  const capture = createRaidLogCapture({ ...fake, idleMs: 45_000 });
+  const inFlight = capture(URL);
+  await entered;
+  const closing = capture.close();
+  release();
+  await Promise.allSettled([inFlight, closing]);
+  assert.equal(fake.state.closed, 1);
 });
 
 test("logs without a percentile switch still capture their original tables in either requested mode", async () => {
