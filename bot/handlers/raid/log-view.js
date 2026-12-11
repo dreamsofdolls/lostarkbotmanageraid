@@ -15,7 +15,7 @@ const { parseTier } = require("../../services/raid-log/parse-tiers");
 const { formatCompact, percentOf, formatPercent, formatShare, formatClock, formatWhen } = require("../../services/raid-log/format");
 const { parseCustomEmoji } = require("../../utils/discord/emoji");
 const { truncateSelectText } = require("../../utils/discord/select-options");
-const { normalizeCharacterName } = require("../../services/raid-log/source");
+const { normalizeCharacterName, splitPlayerLabel } = require("../../services/raid-log/source");
 const { escapeEmbedText } = require("../../utils/discord/embed-text");
 
 // ─── Card ───
@@ -36,11 +36,7 @@ function headlinePercent(entry, support, bracketed) {
   return percentOf(support ? entry.contributionPercentile : bracketed ? entry.percentile : entry.normalizedPercentile);
 }
 
-// Bible labels a row "<gear score> <name>"; anonymous rows such as "Slayer #1" have none.
-function splitLabel(label) {
-  const [, itemLevel = "", name = label] = /^(\d{4}(?:\.\d+)?) (.+)$/.exec(label) || [];
-  return { itemLevel, name };
-}
+// Highlight fields (MVP and score cards).
 
 // One MVP field per pick; `chips` lists its figures. The chip reads "-" while the pick lacks `figure`;
 // without a pick at all the field shows `empty` ([values key, chip]) or a bare "-".
@@ -63,7 +59,7 @@ const HIGHLIGHT_FIELDS = [
 // card wide, and one long span wraps wherever it runs out of room, stranding its unit.
 function highlightFields(players, bracketed, lang) {
   const picks = pickHighlights(players, bracketed);
-  const person = (pick, lines) => [[getClassEmoji(pick.player.className), `**${escapeEmbedText(splitLabel(pick.player.label).name)}**`]
+  const person = (pick, lines) => [[getClassEmoji(pick.player.className), `**${escapeEmbedText(splitPlayerLabel(pick.player.label).name)}**`]
     .filter(Boolean).join(" "), ...lines.map(line => `\`${line}\``)].join("\n");
   return HIGHLIGHT_FIELDS.map(({ emoji, key, pick: pickKey, figure, empty, chips }) => {
     const pick = picks[pickKey];
@@ -213,7 +209,7 @@ function playerOptions(state) {
     { label: t("raid-log.controls.team", state.lang, { players: playerCount, parties: partyCount }), value: "__team",
       emoji: { name: "👥" }, description: t("raid-log.controls.teamDetail", state.lang), default: !state.player },
     ...players.map(player => {
-      const { itemLevel, name } = splitLabel(player.label);
+      const { itemLevel, name } = splitPlayerLabel(player.label);
       const badges = player.badges[state.bracketed ? "bracketed" : "normalized"].map(badgeText).join(" · ");
       const description = [player.className, isSupportClass(player.className) && t("raid-log.controls.support", state.lang),
         normalizeCharacterName(name) === lookedUp && t("raid-log.controls.lookedUp", state.lang)].filter(Boolean).join(" · ");

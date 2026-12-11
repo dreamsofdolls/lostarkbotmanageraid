@@ -151,6 +151,7 @@ function createRaidLogCapture({
       settleDeadline = resolve;
       rejectDeadline = reject;
     });
+    // Prevent an unhandled rejection if the deadline fires outside readMemoryBeforeDeadline.
     deadlineReached.catch(() => {});
     const timer = setTimeout(() => {
       expired = true;
@@ -455,6 +456,7 @@ function createRaidLogCapture({
         const run = capturePage(log, {
           view, tab, bracketed, player, supportName: focusedSupport, refresh,
         }, deadline);
+        // Observe rejection on the shutdown barrier; callers await `run` directly.
         activeRun = run.catch(() => {});
         return run;
       };

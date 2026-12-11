@@ -211,6 +211,7 @@ function createRaidLogCommand({
         .catch(restoreError => {
           log.warn(`[raid-log] recent card restore failed: ${restoreError.message}`);
         });
+      // Mark the error so handleRaidLogComponent skips its redundant restore editReply.
       error.cardRestored = true;
       throw error;
     }
@@ -232,9 +233,7 @@ function createRaidLogCommand({
 
   function stepTab(state, direction) {
     const tabs = Object.keys(tabsForPlayer(state.player, state.result));
-    const nextIndex = tabs.indexOf(state.tab) + direction;
-    if (nextIndex < 0 || nextIndex >= tabs.length) throw new RaidLogError("invalid_selection");
-    return { tab: tabs[nextIndex] };
+    return { tab: tabs[tabs.indexOf(state.tab) + direction] };
   }
   const viewSelections = {
     bracketed: state => ({ bracketed: !state.bracketed }),

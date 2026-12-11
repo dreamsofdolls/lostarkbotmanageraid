@@ -281,7 +281,7 @@ test("a profile arriving after the deadline cannot start a logs request; a retry
   t.mock.timers.tick(45_000);
   await rejected;
   assert.equal(signal.aborted, true);
-  held.resolve({ sn: "sn-Qiylyn", cid: 1, rid: 2, className: "Aeromancer" });
+  held.resolve({ sn: "sn-Qiylyn", cid: 1, rid: 2, name: "Qiylyn", className: "Aeromancer" });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(logs, 0);
   assert.equal((await recent.load("owner", accounts)).entries[0].id, "q1");

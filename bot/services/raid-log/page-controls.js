@@ -48,6 +48,12 @@ async function selectCaptureTab(page, { tab, bracketed, player }) {
  * @param {boolean} on true for Normalized percentiles, false for Bracketed
  * @returns {Promise<boolean>} whether the log supports percentile modes
  */
+async function readNormalized(page) {
+  const toggle = page.getByRole("switch", { name: NORMALIZED_SWITCH });
+  if (!await toggle.count()) return null;
+  return Boolean(await toggle.isChecked());
+}
+
 async function setNormalized(page, on) {
   const toggle = page.getByRole("switch", { name: NORMALIZED_SWITCH });
   // Older encounters have no percentile analysis or mode switch.
@@ -107,5 +113,5 @@ async function waitForCharts(page) {
 
 module.exports = {
   selectCaptureTab, fitCaptureTables, waitForCharts, setNormalized, returnToOverview,
-  bibleButton, waitForPartyTables, OVERVIEW_BUTTON, NORMALIZED_SWITCH,
+  bibleButton, waitForPartyTables, OVERVIEW_BUTTON, readNormalized,
 };

@@ -4,7 +4,7 @@ const { createHash } = require("node:crypto");
 const { createBibleClient } = require("../auto-manage/bible/client");
 const { getRaidGateForBoss, getRaidLabel } = require("../../domain/raid-catalog");
 const { RaidLogError } = require("./errors");
-const { BIBLE_ORIGIN, normalizeCharacterName, parsePublicLogUrl, parseRaidLogSource } = require("./source");
+const { BIBLE_ORIGIN, assertMatchingProfile, normalizeCharacterName, parsePublicLogUrl, parseRaidLogSource } = require("./source");
 
 const MAX_LOG_PAGES = 10;
 // Bible's log list pages hold 25 rows; only a full page can have another after it.
@@ -88,7 +88,7 @@ function createRaidLogCatalog({ bibleLimiter, client = createBibleClient({ bible
   }
   async function openCatalog(character, logId, signal) {
     const profile = await client.fetchBibleCharacterProfileWithLimiter(character, { signal });
-    if (normalizeCharacterName(profile.name) !== normalizeCharacterName(character)) throw new RaidLogError("character_mismatch");
+    assertMatchingProfile(profile, character);
     const { rows, logs } = await readFirstPage(profile, signal);
     let result = { profile, logs: mergeLogs([], logs), page: 1, hasMore: rows.length === BIBLE_PAGE_SIZE };
     // A Recent selection may have moved beyond page 1 since that list was read.

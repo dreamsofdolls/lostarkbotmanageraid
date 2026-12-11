@@ -16,6 +16,30 @@ function normalizeCharacterName(value) {
   return String(value || "").trim().normalize("NFC").toLowerCase();
 }
 
+/**
+ * Verify that a fetched Bible profile matches the requested character name.
+ * @param {{ name?: string } | null | undefined} profile
+ * @param {string} expectedName
+ */
+function assertMatchingProfile(profile, expectedName) {
+  if (!profile?.name || normalizeCharacterName(profile.name) !== normalizeCharacterName(expectedName)) {
+    throw new RaidLogError("character_mismatch");
+  }
+}
+
+/**
+ * Split a Bible row label ("1750.83 Name") into its item level and character name.
+ * Anonymous labels without an item-level prefix ("Slayer #1") return an empty itemLevel.
+ * Keep support-party-crop.js's in-page strip regex in step with this pattern.
+ * @param {string} label
+ * @returns {{ itemLevel: string, name: string }}
+ */
+function splitPlayerLabel(label) {
+  const text = String(label || "");
+  const [, itemLevel = "", name = text] = /^(\d+(?:\.\d+)?)\s+(.+)$/.exec(text) || [];
+  return { itemLevel, name };
+}
+
 function parseRaidLogSource({ character, url } = {}) {
   const name = typeof character === "string" ? character.trim().normalize("NFC") : "";
   const link = typeof url === "string" ? url.trim() : "";
@@ -25,4 +49,11 @@ function parseRaidLogSource({ character, url } = {}) {
   return { character: name };
 }
 
-module.exports = { BIBLE_ORIGIN, parsePublicLogUrl, parseRaidLogSource, normalizeCharacterName };
+module.exports = {
+  BIBLE_ORIGIN,
+  parsePublicLogUrl,
+  parseRaidLogSource,
+  normalizeCharacterName,
+  assertMatchingProfile,
+  splitPlayerLabel,
+};

@@ -11,7 +11,7 @@
 const { isSupportClass } = require("../../models/Class");
 const { readPartyMetrics } = require("./metrics");
 const { readSupportShares } = require("./encounter-metrics");
-const { setNormalized, NORMALIZED_SWITCH } = require("./page-controls");
+const { readNormalized, setNormalized } = require("./page-controls");
 
 /**
  * @param {object} page Playwright page on the team Damage overview
@@ -22,13 +22,12 @@ const { setNormalized, NORMALIZED_SWITCH } = require("./page-controls");
 async function collectTeamMetrics(page, players, options) {
   if (!players.length) return players;
   const endNormalized = options?.bracketed === false;
-  const toggle = page.getByRole("switch", { name: NORMALIZED_SWITCH });
-  const hasNormalized = Boolean(await toggle.count());
+  const startedNormalized = await readNormalized(page);
   let bracketed = [];
   let normalized = [];
-  if (!hasNormalized) {
+  if (startedNormalized === null) {
     bracketed = await page.evaluate(readPartyMetrics);
-  } else if (await toggle.isChecked()) {
+  } else if (startedNormalized) {
     // Already in Normalized: read it first, flip once to Bracketed, and only
     // flip back when the caller wants to render Normalized.
     normalized = await page.evaluate(readPartyMetrics);

@@ -28,6 +28,7 @@ function filterPredictor(filter, left, up, upperLeft) {
     : filter === 3 ? Math.floor((left + up) / 2) : paeth(left, up, upperLeft);
 }
 
+// Hot-loop specialization of filterPredictor per PNG filter type; keep in step with filterPredictor above.
 function unfilter(scanline, previous, channels) {
   const filter = scanline[0];
   if (filter > 4) throw new Error("Invalid PNG scanline filter");
