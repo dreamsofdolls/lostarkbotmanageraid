@@ -8,28 +8,10 @@
 
 "use strict";
 
+const { resolveLoaLogsBridgeConfig } = require("../../loalogs-bridge");
+
 const DEFAULT_TIMEOUT_MS = 4_000;
 const DEFAULT_CACHE_TTL_MS = 30_000;
-const MIN_SECRET_LENGTH = 16;
-
-function isLoopbackHost(hostname) {
-  const host = String(hostname || "").toLowerCase();
-  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
-}
-
-function normalizeBridgeBaseUrl(raw) {
-  const text = String(raw || "").trim().replace(/\/+$/, "");
-  if (!text) return "";
-  try {
-    const parsed = new URL(text);
-    const allowedProtocol = parsed.protocol === "https:"
-      || (parsed.protocol === "http:" && isLoopbackHost(parsed.hostname));
-    if (!allowedProtocol) return "";
-    return parsed.origin + parsed.pathname.replace(/\/+$/, "");
-  } catch {
-    return "";
-  }
-}
 
 const FAIL_OPEN_STATUS = Object.freeze({
   down: false,
@@ -60,9 +42,11 @@ function createServerStatusClient({
   nowMs = () => Date.now(),
   log = console,
 } = {}) {
-  const resolvedBaseUrl = normalizeBridgeBaseUrl(baseUrl);
-  const resolvedSecret = String(secret || "").trim();
-  const configured = Boolean(resolvedBaseUrl && resolvedSecret.length >= MIN_SECRET_LENGTH);
+  const {
+    baseUrl: resolvedBaseUrl,
+    secret: resolvedSecret,
+    configured,
+  } = resolveLoaLogsBridgeConfig({ baseUrl, secret });
 
   let cachedResult = null;
   let cachedAtMs = 0;

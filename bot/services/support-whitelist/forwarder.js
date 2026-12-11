@@ -9,34 +9,13 @@
 "use strict";
 
 const { normalizeName } = require("../../utils/raid/common/shared");
+const { resolveLoaLogsBridgeConfig } = require("../loalogs-bridge");
 
 const DEFAULT_TIMEOUT_MS = 8_000;
-const MIN_SECRET_LENGTH = 16;
 const DEFAULT_MAX_PER_USER_PER_DAY = 8;
 const MAX_TRACKED_RATE_ENTRIES = 1024;
 const DEFAULT_ROSTER_CACHE_TTL_MS = 2 * 60 * 1000;
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
-
-function isLoopbackHost(hostname) {
-  const host = String(hostname || "").toLowerCase();
-  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
-}
-
-function normalizeBaseUrl(raw) {
-  const text = String(raw || "").trim().replace(/\/+$/, "");
-  if (!text) return "";
-  try {
-    const parsed = new URL(text);
-    // Require HTTPS for remote hosts so the shared Bearer secret never travels
-    // over plaintext HTTP; allow loopback HTTP for local development and tests.
-    const allowedProtocol = parsed.protocol === "https:"
-      || (parsed.protocol === "http:" && isLoopbackHost(parsed.hostname));
-    if (!allowedProtocol) return "";
-    return parsed.origin + parsed.pathname.replace(/\/+$/, "");
-  } catch {
-    return "";
-  }
-}
 
 function getVietnamDayKey(nowMs = Date.now()) {
   return new Date(nowMs + VN_OFFSET_MS).toISOString().slice(0, 10);
@@ -108,9 +87,11 @@ function createSupportWhitelistForwarder({
 } = {}) {
   if (!User) throw new Error("[support-whitelist-forwarder] User model required");
 
-  const resolvedBaseUrl = normalizeBaseUrl(baseUrl);
-  const resolvedSecret = String(secret || "").trim();
-  const configured = Boolean(resolvedBaseUrl && resolvedSecret.length >= MIN_SECRET_LENGTH);
+  const {
+    baseUrl: resolvedBaseUrl,
+    secret: resolvedSecret,
+    configured,
+  } = resolveLoaLogsBridgeConfig({ baseUrl, secret });
   const dailyUserCounts = new Map();
   let lastConfigErrorKey = "";
   let cachedRosterKeys = null;
