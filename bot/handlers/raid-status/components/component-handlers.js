@@ -181,20 +181,11 @@ function createStatusComponentRouteHandlers(ctx) {
     await followUpShareRefusal(component, shareKind, sharedFrom);
   }
 
-  function goldSaveFailedNotice() {
+  function saveFailedNotice(descriptionKey) {
     return {
       kind: NoticeKind.FAILURE,
       title: t("raid-status.goldView.saveFailedTitle", lang),
-      description: t("raid-status.goldView.saveFailedDescription", lang),
-      tip: t("raid-status.goldView.saveFailedTip", lang),
-    };
-  }
-
-  function visibilitySaveFailedNotice() {
-    return {
-      kind: NoticeKind.FAILURE,
-      title: t("raid-status.goldView.saveFailedTitle", lang),
-      description: t("raid-status.goldView.visibilitySaveFailedDescription", lang),
+      description: t(descriptionKey, lang),
       tip: t("raid-status.goldView.saveFailedTip", lang),
     };
   }
@@ -265,7 +256,7 @@ function createStatusComponentRouteHandlers(ctx) {
       logLabel,
       selection,
       write: (target) => saveBulkGoldReceive({ ...target, receive }),
-      onSaveError: goldSaveFailedNotice(),
+      onSaveError: saveFailedNotice("raid-status.goldView.saveFailedDescription"),
       summarize: (result) => ({
         isMissing: (entry) => entry.status === "missing",
         notice: buildGoldReceiveSummaryNotice({ result, receive, ignoredTicks, lang, getClassEmoji }),
@@ -279,7 +270,7 @@ function createStatusComponentRouteHandlers(ctx) {
       selection,
       shareKind: "visibility",
       write: (target) => saveBulkRaidVisibility({ ...target, visibility }),
-      onSaveError: visibilitySaveFailedNotice(),
+      onSaveError: saveFailedNotice("raid-status.goldView.visibilitySaveFailedDescription"),
       summarize: (result) => ({
         isMissing: (entry) => entry.status === "missing",
         notice: buildVisibilitySummaryNotice({ result, visibility, lang, getClassEmoji }),
@@ -780,7 +771,7 @@ function createStatusComponentRouteHandlers(ctx) {
         logLabel: "raid-status gold mode",
         selection,
         write: (target) => saveBulkRaidModes({ ...target, decisions }),
-        onSaveError: goldSaveFailedNotice(),
+        onSaveError: saveFailedNotice("raid-status.goldView.saveFailedDescription"),
         summarize: (result) => ({
           isMissing: (entry) => entry.missing,
           notice: buildModeSummaryNotice({ result, collapsed, lang, getClassEmoji }),
