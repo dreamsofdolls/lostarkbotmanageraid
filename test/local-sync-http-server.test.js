@@ -71,6 +71,7 @@ test("local-sync web server serves browser helper modules", async () => {
       ["/sync/js/core/html.js", "escapeHtml"],
       ["/sync/js/sync/file/file-change-monitor.js", "readFileRevision"],
       ["/sync/js/sync/sqlite-schema.js", "resolveEncounterSource"],
+      ["/sync/js/sync/preview-state.js", "computePreviewState"],
     ]) {
       const resp = await fetch(`${baseUrl}${route}`);
       assert.equal(resp.status, 200, `${route} should be served`);
