@@ -25,7 +25,7 @@ const {
 } = require("../bot/handlers/raid-status/gold/gold-summary");
 const {
   computeRaidVisibilityOptions,
-} = require("../bot/handlers/raid-status/gold/gold-ui/toggle-rows");
+} = require("../bot/handlers/raid-status/gold/gold-ui/options");
 const { createRaidStatusGoldUi } = require("../bot/handlers/raid-status/gold/gold-ui");
 const { createRaidStatusRenderPayload } = require("../bot/handlers/raid-status/view/render-payload");
 const { createRaidStatusView } = require("../bot/handlers/raid-status/view/view");

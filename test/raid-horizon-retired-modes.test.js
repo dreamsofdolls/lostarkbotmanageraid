@@ -9,7 +9,7 @@ const { applyModeDecision } = require("../bot/handlers/raid-status/gold/gold-act
 const {
   computeBulkGoldModeOptions,
   computeGoldModeOptions,
-} = require("../bot/handlers/raid-status/gold/gold-ui/toggle-rows");
+} = require("../bot/handlers/raid-status/gold/gold-ui/options");
 
 const horizonValues = (options) => options
   .map((option) => option.value)

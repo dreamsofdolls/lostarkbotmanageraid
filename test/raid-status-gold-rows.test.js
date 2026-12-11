@@ -14,7 +14,7 @@ const {
   computeBulkGoldModeOptions,
   computeGoldReceiveOptions,
   goldReceiveDefaults,
-} = require("../bot/handlers/raid-status/gold/gold-ui/toggle-rows");
+} = require("../bot/handlers/raid-status/gold/gold-ui/options");
 const { createGoldFilterState } = require("../bot/handlers/raid-status/gold/gold-ui/filters");
 const { createRaidStatusGoldUi } = require("../bot/handlers/raid-status/gold/gold-ui");
 const { createRaidStatusComponentLayout } = require("../bot/handlers/raid-status/components/component-layout");

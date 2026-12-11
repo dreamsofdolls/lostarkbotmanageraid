@@ -20,7 +20,7 @@ const {
   saveBulkRaidModes,
   saveBulkRaidVisibility,
 } = require("../gold/gold-actions");
-const { goldReceiveDefaults } = require("../gold/gold-ui/toggle-rows");
+const { goldReceiveDefaults } = require("../gold/gold-ui/options");
 const {
   buildGoldReceiveSummaryNotice,
   buildModeSummaryNotice,

@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 
 const {
   computeGoldModeOptions,
-} = require("../bot/handlers/raid-status/gold/gold-ui/toggle-rows");
+} = require("../bot/handlers/raid-status/gold/gold-ui/options");
 
 test("computeGoldModeOptions offers Solo plus eligible difficulty modes", () => {
   const opts = computeGoldModeOptions([
