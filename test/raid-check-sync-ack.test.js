@@ -226,11 +226,11 @@ test("sync all DMs a member with new gates the report card of the roster as save
     find() {
       return { select() { return this; }, lean: async () => [doc] };
     },
+    // Like a real query, a lean read of the member returns the whole stored
+    // doc, language included; any other caller is an English reader.
     findOne({ discordId }) {
-      return {
-        lean: async () => ({ language: discordId === "member" ? "vi" : "en" }),
-        then: (resolve, reject) => Promise.resolve(doc).then(resolve, reject),
-      };
+      const stored = discordId === "member" ? { ...doc, language: "vi" } : { language: "en" };
+      return { select() { return this; }, lean: async () => stored };
     },
   };
   const built = [];

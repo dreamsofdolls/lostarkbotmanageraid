@@ -38,6 +38,7 @@ const {
   buildPickerCharacters,
 } = require("./gold-earner/selection");
 const { findAccountByName } = require("../../utils/user-doc");
+const { selectLeanWhenSupported } = require("../../utils/mongo-query");
 const { createGoldEarnerRenderers } = require("./gold-earner/render");
 const { countedGoldEarners } = require("../../utils/raid/common/character");
 
@@ -108,12 +109,10 @@ function createRaidGoldEarnerCommand({
       return;
     }
 
-    const userQuery = User.findOne({ discordId }, null, { lean: true });
-    const userDoc = await (typeof userQuery?.select === "function"
-      ? userQuery
-          .select("language accounts.accountName accounts.characters.id accounts.characters.name accounts.characters.class accounts.characters.itemLevel accounts.characters.isGoldEarner")
-          .lean()
-      : userQuery);
+    const userDoc = await selectLeanWhenSupported(
+      User.findOne({ discordId }, null, { lean: true }),
+      "language accounts.accountName accounts.characters.id accounts.characters.name accounts.characters.class accounts.characters.itemLevel accounts.characters.isGoldEarner"
+    );
     const lang = await getUserLanguage(discordId, { UserModel: User, userDoc });
     const target = findAccountByName(userDoc, rosterInput, normalizeName);
 

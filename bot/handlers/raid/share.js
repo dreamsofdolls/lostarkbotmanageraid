@@ -12,6 +12,7 @@ const RosterShare = require("../../models/RosterShare");
 const User = require("../../models/user");
 const { isManagerId } = require("../../services/access/manager");
 const { escapeEmbedText } = require("../../utils/discord/embed-text");
+const { selectLeanWhenSupported } = require("../../utils/mongo-query");
 // tPick, not t: some descriptions here are variant pools; non-pool keys pass through.
 const { tPick: t, getUserLanguage } = require("../../services/i18n");
 const {
@@ -23,14 +24,6 @@ const {
   editNotice,
   replyNotice,
 } = require("../../utils/raid/common/shared");
-
-function selectLean(query, fields) {
-  let next = query;
-  if (fields && next && typeof next.select === "function") {
-    next = next.select(fields);
-  }
-  return next && typeof next.lean === "function" ? next.lean() : next;
-}
 
 // A notice whose copy lives at `share.<stem>{Title,Description,Tip}`.
 function shareNotice(kind, stem, lang, vars) {
@@ -88,7 +81,7 @@ function createRaidShareCommand(deps) {
 
     // Upsert atomically and read the pre-update document so grant checks and
     // updates the share in a single Mongo round trip.
-    const existing = await selectLean(
+    const existing = await selectLeanWhenSupported(
       RosterShare.findOneAndUpdate(
         {
           ownerDiscordId: interaction.user.id,
@@ -171,13 +164,13 @@ function createRaidShareCommand(deps) {
 
     const [outgoing, incoming] = await Promise.all([
       showOutgoing
-        ? selectLean(
+        ? selectLeanWhenSupported(
             RosterShare.find({ ownerDiscordId: interaction.user.id }),
             "granteeDiscordId accessLevel"
           )
         : Promise.resolve([]),
       showIncoming
-        ? selectLean(
+        ? selectLeanWhenSupported(
             RosterShare.find({ granteeDiscordId: interaction.user.id }),
             "ownerDiscordId accessLevel"
           )
@@ -188,7 +181,7 @@ function createRaidShareCommand(deps) {
     // `@AliceTheManager` instead of a raw discord ID.
     const incomingOwnerIds = incoming.map((s) => s.ownerDiscordId);
     const incomingOwnerDocs = incomingOwnerIds.length > 0
-      ? await selectLean(
+      ? await selectLeanWhenSupported(
           User.find({ discordId: { $in: incomingOwnerIds } }),
           "discordId discordDisplayName discordGlobalName discordUsername"
         )

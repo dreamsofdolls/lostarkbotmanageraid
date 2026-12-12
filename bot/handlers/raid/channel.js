@@ -21,6 +21,7 @@ const {
   SUPPORTED_LANGUAGES,
 } = require("../../services/i18n");
 const { createAutocompleteDispatcher } = require("../../utils/raid/common/autocomplete");
+const { selectLeanWhenSupported } = require("../../utils/mongo-query");
 const {
   buildRaidChannelActionChoices,
 } = require("./channel/action-options");
@@ -73,10 +74,10 @@ function createRaidChannelCommand({
       let autoCleanupEnabled = false;
       if (interaction.guildId) {
         try {
-          const query = GuildConfig.findOne({ guildId: interaction.guildId });
-          const cfg = await (typeof query?.select === "function"
-            ? query.select("autoCleanupEnabled").lean()
-            : query.lean());
+          const cfg = await selectLeanWhenSupported(
+            GuildConfig.findOne({ guildId: interaction.guildId }),
+            "autoCleanupEnabled"
+          );
           autoCleanupEnabled = !!cfg?.autoCleanupEnabled;
         } catch (err) {
           console.warn("[autocomplete] raid-channel config load failed:", err?.message || err);

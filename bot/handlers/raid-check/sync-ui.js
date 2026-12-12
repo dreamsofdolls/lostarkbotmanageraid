@@ -21,6 +21,7 @@ const {
 // tPick, not t: the sync report titles are variant pools; other keys pass through.
 const { tPick: t, getUserLanguage } = require("../../services/i18n");
 const { hasRosterAccounts } = require("../../utils/user-doc");
+const { selectLeanWhenSupported } = require("../../utils/mongo-query");
 const { NO_SYNC_SLOT } = require("../../services/auto-manage/runtime/support/slot");
 const {
   getAppliedAutoManageEntries,
@@ -204,10 +205,10 @@ function createSyncUi({
               skippedCount += 1;
               return;
             }
-            const seedQuery = User.findOne({ discordId });
-            const seedDoc = await (typeof seedQuery?.select === "function"
-              ? seedQuery.select("-sideTasks -sharedTasks -lastLocalSyncToken -lastLocalSyncTokenExpAt").lean()
-              : seedQuery);
+            const seedDoc = await selectLeanWhenSupported(
+              User.findOne({ discordId }),
+              "-sideTasks -sharedTasks -lastLocalSyncToken -lastLocalSyncTokenExpAt"
+            );
             if (!hasRosterAccounts(seedDoc)) {
               skippedCount += 1;
               return;

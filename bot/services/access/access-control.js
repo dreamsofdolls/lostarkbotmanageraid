@@ -1,4 +1,5 @@
 const RosterShare = require("../../models/RosterShare");
+const { selectLeanWhenSupported } = require("../../utils/mongo-query");
 const User = require("../../models/user");
 const { isManagerId } = require("./manager");
 
@@ -32,14 +33,6 @@ const { isManagerId } = require("./manager");
 const ACCESSIBLE_USER_SELECT_FIELDS =
   "discordId discordDisplayName discordGlobalName discordUsername language weeklyResetKey accounts";
 const ACCESSIBLE_SHARE_SELECT_FIELDS = "ownerDiscordId accessLevel";
-
-function selectLeanWhenSupported(query, fields = null) {
-  let next = query;
-  if (fields && next && typeof next.select === "function") {
-    next = next.select(fields);
-  }
-  return next && typeof next.lean === "function" ? next.lean() : next;
-}
 
 async function getAccessibleAccounts(
   viewerDiscordId,

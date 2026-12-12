@@ -1,6 +1,7 @@
 "use strict";
 
 const { toPlainUserDoc, findAccountByName } = require("../../utils/user-doc");
+const { selectLeanWhenSupported } = require("../../utils/mongo-query");
 
 // The refresh may rename the account to the character it resolved the roster
 // through (refresh.js). The old name is looked up first: when that name
@@ -57,10 +58,7 @@ function createManualRosterRefreshRunner({
    */
   async function runManualRosterRefresh(discordId, accountName, { canWrite = null } = {}) {
     const targetAccountName = String(accountName || "").trim();
-    const seedQuery = User.findOne({ discordId });
-    const seedDoc = await (typeof seedQuery?.select === "function"
-      ? seedQuery.select("discordId accounts").lean()
-      : seedQuery);
+    const seedDoc = await selectLeanWhenSupported(User.findOne({ discordId }), "discordId accounts");
     if (!seedDoc) {
       return {
         status: "missing-user",
