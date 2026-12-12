@@ -228,6 +228,16 @@ async function getUserLanguage(discordId, options = {}) {
 }
 
 /**
+ * Read a user's language from the in-process cache only, with no database
+ * read, for replies that must go out inside Discord's 3 s window.
+ * @param {string} discordId
+ * @returns {string} the cached language, or the default when none is cached
+ */
+function getCachedUserLanguage(discordId) {
+  return (discordId && userLanguageCache.get(discordId)) || DEFAULT_LANGUAGE;
+}
+
+/**
  * Persist a new locale on the User doc and invalidate the cache. Upserts
  * because a user may pick a language before adding any roster (User doc
  * doesn't exist yet). Returns the resolved code.
@@ -300,6 +310,7 @@ module.exports = {
   t,
   tPick,
   getUserLanguage,
+  getCachedUserLanguage,
   setUserLanguage,
   clearUserLanguageCache,
   getGuildLanguage,

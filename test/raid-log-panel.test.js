@@ -465,3 +465,20 @@ test("loading older logs overlaps verify and more while keeping revocation autho
   await pending;
   assert.ok(!control(f, "raid").options.some(option => option.value === "horizon"), "revoked verify must prevent rendering the newly fetched page");
 });
+
+test("an evicted panel answers in the clicker's cached language, not Vietnamese", async t => {
+  const { clearUserLanguageCache, getUserLanguage, t: translate } = require("../bot/services/i18n");
+  clearUserLanguageCache();
+  t.after(() => clearUserLanguageCache());
+  // An earlier command already put the clicker's language in the cache.
+  await getUserLanguage("author", { userDoc: { language: "en" } });
+  const f = fixture({ maxSessions: 1 });
+  await f.run();
+  const evicted = f.owner("tab_next");
+  await f.run();
+  await f.click(evicted);
+  const [event, payload] = f.events.at(-1);
+  assert.equal(event, "reply");
+  assert.match(noticeText(payload), new RegExp(translate("raid-log.notices.expired.title", "en")));
+  assert.doesNotMatch(noticeText(payload), /hết hạn/);
+});

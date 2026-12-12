@@ -1,7 +1,7 @@
 "use strict";
 
 const { randomBytes } = require("node:crypto");
-const { getUserLanguage, t } = require("../../services/i18n");
+const { getCachedUserLanguage, getUserLanguage, t } = require("../../services/i18n");
 const { parseRaidLogSource, normalizeCharacterName } = require("../../services/raid-log/source");
 const { RaidLogError, raidLogErrorCode } = require("../../services/raid-log/errors");
 const { MAX_IMAGE_BYTES } = require("../../services/raid-log/capture");
@@ -316,7 +316,13 @@ function createRaidLogCommand({
     const [, id, revision, action] = String(interaction.customId).split(":");
     const state = sessions.get(id);
     const reject = code => interaction.reply({
-      embeds: [buildRaidLogNotice(code, { EmbedBuilder, lang: state?.lang || "vi", owner: state && `<@${state.ownerId}>` })],
+      // A missing session (expired, evicted or lost in a restart) has no stored
+      // language, so the clicker's cached one answers inside the 3 s window.
+      embeds: [buildRaidLogNotice(code, {
+        EmbedBuilder,
+        lang: state?.lang || getCachedUserLanguage(interaction.user.id),
+        owner: state && `<@${state.ownerId}>`,
+      })],
       flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] },
     });
     const rejection = PANEL_REJECTIONS.find(({ rejects }) => rejects({ state, interaction, revision, now }));

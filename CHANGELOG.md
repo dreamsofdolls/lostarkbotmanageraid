@@ -7,6 +7,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 ## 2026-12-12
 
 ### Fixed
+- `/raid-log`: pressing a control on a panel that expired or was lost in a restart now answers in the clicker's language instead of always Vietnamese.
 - `/raid-channel cleanup` that deleted the messages but could not pin the welcome again now shows a partial card with the counts and a repin tip, instead of a plain failure asking to check Manage Messages.
 - `/raid-share grant` at the level the target already has now says nothing changed, instead of "access changed from edit to edit".
 - `/raid-gold-earner` roster suggestions are labelled in the viewer language instead of a fixed English "N/M earner".
