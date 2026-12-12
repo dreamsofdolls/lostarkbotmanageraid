@@ -463,3 +463,38 @@ test("Bard damage_stats query filters SQL by DPS names only, escapes quotes, and
   assert.equal(hasEligibleSupportPreviewRow([["Belgardin", "Normal", 1]], resolveGate), true);
   assert.equal(hasEligibleSupportPreviewRow([["Kazeros", "Hard", 1]], resolveGate), true);
 });
+
+test("querySupportBuffCandidates skips encounter/preview PRAGMA queries when preloadedColumns are supplied", async () => {
+  const { querySupportBuffCandidates } = await import("../web/js/sync/support-buff-query.js");
+  const pragmaTables = [];
+  const sqlite = {
+    async exec(_db, sql, onRow) {
+      const pragmaMatch = /PRAGMA table_info\((\w+)\)/.exec(sql);
+      if (pragmaMatch) {
+        pragmaTables.push(pragmaMatch[1]);
+        if (pragmaMatch[1] === "entity") {
+          for (const col of [
+            "encounter_id", "name", "class", "spec", "entity_type", "is_dead",
+            "dps", "support_ap", "support_brand", "support_identity", "damage_stats",
+          ]) {
+            onRow([0, col, "TEXT", 0, null, 0]);
+          }
+        }
+        return;
+      }
+      if (sql.includes('FROM "encounter_preview"')) return;
+    },
+  };
+
+  const result = await querySupportBuffCandidates(sqlite, 1, {
+    currentWeekStartMs: 1000,
+    resolveRaidGate: () => null,
+    preloadedColumns: {
+      encounterCols: new Set(["id", "misc"]),
+      previewCols: new Set(["id", "current_boss", "fight_start", "difficulty", "cleared"]),
+    },
+  });
+
+  assert.equal(result.supported, true);
+  assert.deepEqual(pragmaTables, ["entity"]);
+});

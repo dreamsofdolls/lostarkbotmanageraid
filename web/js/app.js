@@ -66,8 +66,13 @@ const page = {
   // can POST it without accepting data from a superseded refresh.
   lastDeltas: null,
   lastPartyDeltas: null,
-  lastSupportCandidates: [],
+  lastQueryRows: null,
+  lastDiffSqlPresent: false,
+  lastSqliteColumns: null,
+  lastWeekStartMs: 0,
   lastSupportWeekKey: "",
+  cachedEncounterQuery: null,
+  lastForwardedSupportKey: "",
   lastClearCount: 0,
   previewUtilsPromise: null,
   supportBuffQueryPromise: null,
@@ -172,7 +177,8 @@ const authSession = bootstrapAuthSession({
 const {
   stopFileMonitoring,
   clearPreviewRetry,
-  loadSupportBuffQuery,
+  extractAndForwardSupportCandidates,
+  warmupPreviewResources,
   previewRefreshRunner,
   resetSyncSurface,
   queuePreviewRefresh,
@@ -216,6 +222,9 @@ const { attemptRestoreFromIdb } = createFileInput(page, {
 
 if (authSession.state.kind === "ok") {
   showEmpty();
+  // Overlap WASM + catalog warmup with IndexedDB restore / user file picking
+  // so cold opens do not wait serially for the 2 MB wa-sqlite binary.
+  warmupPreviewResources();
   attemptRestoreFromIdb().catch((err) => {
     console.warn("[local-sync] restore attempt threw:", err?.message || err);
   });
@@ -242,7 +251,7 @@ createPageSend(page, {
   clearStatus,
   showBlocked,
   syncScope,
-  loadSupportBuffQuery,
+  extractAndForwardSupportCandidates,
   ensureFreshPreviewBeforeSend,
   refreshSelectedFile,
 });

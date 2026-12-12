@@ -32,7 +32,7 @@ export function createPageSend(page, dom, deps) {
     clearStatus,
     showBlocked,
     syncScope,
-    loadSupportBuffQuery,
+    extractAndForwardSupportCandidates,
     ensureFreshPreviewBeforeSend,
     refreshSelectedFile,
   } = deps;
@@ -77,7 +77,10 @@ export function createPageSend(page, dom, deps) {
       page.pendingJobId = null;
       page.lastDeltas = [];
       page.lastPartyDeltas = [];
-      page.lastSupportCandidates = [];
+      page.lastQueryRows = null;
+      page.lastDiffSqlPresent = false;
+      page.lastSqliteColumns = null;
+      page.lastWeekStartMs = 0;
       page.lastSupportWeekKey = "";
       page.lastClearCount = 0;
       // Only a number is interpolated into the markup of done.title.
@@ -158,21 +161,23 @@ export function createPageSend(page, dom, deps) {
         if (clickSelection !== page.selectionSerial) return;
         page.pendingJobId = jobId;
       }
-      const supportCandidatesToSend = syncScope !== "solo" && Array.isArray(page.lastSupportCandidates)
-        ? [...page.lastSupportCandidates]
-        : [];
-      const supportWeekKeyToSend = page.lastSupportWeekKey;
+      const supportSource = syncScope !== "solo" && page.selectedLocalFile && Array.isArray(page.lastQueryRows)
+        ? {
+            file: page.selectedLocalFile,
+            revision: page.selectedFileRevision,
+            rows: page.lastQueryRows,
+            diffSqlPresent: page.lastDiffSqlPresent,
+            preloadedColumns: page.lastSqliteColumns,
+            currentWeekStartMs: page.lastWeekStartMs,
+            supportWeekKey: page.lastSupportWeekKey,
+          }
+        : null;
       const outcome = await postJson("/api/local-sync/apply", { jobId: page.pendingJobId });
       if (clickSelection !== page.selectionSerial) return;
-      if (outcome?.state === "applied" && supportCandidatesToSend.length > 0) {
-        void loadSupportBuffQuery()
-          .then(({ forwardSupportCandidatesInChunks }) => forwardSupportCandidatesInChunks(
-            supportCandidatesToSend,
-            { weekKey: supportWeekKeyToSend, postJson },
-          ))
-          .catch((err) => {
-            console.warn("[local-sync] support whitelist forward failed (non-fatal):", err?.message || err);
-          });
+      if (outcome?.state === "applied" && supportSource && typeof extractAndForwardSupportCandidates === "function") {
+        void extractAndForwardSupportCandidates(supportSource, postJson).catch((err) => {
+          console.warn("[local-sync] support whitelist forward failed (non-fatal):", err?.message || err);
+        });
       }
       renderApplyOutcome(outcome);
     } catch (err) {

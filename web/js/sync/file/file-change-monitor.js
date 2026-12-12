@@ -13,6 +13,9 @@
 // this often is cheap, while it keeps the fallback path responsive on browsers
 // without FileSystemObserver (or when the observer misses a background event).
 export const DEFAULT_VISIBLE_POLL_MS = 300;
+// When FileSystemObserver pushes native change events, keep a slower fallback
+// poll so missed events still recover without reading disk 3x per second.
+export const DEFAULT_OBSERVER_VISIBLE_POLL_MS = 2_500;
 const DEFAULT_HIDDEN_POLL_MS = 2_000;
 export const DEFAULT_SETTLE_MS = 120;
 const DEFAULT_RETRY_MS = 750;
@@ -261,6 +264,7 @@ export function createFileChangeMonitor({
   setTimeoutFn = globalThis.setTimeout?.bind(globalThis),
   clearTimeoutFn = globalThis.clearTimeout?.bind(globalThis),
   visiblePollMs = DEFAULT_VISIBLE_POLL_MS,
+  observerVisiblePollMs = DEFAULT_OBSERVER_VISIBLE_POLL_MS,
   hiddenPollMs = DEFAULT_HIDDEN_POLL_MS,
   settleMs = DEFAULT_SETTLE_MS,
   retryMs = DEFAULT_RETRY_MS,
@@ -277,6 +281,7 @@ export function createFileChangeMonitor({
   let pollTimer = null;
   let settleTimer = null;
   let observer = null;
+  let observerActive = false;
   let probePromise = null;
   let probeAgain = false;
   let lastRevisionKey = "";
@@ -298,9 +303,8 @@ export function createFileChangeMonitor({
   }
 
   function nextPollDelay() {
-    return documentRef?.visibilityState === "hidden"
-      ? hiddenPollMs
-      : visiblePollMs;
+    if (documentRef?.visibilityState === "hidden") return hiddenPollMs;
+    return observerActive ? observerVisiblePollMs : visiblePollMs;
   }
 
   function schedulePoll(delay = nextPollDelay()) {
@@ -436,8 +440,14 @@ export function createFileChangeMonitor({
       try {
         observer = new observerCtor(() => void probe("observer"));
         Promise.resolve(observer.observe(handle))
-          .then(() => report("observer", { active: true }))
+          .then(() => {
+            if (!running) return;
+            observerActive = true;
+            schedulePoll();
+            report("observer", { active: true });
+          })
           .catch((error) => {
+            observerActive = false;
             observer?.disconnect?.();
             observer = null;
             report("observer", { active: false, error });
@@ -463,6 +473,7 @@ export function createFileChangeMonitor({
     pollTimer = null;
     settleTimer = null;
     candidate = null;
+    observerActive = false;
     observer?.disconnect?.();
     observer = null;
     while (detachListeners.length) detachListeners.pop()();

@@ -270,3 +270,44 @@ test("preview retry resolves static dropped files when no FileSystemFileHandle i
   assert.deepEqual(staticSnap, { file, revision });
   assert.equal(await resolveRetryableFileSnapshot({ handle: null, file: null, revision: null }), null);
 });
+
+test("file monitor relaxes visible fallback poll cadence once FileSystemObserver is active", async () => {
+  const {
+    DEFAULT_OBSERVER_VISIBLE_POLL_MS,
+    createFileChangeMonitor,
+    readFileRevision,
+  } = await import("../web/js/sync/file/file-change-monitor.js");
+
+  const file = makeSqliteFile({ changeCounter: 50 });
+  const handle = { async getFile() { return file; } };
+  const baselineRevision = await readFileRevision(file);
+  const scheduledDelays = [];
+  let nextTimerId = 1;
+  const fakeObserverCtor = class {
+    constructor(cb) { this.cb = cb; }
+    observe() { return Promise.resolve(); }
+    disconnect() {}
+  };
+
+  const monitor = createFileChangeMonitor({
+    handle,
+    onChange: () => {},
+    documentRef: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
+    windowRef: { addEventListener() {}, removeEventListener() {} },
+    observerCtor: fakeObserverCtor,
+    setTimeoutFn: (_fn, ms) => {
+      scheduledDelays.push(ms);
+      return nextTimerId++;
+    },
+    clearTimeoutFn: () => {},
+    visiblePollMs: 300,
+    observerVisiblePollMs: DEFAULT_OBSERVER_VISIBLE_POLL_MS,
+  });
+
+  monitor.start({ baselineRevision });
+  assert.equal(scheduledDelays[0], 300);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(scheduledDelays.at(-1), DEFAULT_OBSERVER_VISIBLE_POLL_MS);
+  monitor.stop();
+});

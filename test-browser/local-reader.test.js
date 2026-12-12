@@ -89,15 +89,20 @@ function sendJson(res, body, status = 200) {
  * @param {Array<object>} [scenario.applyOutcomes] - apply responses, in order; the last repeats
  * @returns {Promise<{ baseUrl: string, calls: { rosterFetches: number, previewJobs: Array<object>, applies: Array<object> }, stop: Function }>}
  */
-async function startHarness({ roster, rosterAfterApply = roster, applyOutcomes = [{ state: "applied", written: { raids: 1 }, rejected: 0 }] }) {
-  const calls = { rosterFetches: 0, previewJobs: [], applies: [] };
+async function startHarness({
+  roster,
+  rosterAfterApply = roster,
+  applyOutcomes = [{ state: "applied", written: { raids: 1 }, rejected: 0 }],
+  supportWhitelistEnabled = false,
+}) {
+  const calls = { rosterFetches: 0, previewJobs: [], applies: [], supportPayloads: [] };
   let currentRoster = roster;
   const { server, ready, stop } = startLocalSyncHttpServer({
     port: 0,
     webDir: path.join(ROOT, "web"),
     waSqliteDir: path.join(ROOT, "node_modules", "@journeyapps", "wa-sqlite"),
     apiHandlers: {
-      "GET /api/local-sync/catalog": (req, res) => sendJson(res, { catalog: buildLocalSyncCatalog(), supportWhitelistEnabled: false }),
+      "GET /api/local-sync/catalog": (req, res) => sendJson(res, { catalog: buildLocalSyncCatalog(), supportWhitelistEnabled }),
       "GET /api/me/roster": (req, res) => {
         calls.rosterFetches += 1;
         sendJson(res, { accounts: currentRoster });
@@ -114,6 +119,10 @@ async function startHarness({ roster, rosterAfterApply = roster, applyOutcomes =
         // reflect the write or the done screen flips back to the preview.
         if (outcome.state === "applied") currentRoster = rosterAfterApply;
         sendJson(res, outcome);
+      },
+      "POST /api/local-sync/support-whitelist": async (req, res) => {
+        calls.supportPayloads.push(await readJson(req));
+        sendJson(res, { ok: true, capReached: false });
       },
     },
   });
@@ -303,5 +312,145 @@ test("a retryable apply keeps the job and the second Sync reuses it", async (t) 
 test("the page without a token shows the blocked screen", async (t) => {
   const { page, errors } = await openScenario(t, { roster: account({ name: "Aki" }) }, { token: false });
   await waitForStage(page, "blocked");
+  assert.deepEqual(errors, []);
+});
+
+test("FileBackedVFS keeps non-read methods synchronous and coalesces sequential 4 KB reads via block cache", async (t) => {
+  const { page, errors } = await openScenario(t, { roster: account({ name: "Aki" }) });
+  await waitForStage(page, "empty");
+
+  const stats = await page.evaluate(async () => {
+    const { FileBackedVFS } = await import("/sync/js/sync/file/file-vfs.js");
+    const VFS = await import("/sync/vendor/wa-sqlite/src/VFS.js");
+
+    const size = 128 * 1024;
+    const raw = new Uint8Array(size);
+    for (let i = 0; i < size; i += 1) raw[i] = (i * 31 + 7) & 0xff;
+    let sliceCalls = 0;
+    const mockFile = {
+      size,
+      slice(start, end) {
+        sliceCalls += 1;
+        const view = raw.slice(start, end);
+        return { async arrayBuffer() { return view.buffer; } };
+      },
+    };
+
+    const vfs = new FileBackedVFS("test-vfs", null, { blockSize: 64 * 1024, maxCachedBlocks: 2 });
+    vfs.setFile("encounters.db", mockFile);
+    const outFlags = new DataView(new ArrayBuffer(4));
+    const openRc = vfs.jOpen("encounters.db", 1, VFS.SQLITE_OPEN_READONLY, outFlags);
+
+    // 16 sequential 4 KB page reads within block 0 must hit slice() once.
+    let mismatch = 0;
+    for (let pageIdx = 0; pageIdx < 16; pageIdx += 1) {
+      const buf = new Uint8Array(4096);
+      const rc = await vfs.jRead(1, buf, pageIdx * 4096);
+      if (rc !== VFS.SQLITE_OK) mismatch += 1;
+      for (let j = 0; j < 4096; j += 1) {
+        if (buf[j] !== raw[pageIdx * 4096 + j]) {
+          mismatch += 1;
+          break;
+        }
+      }
+    }
+    const slicesAfterBlock0 = sliceCalls;
+
+    // Cross-block read straddling 64 KB boundary triggers block 1 (2nd slice).
+    const cross = new Uint8Array(8192);
+    const crossRc = await vfs.jRead(1, cross, 64 * 1024 - 2048);
+    let crossMatch = crossRc === VFS.SQLITE_OK;
+    for (let j = 0; j < cross.length && crossMatch; j += 1) {
+      if (cross[j] !== raw[64 * 1024 - 2048 + j]) crossMatch = false;
+    }
+
+    // Short read past EOF zero-pads tail and returns SQLITE_IOERR_SHORT_READ.
+    const eofBuf = new Uint8Array(4096).fill(0xaa);
+    const eofRc = await vfs.jRead(1, eofBuf, size - 100);
+    const eofOk = eofRc === VFS.SQLITE_IOERR_SHORT_READ
+      && eofBuf[0] === raw[size - 100]
+      && eofBuf[99] === raw[size - 1]
+      && eofBuf[100] === 0
+      && eofBuf[4095] === 0;
+
+    vfs.jClose(1);
+    return {
+      openRc,
+      xReadAsync: vfs.hasAsyncMethod("xRead"),
+      xOpenAsync: vfs.hasAsyncMethod("xOpen"),
+      xLockAsync: vfs.hasAsyncMethod("xLock"),
+      xFileSizeAsync: vfs.hasAsyncMethod("xFileSize"),
+      xFileControlAsync: vfs.hasAsyncMethod("xFileControl"),
+      slicesAfterBlock0,
+      slicesTotal: sliceCalls,
+      mismatch,
+      crossMatch,
+      eofOk,
+      openEntriesAfterClose: vfs.mapIdToFile.size,
+    };
+  });
+
+  assert.equal(stats.openRc, 0);
+  assert.equal(stats.xReadAsync, true);
+  assert.equal(stats.xOpenAsync, false);
+  assert.equal(stats.xLockAsync, false);
+  assert.equal(stats.xFileSizeAsync, false);
+  assert.equal(stats.xFileControlAsync, false);
+  assert.equal(stats.slicesAfterBlock0, 1);
+  assert.equal(stats.slicesTotal, 2);
+  assert.equal(stats.mismatch, 0);
+  assert.equal(stats.crossMatch, true);
+  assert.equal(stats.eofOk, true);
+  assert.equal(stats.openEntriesAfterClose, 0);
+  assert.deepEqual(errors, []);
+});
+
+test("support-buff extraction is deferred until after Sync succeeds and forwards candidates in background", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "local-reader-sup-"));
+  const file = path.join(dir, "encounters.db");
+  const db = new DatabaseSync(file);
+  const now = Date.now();
+  db.exec(`
+    CREATE TABLE encounter_preview (
+      id INTEGER PRIMARY KEY, current_boss TEXT, fight_start INTEGER, local_player TEXT,
+      difficulty TEXT, cleared INTEGER, players TEXT
+    );
+    CREATE TABLE encounter (id INTEGER PRIMARY KEY, misc TEXT);
+    CREATE TABLE entity (
+      encounter_id INTEGER, name TEXT, class TEXT, spec TEXT, entity_type TEXT,
+      is_dead INTEGER, dps INTEGER, support_ap REAL, support_brand REAL, support_identity REAL
+    );
+  `);
+  db.prepare(`INSERT INTO encounter_preview VALUES (1, ?, ?, 'Aki', 'Hard', 1, '1:Aki,2:GoodPaladin,3:D2,4:D3')`)
+    .run(KAZEROS_G1, now);
+  db.prepare(`INSERT INTO encounter VALUES (1, ?)`)
+    .run(JSON.stringify({ partyInfo: { 0: ["GoodPaladin", "Aki", "D2", "D3"] } }));
+  const insertEntity = db.prepare(`INSERT INTO entity VALUES (1, ?, ?, ?, 'PLAYER', 0, ?, ?, ?, ?)`);
+  insertEntity.run("GoodPaladin", "Paladin", "Blessed Aura", 5_000_000, 0.2, 0.2, 0.2);
+  insertEntity.run("Aki", "Slayer", "Punisher", 100_000_000, 0.98, 0.99, 0.72);
+  insertEntity.run("D2", "Breaker", "Asura", 110_000_000, 0.97, 0.98, 0.74);
+  insertEntity.run("D3", "Souleater", "Night's Edge", 105_000_000, 0.96, 0.97, 0.71);
+  db.close();
+  const base64 = fs.readFileSync(file).toString("base64");
+  fs.rmSync(dir, { recursive: true, force: true });
+
+  const { harness, page, errors } = await openScenario(t, {
+    roster: account({ name: "Aki" }),
+    rosterAfterApply: account({
+      name: "Aki",
+      assignedRaids: { kazeros: { G1: { completedDate: now, difficulty: "hard" } } },
+    }),
+    supportWhitelistEnabled: true,
+  });
+  await waitForStage(page, "empty");
+  await dropDatabase(page, base64);
+  await waitForStage(page, "ready");
+  assert.equal(harness.calls.supportPayloads.length, 0, "preview must not post support candidates before Sync");
+
+  await page.click("#sync-btn");
+  await waitForStage(page, "done");
+  await waitUntil(() => harness.calls.supportPayloads.length === 1, "deferred support candidate upload");
+  assert.equal(harness.calls.supportPayloads[0].candidates.length, 1);
+  assert.equal(harness.calls.supportPayloads[0].candidates[0].support.name, "GoodPaladin");
   assert.deepEqual(errors, []);
 });

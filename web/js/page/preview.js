@@ -19,6 +19,7 @@ import {
 import { computePreviewState } from "../sync/preview-state.js";
 import {
   createLatestOnlyRunner,
+  fileRevisionKey,
   readFileHandleSnapshot,
   readFileRevision,
   readStableFileHandleSnapshot,
@@ -27,6 +28,7 @@ import {
 } from "../sync/file/file-change-monitor.js";
 
 const PRE_SEND_CHANGE_SETTLE_MS = 80;
+const SQLITE_READONLY_PRAGMAS = "PRAGMA cache_size = -16384; PRAGMA temp_store = MEMORY;";
 
 /**
  * Build the preview refresh over the page state.
@@ -140,6 +142,16 @@ export function createPagePreview(page, dom, deps) {
   }
 
   const previewRefreshRunner = createLatestOnlyRunner(runPreviewRefresh);
+  // FileBackedVFS holds one active file mapping per tab. Serialize every
+  // SQLite open/query/close pass so deferred support extraction and realtime
+  // preview refreshes never overlap on vfs.setFile().
+  let sqliteAccessChain = Promise.resolve();
+
+  function withSqliteLock(fn) {
+    const run = sqliteAccessChain.then(fn, fn);
+    sqliteAccessChain = run.then(() => {}, () => {});
+    return run;
+  }
 
   function resetSyncSurface({ keepFile = true } = {}) {
     clearPreviewRetry();
@@ -148,10 +160,15 @@ export function createPagePreview(page, dom, deps) {
       page.selectedLocalFile = null;
       page.selectedFileHandle = null;
       page.selectedFileRevision = null;
+      page.cachedEncounterQuery = null;
+      page.lastForwardedSupportKey = "";
     }
     page.lastDeltas = null;
     page.lastPartyDeltas = null;
-    page.lastSupportCandidates = [];
+    page.lastQueryRows = null;
+    page.lastDiffSqlPresent = false;
+    page.lastSqliteColumns = null;
+    page.lastWeekStartMs = 0;
     page.lastSupportWeekKey = "";
     page.lastRenderedRevision = null;
     page.lastClearCount = 0;
@@ -203,7 +220,8 @@ export function createPagePreview(page, dom, deps) {
 
   // wa-sqlite + FileBackedVFS only reads the SQLite B-tree pages touched by
   // the query (~tens of MB on a 4 GB DB), so file size is no limit. Trade-off:
-  // more async coordination, and the asyncify-built WASM is ~700 KB.
+  // more async coordination, and the asyncify-built WASM is ~2 MB uncompressed
+  // (served compressed over HTTP).
 
   const WA_SQLITE_BASE = "/sync/vendor/wa-sqlite";
 
@@ -230,22 +248,38 @@ export function createPagePreview(page, dom, deps) {
     return page.sqliteRuntimePromise;
   }
 
-  async function queryPreviewFile(file, context, expectedSelection) {
+  async function openReadonlySqlite(file, run, { checkSuperseded = null } = {}) {
     const { sqlite3, SQLiteAPI, vfs } = await loadSqliteRuntime();
-    throwIfPreviewSuperseded(context, expectedSelection);
-    vfs.setFile("encounters.db", file);
-    let db = null;
-    try {
-      db = await sqlite3.open_v2(
-        "encounters.db",
-        SQLiteAPI.SQLITE_OPEN_READONLY,
-        "file-vfs"
-      );
-      return await runPreviewQuery(sqlite3, db, context, expectedSelection);
-    } finally {
-      if (db != null) await sqlite3.close(db);
-      else await vfs.close();
-    }
+    if (checkSuperseded) checkSuperseded();
+    return withSqliteLock(async () => {
+      if (checkSuperseded) checkSuperseded();
+      vfs.setFile("encounters.db", file);
+      let db = null;
+      try {
+        db = await sqlite3.open_v2(
+          "encounters.db",
+          SQLiteAPI.SQLITE_OPEN_READONLY,
+          "file-vfs"
+        );
+        try {
+          await sqlite3.exec(db, SQLITE_READONLY_PRAGMAS);
+        } catch {
+          // Optional performance PRAGMAs must not fail read-only queries.
+        }
+        return await run(sqlite3, db);
+      } finally {
+        if (db != null) await sqlite3.close(db);
+        else await vfs.close();
+      }
+    });
+  }
+
+  async function queryPreviewFile(file, context, expectedSelection) {
+    return openReadonlySqlite(
+      file,
+      (sqlite3, db) => runPreviewQuery(sqlite3, db, context, expectedSelection),
+      { checkSuperseded: () => throwIfPreviewSuperseded(context, expectedSelection) }
+    );
   }
 
   // Query the current LOA Logs preview table first. Recent LOA Logs versions
@@ -253,8 +287,10 @@ export function createPagePreview(page, dom, deps) {
   // `encounter_preview`; `encounter` now stores mostly raw damage totals.
   // Fall back to the older single-table shape for legacy DBs.
   async function runPreviewQuery(sqlite3, db, context, expectedSelection) {
-    const previewCols = await listColumns(sqlite3, db, "encounter_preview");
-    const encounterCols = await listColumns(sqlite3, db, "encounter");
+    const [previewCols, encounterCols] = await Promise.all([
+      listColumns(sqlite3, db, "encounter_preview"),
+      listColumns(sqlite3, db, "encounter"),
+    ]);
     throwIfPreviewSuperseded(context, expectedSelection);
     if (previewCols.size === 0 && encounterCols.size === 0) {
       return { kind: "problem", key: "problem.notLoaLogs" };
@@ -278,12 +314,7 @@ export function createPagePreview(page, dom, deps) {
     const playersSql = playersCol ? quoteIdent(playersCol) : null;
     // Lazy-load preview-utils once per preview. The reset-window helper is
     // needed before SQL so the DB scan only covers the active raid week.
-    const {
-      currentWeeklyResetStartMs,
-      getRaidGateForBoss,
-      normalizeDifficulty,
-      isSupportWhitelistEnabled,
-    } = await loadPreviewUtils();
+    const { currentWeeklyResetStartMs } = await loadPreviewUtils();
     throwIfPreviewSuperseded(context, expectedSelection);
     const currentWeekStartMs = currentWeeklyResetStartMs();
     if (syncScope === "solo" && !diffSql) {
@@ -310,42 +341,71 @@ export function createPagePreview(page, dom, deps) {
     }
     throwIfPreviewSuperseded(context, expectedSelection);
     const scopedRows = filterRowsForSyncScope(rows, syncScope);
-    if (scopedRows.length === 0) return { kind: "none" };
-
-    let supportCandidates = [];
-    const supportWeekKey = new Date(currentWeekStartMs).toISOString().slice(0, 10);
-    if (syncScope !== "solo" && isSupportWhitelistEnabled()) {
-      try {
-        const {
-          hasEligibleSupportPreviewRow,
-          querySupportBuffCandidates,
-        } = await loadSupportBuffQuery();
-        throwIfPreviewSuperseded(context, expectedSelection);
-        const resolveSupportRaidGate = (boss, rawDifficulty) => {
-          const gateInfo = getRaidGateForBoss(boss);
-          const difficulty = normalizeDifficulty(rawDifficulty);
-          if (!gateInfo || !difficulty) return null;
-          return { raidKey: gateInfo.raidKey, difficulty, gate: gateInfo.gate };
-        };
-        const mayHaveEligibleSupportClear =
-          !diffSql
-          || scopedRows.length >= MAX_ENCOUNTER_GROUPS
-          || hasEligibleSupportPreviewRow(scopedRows, resolveSupportRaidGate);
-        if (mayHaveEligibleSupportClear) {
-          const extracted = await querySupportBuffCandidates(sqlite3, db, {
-            currentWeekStartMs,
-            resolveRaidGate: resolveSupportRaidGate,
-          });
-          if (extracted?.supported && Array.isArray(extracted.candidates)) {
-            supportCandidates = extracted.candidates;
-          }
-        }
-      } catch (err) {
-        if (err?.name === "AbortError") throw err;
-        console.warn("[local-sync] support buff extraction failed (non-fatal):", err?.message || err);
-      }
+    if (scopedRows.length === 0) {
+      return { kind: "none", currentWeekStartMs };
     }
-    return { kind: "rows", rows: scopedRows, supportCandidates, supportWeekKey };
+
+    const supportWeekKey = new Date(currentWeekStartMs).toISOString().slice(0, 10);
+    return {
+      kind: "rows",
+      rows: scopedRows,
+      diffSqlPresent: Boolean(diffSql),
+      supportWeekKey,
+      currentWeekStartMs,
+      preloadedColumns: { encounterCols, previewCols },
+    };
+  }
+
+  async function extractAndForwardSupportCandidates(source, postJson) {
+    if (syncScope === "solo" || !source?.file || !Array.isArray(source.rows) || source.rows.length === 0) {
+      return;
+    }
+    const utils = await loadPreviewUtils();
+    if (!utils.isSupportWhitelistEnabled()) return;
+
+    const revKey = fileRevisionKey(source.revision);
+    const forwardKey = revKey ? `${revKey}::${source.supportWeekKey || ""}` : "";
+    if (forwardKey && page.lastForwardedSupportKey === forwardKey) return;
+
+    const {
+      hasEligibleSupportPreviewRow,
+      querySupportBuffCandidates,
+      forwardSupportCandidatesInChunks,
+    } = await loadSupportBuffQuery();
+    const resolveSupportRaidGate = (boss, rawDifficulty) => {
+      const gateInfo = utils.getRaidGateForBoss(boss);
+      const difficulty = utils.normalizeDifficulty(rawDifficulty);
+      if (!gateInfo || !difficulty) return null;
+      return { raidKey: gateInfo.raidKey, difficulty, gate: gateInfo.gate };
+    };
+    const mayHaveEligibleSupportClear =
+      !source.diffSqlPresent
+      || source.rows.length >= MAX_ENCOUNTER_GROUPS
+      || hasEligibleSupportPreviewRow(source.rows, resolveSupportRaidGate);
+    if (!mayHaveEligibleSupportClear) {
+      if (forwardKey) page.lastForwardedSupportKey = forwardKey;
+      return;
+    }
+
+    const extracted = await openReadonlySqlite(source.file, (sqlite3, db) => (
+      querySupportBuffCandidates(sqlite3, db, {
+        currentWeekStartMs: source.currentWeekStartMs,
+        resolveRaidGate: resolveSupportRaidGate,
+        preloadedColumns: source.preloadedColumns || null,
+      })
+    ));
+    if (forwardKey) page.lastForwardedSupportKey = forwardKey;
+    if (extracted?.supported && Array.isArray(extracted.candidates) && extracted.candidates.length > 0) {
+      await forwardSupportCandidatesInChunks(extracted.candidates, {
+        weekKey: source.supportWeekKey || "",
+        postJson,
+      });
+    }
+  }
+
+  function warmupPreviewResources() {
+    void loadSqliteRuntime().catch(() => {});
+    void loadPreviewUtils().catch(() => {});
   }
 
   // Pure-data half of the preview pipeline. It deliberately returns a state
@@ -395,7 +455,10 @@ export function createPagePreview(page, dom, deps) {
     if (result.kind === "problem") {
       page.lastDeltas = [];
       page.lastPartyDeltas = [];
-      page.lastSupportCandidates = [];
+      page.lastQueryRows = null;
+      page.lastDiffSqlPresent = false;
+      page.lastSqliteColumns = null;
+      page.lastWeekStartMs = 0;
       page.lastSupportWeekKey = "";
       page.lastClearCount = 0;
       if (!syncOwnsStage()) showProblem(result.key);
@@ -404,7 +467,10 @@ export function createPagePreview(page, dom, deps) {
     const state = result.kind === "rows" ? result.state : null;
     page.lastDeltas = state?.deltas || [];
     page.lastPartyDeltas = state?.partyDeltas || [];
-    page.lastSupportCandidates = Array.isArray(result.supportCandidates) ? result.supportCandidates : [];
+    page.lastQueryRows = result.kind === "rows" ? result.rows : null;
+    page.lastDiffSqlPresent = result.kind === "rows" ? Boolean(result.diffSqlPresent) : false;
+    page.lastSqliteColumns = result.kind === "rows" ? (result.preloadedColumns || null) : null;
+    page.lastWeekStartMs = result.kind === "rows" ? (Number(result.currentWeekStartMs) || 0) : 0;
     page.lastSupportWeekKey = result.supportWeekKey || "";
     page.lastClearCount = state?.clearCount || 0;
     renderConflictWarning(state?.conflicts || []);
@@ -418,6 +484,28 @@ export function createPagePreview(page, dom, deps) {
       setStage("nothing");
       showPrompt("well.nothing", "well.nothingHint");
     }
+  }
+
+  async function resolveCachedOrQueryFile(file, revision, context, expectedSelection, previewUtilsReady) {
+    const revKey = fileRevisionKey(revision);
+    const cached = page.cachedEncounterQuery;
+    if (revKey && cached && cached.revisionKey === revKey && cached.scope === syncScope) {
+      const utils = await previewUtilsReady;
+      throwIfPreviewSuperseded(context, expectedSelection);
+      if (utils.currentWeeklyResetStartMs() === cached.weekStartMs) {
+        return cached.result;
+      }
+    }
+    const queryResult = await queryPreviewFile(file, context, expectedSelection);
+    if (revKey && (queryResult.kind === "rows" || queryResult.kind === "none")) {
+      page.cachedEncounterQuery = {
+        revisionKey: revKey,
+        weekStartMs: queryResult.currentWeekStartMs,
+        scope: syncScope,
+        result: queryResult,
+      };
+    }
+    return queryResult;
   }
 
   async function runPreviewRefresh(request, context) {
@@ -436,7 +524,13 @@ export function createPagePreview(page, dom, deps) {
     // never surface as unhandled rejections.
     void previewUtilsReady.catch(() => {});
     void rosterSnapshotReady.catch(() => {});
-    const queryResult = await queryPreviewFile(file, context, expectedSelection);
+    const queryResult = await resolveCachedOrQueryFile(
+      file,
+      revision,
+      context,
+      expectedSelection,
+      previewUtilsReady
+    );
     throwIfPreviewSuperseded(context, expectedSelection);
     const previewState = queryResult.kind === "rows"
       ? await buildPreviewStateFromRows(queryResult.rows, context, expectedSelection, {
@@ -485,7 +579,10 @@ export function createPagePreview(page, dom, deps) {
       ? {
           kind: "rows",
           state: previewState,
-          supportCandidates: queryResult.supportCandidates,
+          rows: queryResult.rows,
+          diffSqlPresent: queryResult.diffSqlPresent,
+          preloadedColumns: queryResult.preloadedColumns,
+          currentWeekStartMs: queryResult.currentWeekStartMs,
           supportWeekKey: queryResult.supportWeekKey,
         }
       : queryResult);
@@ -569,6 +666,8 @@ export function createPagePreview(page, dom, deps) {
     stopFileMonitoring,
     clearPreviewRetry,
     loadSupportBuffQuery,
+    extractAndForwardSupportCandidates,
+    warmupPreviewResources,
     previewRefreshRunner,
     resetSyncSurface,
     queuePreviewRefresh,

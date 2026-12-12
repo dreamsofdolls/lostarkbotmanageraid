@@ -1,7 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
+const fs = require("node:fs");
 const path = require("node:path");
+const zlib = require("node:zlib");
 
 const { startLocalSyncHttpServer } = require("../bot/services/local-sync/http/server");
 const { startLocalSyncWebCompanion } = require("../bot/app/local-sync-web");
@@ -274,4 +276,67 @@ test("Local Reader startup failure is logged and degraded instead of rejecting g
   assert.equal(errors.length, 1);
   assert.match(errors[0][0], /continuing without Local Reader/);
   assert.equal(errors[0][1], "port busy");
+});
+
+function rawGet(url, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(url, { method: "GET", headers }, (res) => {
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("end", () => resolve({
+        status: res.statusCode,
+        headers: res.headers,
+        body: Buffer.concat(chunks),
+      }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+test("local-sync static server compresses WASM and JS with brotli/gzip, skips PNG, and honors q=0", async () => {
+  const classIconsDir = path.join(__dirname, "..", "assets", "class-icons");
+  const waSqliteDir = path.join(__dirname, "..", "node_modules", "@journeyapps", "wa-sqlite");
+  const rawWasm = fs.readFileSync(path.join(waSqliteDir, "dist", "wa-sqlite-async.wasm"));
+  const { baseUrl, stop } = await startTestServer({ classIconsDir, waSqliteDir });
+  try {
+    const brResp = await rawGet(
+      `${baseUrl}/sync/vendor/wa-sqlite/dist/wa-sqlite-async.wasm`,
+      { "Accept-Encoding": "gzip, br" }
+    );
+    assert.equal(brResp.status, 200);
+    assert.equal(brResp.headers["content-encoding"], "br");
+    assert.equal(brResp.headers.vary, "Accept-Encoding");
+    assert.equal(brResp.headers["content-type"], "application/wasm");
+    assert.ok(
+      brResp.body.byteLength < rawWasm.byteLength * 0.5,
+      `expected brotli WASM <50% of ${rawWasm.byteLength}B, got ${brResp.body.byteLength}B`
+    );
+    assert.deepEqual(zlib.brotliDecompressSync(brResp.body), rawWasm);
+
+    const gzResp = await rawGet(
+      `${baseUrl}/sync/vendor/wa-sqlite/dist/wa-sqlite-async.wasm`,
+      { "Accept-Encoding": "br;q=0, gzip" }
+    );
+    assert.equal(gzResp.status, 200);
+    assert.equal(gzResp.headers["content-encoding"], "gzip");
+    assert.deepEqual(zlib.gunzipSync(gzResp.body), rawWasm);
+
+    const plainResp = await rawGet(
+      `${baseUrl}/sync/vendor/wa-sqlite/dist/wa-sqlite-async.wasm`,
+      { "Accept-Encoding": "br;q=0, gzip;q=0" }
+    );
+    assert.equal(plainResp.status, 200);
+    assert.equal(plainResp.headers["content-encoding"], undefined);
+    assert.equal(plainResp.body.byteLength, rawWasm.byteLength);
+
+    const pngResp = await rawGet(
+      `${baseUrl}/sync/class-icons/bard.png`,
+      { "Accept-Encoding": "br, gzip" }
+    );
+    assert.equal(pngResp.status, 200);
+    assert.equal(pngResp.headers["content-encoding"], undefined);
+  } finally {
+    await stop();
+  }
 });

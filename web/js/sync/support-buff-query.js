@@ -520,7 +520,7 @@ function chunkIds(ids) {
 export async function querySupportBuffCandidates(
   sqlite3,
   db,
-  { currentWeekStartMs, resolveRaidGate, limit = DEFAULT_ENCOUNTER_LIMIT },
+  { currentWeekStartMs, resolveRaidGate, limit = DEFAULT_ENCOUNTER_LIMIT, preloadedColumns = null },
 ) {
   if (typeof resolveRaidGate !== "function") {
     throw new Error("resolveRaidGate callback is required.");
@@ -528,9 +528,9 @@ export async function querySupportBuffCandidates(
   const weekFloor = Math.trunc(Number(currentWeekStartMs) || 0);
 
   const [entityCols, encounterCols, previewCols] = await Promise.all([
-    listColumns(sqlite3, db, "entity"),
-    listColumns(sqlite3, db, "encounter"),
-    listColumns(sqlite3, db, "encounter_preview"),
+    preloadedColumns?.entityCols || listColumns(sqlite3, db, "entity"),
+    preloadedColumns?.encounterCols || listColumns(sqlite3, db, "encounter"),
+    preloadedColumns?.previewCols || listColumns(sqlite3, db, "encounter_preview"),
   ]);
 
   const schema = resolveSupportBuffSchema({ entityCols, encounterCols, previewCols });

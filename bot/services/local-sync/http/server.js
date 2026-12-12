@@ -13,9 +13,17 @@
 const http = require("node:http");
 const path = require("node:path");
 const fs = require("node:fs/promises");
+const zlib = require("node:zlib");
+const { promisify } = require("node:util");
 const { SECURITY_HEADERS } = require("./security-headers");
 
+const gzipAsync = promisify(zlib.gzip);
+const brotliCompressAsync = promisify(zlib.brotliCompress);
+
 const DEFAULT_SHUTDOWN_GRACE_MS = 5_000;
+const STATIC_CACHE_MAX_ENTRIES = 128;
+const STATIC_COMPRESS_MIN_BYTES = 1024;
+const COMPRESSIBLE_EXTS = new Set([".html", ".js", ".mjs", ".css", ".json", ".svg", ".wasm"]);
 
 /**
  * Minimal HTTP server for the local-sync web companion. Built on Node's
@@ -50,33 +58,115 @@ function pickMime(filePath) {
   return MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream";
 }
 
-async function tryReadFileFromRoot(rootDir, relPath) {
-  if (!relPath) return { error: "not_found" };
-  const root = path.resolve(rootDir);
-  const resolved = path.resolve(rootDir, relPath);
-  if (!resolved.startsWith(root + path.sep) && resolved !== root) {
-    return { error: "forbidden" };
-  }
-  try {
-    const data = await fs.readFile(resolved);
-    return { data, mime: pickMime(resolved) };
-  } catch (err) {
-    if (err.code === "ENOENT") return { error: "not_found" };
-    return { error: "read_failed", detail: err.message };
-  }
+function isCompressibleFile(filePath) {
+  return COMPRESSIBLE_EXTS.has(path.extname(filePath).toLowerCase());
 }
 
-async function tryReadStaticFile(webDir, requestPath) {
-  // Strip the /sync prefix and normalize. Empty / "/" / "/index" all map
-  // to index.html so the user can land on bare /sync without a 404.
-  let rel = requestPath.replace(/^\/sync\/?/, "");
-  if (rel === "" || rel === "index") rel = "index.html";
-  // The pathname is not percent-decoded, so `..%2F` stays a literal file name
-  // under webDir. tryReadFileFromRoot rejects any resolved path outside webDir.
-  return tryReadFileFromRoot(webDir, rel);
+function selectPreferredEncoding(acceptEncodingHeader) {
+  const weights = new Map();
+  for (const part of String(acceptEncodingHeader || "").toLowerCase().split(",")) {
+    const tokens = part.trim().split(";").map((t) => t.trim()).filter(Boolean);
+    if (tokens.length === 0) continue;
+    const name = tokens[0];
+    let q = 1;
+    for (const param of tokens.slice(1)) {
+      if (param.startsWith("q=")) {
+        const parsed = Number(param.slice(2));
+        q = Number.isFinite(parsed) ? parsed : 0;
+      }
+    }
+    weights.set(name, q);
+  }
+  if ((weights.get("br") || 0) > 0) return "br";
+  if ((weights.get("gzip") || 0) > 0) return "gzip";
+  return null;
 }
 
-function sendStaticFileResponse(res, result, cacheControl) {
+function createStaticFileReader() {
+  const cache = new Map();
+
+  function remember(key, entry) {
+    if (cache.has(key)) {
+      cache.delete(key);
+    } else if (cache.size >= STATIC_CACHE_MAX_ENTRIES) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey !== undefined) cache.delete(oldestKey);
+    }
+    cache.set(key, entry);
+  }
+
+  async function readFromRoot(rootDir, relPath) {
+    if (!relPath) return { error: "not_found" };
+    const root = path.resolve(rootDir);
+    const resolved = path.resolve(rootDir, relPath);
+    if (!resolved.startsWith(root + path.sep) && resolved !== root) {
+      return { error: "forbidden" };
+    }
+    try {
+      const stat = await fs.stat(resolved);
+      if (!stat.isFile()) return { error: "not_found" };
+      const cached = cache.get(resolved);
+      if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+        remember(resolved, cached);
+        return cached;
+      }
+      const data = await fs.readFile(resolved);
+      const entry = {
+        data,
+        mime: pickMime(resolved),
+        compressible: isCompressibleFile(resolved) && data.byteLength >= STATIC_COMPRESS_MIN_BYTES,
+        mtimeMs: stat.mtimeMs,
+        size: stat.size,
+        brPromise: null,
+        gzipPromise: null,
+      };
+      remember(resolved, entry);
+      return entry;
+    } catch (err) {
+      if (err.code === "ENOENT" || err.code === "EISDIR") return { error: "not_found" };
+      return { error: "read_failed", detail: err.message };
+    }
+  }
+
+  async function readStatic(webDir, requestPath) {
+    // Strip the /sync prefix and normalize. Empty / "/" / "/index" all map
+    // to index.html so the user can land on bare /sync without a 404.
+    let rel = requestPath.replace(/^\/sync\/?/, "");
+    if (rel === "" || rel === "index") rel = "index.html";
+    // The pathname is not percent-decoded, so `..%2F` stays a literal file name
+    // under webDir. readFromRoot rejects any resolved path outside webDir.
+    return readFromRoot(webDir, rel);
+  }
+
+  async function compressPayload(entry, encoding) {
+    if (!entry.compressible || !encoding) return { body: entry.data, encoding: null };
+    if (encoding === "br") {
+      if (!entry.brPromise) {
+        entry.brPromise = brotliCompressAsync(entry.data, {
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+        }).catch((err) => {
+          entry.brPromise = null;
+          throw err;
+        });
+      }
+      return { body: await entry.brPromise, encoding: "br" };
+    }
+    if (encoding === "gzip") {
+      if (!entry.gzipPromise) {
+        entry.gzipPromise = gzipAsync(entry.data, { level: 6 }).catch((err) => {
+          entry.gzipPromise = null;
+          throw err;
+        });
+      }
+      return { body: await entry.gzipPromise, encoding: "gzip" };
+    }
+    return { body: entry.data, encoding: null };
+  }
+
+  return { readFromRoot, readStatic, compressPayload };
+}
+
+async function sendStaticFileResponse(req, res, result, cacheControl, compressPayload) {
   if (result.error === "forbidden") {
     res.writeHead(403, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
     res.end("forbidden");
@@ -92,12 +182,20 @@ function sendStaticFileResponse(res, result, cacheControl) {
     res.end("server error");
     return;
   }
-  res.writeHead(200, {
+  const preferred = result.compressible
+    ? selectPreferredEncoding(req.headers?.["accept-encoding"])
+    : null;
+  const { body, encoding } = await compressPayload(result, preferred);
+  const headers = {
     ...SECURITY_HEADERS,
     "Content-Type": result.mime,
     "Cache-Control": cacheControl,
-  });
-  res.end(result.data);
+    "Content-Length": String(body.byteLength),
+    ...(result.compressible ? { Vary: "Accept-Encoding" } : {}),
+    ...(encoding ? { "Content-Encoding": encoding } : {}),
+  };
+  res.writeHead(200, headers);
+  res.end(body);
 }
 
 function getEnvPort(fallback = 3000) {
@@ -134,6 +232,7 @@ function startLocalSyncHttpServer({
     // share its page context or gain access to the file/token.
     { prefix: "/sync/vendor/wa-sqlite/", root: waSqliteDir, cacheControl: "public, max-age=31536000, immutable" },
   ].filter(({ root }) => root);
+  const staticFiles = createStaticFileReader();
   const server = http.createServer(async (req, res) => {
     try {
       const pathname = new URL(req.url || "/", "http://localhost").pathname;
@@ -153,14 +252,14 @@ function startLocalSyncHttpServer({
       }
       const mount = staticMounts.find(({ prefix }) => pathname.startsWith(prefix));
       if (req.method === "GET" && mount) {
-        const result = await tryReadFileFromRoot(mount.root, pathname.slice(mount.prefix.length));
-        sendStaticFileResponse(res, result, mount.cacheControl);
+        const result = await staticFiles.readFromRoot(mount.root, pathname.slice(mount.prefix.length));
+        await sendStaticFileResponse(req, res, result, mount.cacheControl, staticFiles.compressPayload);
         return;
       }
       // Static path: only serve under /sync/*. Anything else falls through to 404.
       if (req.method === "GET" && pathname.startsWith("/sync")) {
-        const result = await tryReadStaticFile(webDir, pathname);
-        sendStaticFileResponse(res, result, "public, max-age=300");
+        const result = await staticFiles.readStatic(webDir, pathname);
+        await sendStaticFileResponse(req, res, result, "public, max-age=300", staticFiles.compressPayload);
         return;
       }
       res.writeHead(404, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });

@@ -187,3 +187,45 @@ test("roster snapshot parser rejects HTTP 200 non-JSON or missing accounts array
     { rosterAccounts: [], rosterError: "disabled", blockedKind: "disabled" }
   );
 });
+
+test("web auth countdown skips redundant innerHTML writes while displayed minute text is unchanged", async () => {
+  const { bootstrapAuthSession, decodePayload } = await import("../web/js/core/auth.js");
+  let htmlWrites = 0;
+  let htmlValue = "";
+  const dom = {
+    whoEl: {
+      dataset: {},
+      get innerHTML() { return htmlValue; },
+      set innerHTML(val) {
+        htmlWrites += 1;
+        htmlValue = val;
+      },
+    },
+    windowRef: {},
+    timers: [],
+  };
+  const realNow = Date.now;
+  let nowMs = 1_700_000_000_000;
+  Date.now = () => nowMs;
+  try {
+    const token = makeToken({
+      discordId: "123",
+      exp: Math.floor(nowMs / 1000) + 605,
+      username: "Traine",
+    });
+    bootstrap(bootstrapAuthSession, dom, { token, payload: decodePayload(token) });
+    assert.equal(htmlWrites, 1);
+
+    // Same displayed minute (10 min): tick must not rewrite DOM.
+    nowMs += 1_000;
+    dom.timers[0].fn();
+    assert.equal(htmlWrites, 1);
+
+    // Crossing minute boundary (10 min -> 9 min): tick updates DOM once.
+    nowMs += 6_000;
+    dom.timers[0].fn();
+    assert.equal(htmlWrites, 2);
+  } finally {
+    Date.now = realNow;
+  }
+});

@@ -42,22 +42,30 @@ function nowSec() {
 
 // The header line only names the linked user and the time left on the link.
 // Failed states render nothing here; the page shows them in the well.
-function renderWho({ whoEl, authState, t, escapeHtml }) {
-  if (authState.kind !== "ok") {
-    whoEl.innerHTML = "";
-    delete whoEl.dataset.tone;
+function renderWho({ whoEl, authState, t, escapeHtml, lastRendered = null }) {
+  let nextHtml = "";
+  let nextTone = null;
+  if (authState.kind === "ok") {
+    const remSec = Math.max(0, authState.expSec - nowSec());
+    const validity = remSec >= 60
+      ? t("identity.linkValid", { n: Math.floor(remSec / 60) })
+      : t("identity.linkValidSec", { n: remSec });
+    const name = authState.username
+      ? `<b>${escapeHtml(authState.username)}</b>`
+      : escapeHtml(t("identity.linkedAnonymous"));
+    nextHtml = `${name} · ${escapeHtml(validity)}`;
+    nextTone = remSec < 60 ? "warn" : null;
+  }
+  if (lastRendered && lastRendered.html === nextHtml && lastRendered.tone === nextTone) {
     return;
   }
-  const remSec = Math.max(0, authState.expSec - nowSec());
-  const validity = remSec >= 60
-    ? t("identity.linkValid", { n: Math.floor(remSec / 60) })
-    : t("identity.linkValidSec", { n: remSec });
-  const name = authState.username
-    ? `<b>${escapeHtml(authState.username)}</b>`
-    : escapeHtml(t("identity.linkedAnonymous"));
-  whoEl.innerHTML = `${name} · ${escapeHtml(validity)}`;
-  if (remSec < 60) whoEl.dataset.tone = "warn";
+  whoEl.innerHTML = nextHtml;
+  if (nextTone) whoEl.dataset.tone = nextTone;
   else delete whoEl.dataset.tone;
+  if (lastRendered) {
+    lastRendered.html = nextHtml;
+    lastRendered.tone = nextTone;
+  }
 }
 
 /**
@@ -97,7 +105,8 @@ export function bootstrapAuthSession({
     };
   }
 
-  const render = () => renderWho({ whoEl, authState, t, escapeHtml });
+  const lastRendered = { html: null, tone: null };
+  const render = () => renderWho({ whoEl, authState, t, escapeHtml, lastRendered });
   render();
 
   if (authState.kind === "ok") {

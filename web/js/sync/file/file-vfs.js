@@ -17,6 +17,13 @@
 import { FacadeVFS } from "/sync/vendor/wa-sqlite/src/FacadeVFS.js";
 import * as VFS from "/sync/vendor/wa-sqlite/src/VFS.js";
 
+// Aligned 256 KB read-ahead chunks (capped at 16 MB per open file handle)
+// turn sequential 4 KB SQLite B-tree page scans into 1 File.slice() IPC call
+// per 64 pages instead of 64 separate calls. The cache belongs to the open
+// handle entry and is discarded on jClose() so stale revisions never leak.
+export const DEFAULT_VFS_BLOCK_SIZE = 256 * 1024;
+export const DEFAULT_VFS_MAX_CACHED_BLOCKS = 64;
+
 export class FileBackedVFS extends FacadeVFS {
   // Two maps mirror MemoryVFS pattern: one keyed by SQLite filename
   // (so SQLite can ask "do you have a file called X?"), one keyed by
@@ -24,8 +31,17 @@ export class FileBackedVFS extends FacadeVFS {
   mapNameToFile = new Map();
   mapIdToFile = new Map();
 
-  static async create(name, module, registeredFiles = {}) {
-    const vfs = new FileBackedVFS(name, module);
+  constructor(name, module, options = {}) {
+    super(name, module);
+    this.blockSize = Math.max(4096, Math.trunc(Number(options.blockSize) || DEFAULT_VFS_BLOCK_SIZE));
+    this.maxCachedBlocks = Math.max(
+      0,
+      Math.trunc(options.maxCachedBlocks ?? DEFAULT_VFS_MAX_CACHED_BLOCKS)
+    );
+  }
+
+  static async create(name, module, registeredFiles = {}, options = {}) {
+    const vfs = new FileBackedVFS(name, module, options);
     // Pre-register each name->File so SQLite open_v2(name) can find it
     // without hitting the filesystem. Caller passes:
     //   { "encounters.db": <File>, "encounters.db-journal": null, ... }
@@ -43,13 +59,16 @@ export class FileBackedVFS extends FacadeVFS {
     this.mapNameToFile.set(String(pathname || ""), file);
   }
 
-  async close() {
-    for (const fileId of this.mapIdToFile.keys()) {
-      await this.jClose(fileId);
+  close() {
+    for (const fileId of [...this.mapIdToFile.keys()]) {
+      this.jClose(fileId);
     }
   }
 
-  async jOpen(filename, fileId, flags, pOutFlags) {
+  // Only jRead performs async File.slice() I/O. Keeping every other VFS
+  // method synchronous lets FacadeVFS.hasAsyncMethod() skip Asyncify WASM
+  // stack unwind/rewind overhead on locks, file-size checks, and opens.
+  jOpen(filename, fileId, flags, pOutFlags) {
     // Strip any leading "file://" or directory prefix; FacadeVFS canonicalizes
     // the input but URL-style paths still need normalizing.
     const url = new URL(filename || "", "file:///");
@@ -57,81 +76,123 @@ export class FileBackedVFS extends FacadeVFS {
     const file = this.mapNameToFile.get(pathname);
     if (!file) {
       // SQLite probes for sidecar files (-journal, -wal, -shm) it doesn't
-      // strictly need for read-only access. Refusing them is correct -
+      // strictly need for read-only access. Refusing them is correct:
       // SQLite falls back to in-memory journaling.
       return VFS.SQLITE_CANTOPEN;
     }
-    this.mapIdToFile.set(fileId, { file, pathname, flags });
+    this.mapIdToFile.set(fileId, {
+      file,
+      pathname,
+      flags,
+      blockCache: new Map(),
+    });
     pOutFlags.setInt32(0, flags, true);
     return VFS.SQLITE_OK;
   }
 
-  async jClose(fileId) {
+  jClose(fileId) {
+    const entry = this.mapIdToFile.get(fileId);
+    if (entry?.blockCache) entry.blockCache.clear();
     this.mapIdToFile.delete(fileId);
     return VFS.SQLITE_OK;
+  }
+
+  async #readAlignedBlock(entry, blockIndex, fileSize) {
+    const cache = entry.blockCache;
+    if (this.maxCachedBlocks > 0 && cache.has(blockIndex)) {
+      const cached = cache.get(blockIndex);
+      cache.delete(blockIndex);
+      cache.set(blockIndex, cached);
+      return cached;
+    }
+    const blockStart = blockIndex * this.blockSize;
+    const blockEnd = Math.min(blockStart + this.blockSize, fileSize);
+    const buffer = await entry.file.slice(blockStart, blockEnd).arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    if (this.maxCachedBlocks > 0) {
+      if (cache.size >= this.maxCachedBlocks) {
+        const oldestKey = cache.keys().next().value;
+        if (oldestKey !== undefined) cache.delete(oldestKey);
+      }
+      cache.set(blockIndex, bytes);
+    }
+    return bytes;
   }
 
   async jRead(fileId, pData, iOffset) {
     const entry = this.mapIdToFile.get(fileId);
     if (!entry) return VFS.SQLITE_IOERR;
-    const file = entry.file;
-    const fileSize = file.size;
+    const fileSize = entry.file.size;
     const bgn = Math.min(iOffset, fileSize);
     const end = Math.min(iOffset + pData.byteLength, fileSize);
     const nBytes = end - bgn;
+    let bytesRead = 0;
     if (nBytes > 0) {
-      // file.slice() is the entire trick. Browser only reads the
-      // requested byte range from disk; for a 4 GB file SQLite typically
-      // touches under 100 MB total across all pages it traverses.
-      const buffer = await file.slice(bgn, end).arrayBuffer();
-      pData.set(new Uint8Array(buffer), 0);
+      if (this.maxCachedBlocks <= 0) {
+        const buffer = await entry.file.slice(bgn, end).arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        pData.set(bytes, 0);
+        bytesRead = bytes.byteLength;
+      } else {
+        let cursor = bgn;
+        while (cursor < end) {
+          const blockIndex = Math.floor(cursor / this.blockSize);
+          const blockStart = blockIndex * this.blockSize;
+          const blockBytes = await this.#readAlignedBlock(entry, blockIndex, fileSize);
+          const offsetInBlock = cursor - blockStart;
+          const take = Math.min(end - cursor, blockBytes.byteLength - offsetInBlock);
+          if (take <= 0) break;
+          pData.set(blockBytes.subarray(offsetInBlock, offsetInBlock + take), bytesRead);
+          cursor += take;
+          bytesRead += take;
+        }
+      }
     }
-    if (nBytes < pData.byteLength) {
+    if (bytesRead < pData.byteLength) {
       // SQLite expects the buffer to be zero-padded when the read goes
       // past EOF, plus a SHORT_READ status so it knows to stop iterating.
-      pData.fill(0, nBytes);
+      pData.fill(0, bytesRead);
       return VFS.SQLITE_IOERR_SHORT_READ;
     }
     return VFS.SQLITE_OK;
   }
 
-  // Write paths refuse - this VFS is for reading user-supplied files
-  // ONLY. A write attempt gets SQLITE_READONLY, which SQLite reports to
-  // its caller as an error.
-  async jWrite(_fileId, _pData, _iOffset) {
+  // Write paths refuse: this VFS is for reading user-supplied files ONLY.
+  // A write attempt gets SQLITE_READONLY, which SQLite reports as an error.
+  jWrite(_fileId, _pData, _iOffset) {
     return VFS.SQLITE_READONLY;
   }
 
-  async jTruncate(_fileId, _iSize) {
+  jTruncate(_fileId, _iSize) {
     return VFS.SQLITE_READONLY;
   }
 
-  async jSync(_fileId, _flags) {
+  jSync(_fileId, _flags) {
     return VFS.SQLITE_OK;
   }
 
-  async jFileSize(fileId, pSize64) {
+  jFileSize(fileId, pSize64) {
     const entry = this.mapIdToFile.get(fileId);
     if (!entry) return VFS.SQLITE_IOERR;
     pSize64.setBigInt64(0, BigInt(entry.file.size), true);
     return VFS.SQLITE_OK;
   }
 
-  async jLock(_fileId, _lockType) {
+  jLock(_fileId, _lockType) {
     return VFS.SQLITE_OK;
   }
 
-  async jUnlock(_fileId, _lockType) {
+  jUnlock(_fileId, _lockType) {
     return VFS.SQLITE_OK;
   }
 
-  async jCheckReservedLock(_fileId, pResOut) {
-    // No reserved locks because no writers - ever.
+  jCheckReservedLock(_fileId, pResOut) {
+    // No reserved locks because no writers ever run on this VFS.
     pResOut.setInt32(0, 0, true);
     return VFS.SQLITE_OK;
   }
 
-  async jFileControl(_fileId, _op, _pArg) {
+  jFileControl(_fileId, _op, _pArg) {
     // Don't claim to support any file controls. SQLite tries a handful
     // of optional ones (e.g. SQLITE_FCNTL_PRAGMA) and accepts NOTFOUND
     // gracefully.
@@ -139,8 +200,8 @@ export class FileBackedVFS extends FacadeVFS {
   }
 
   jSectorSize(_fileId) {
-    // Default page size is fine. SQLite will pick its own page size
-    // from the DB header on first read.
+    // Default page size is fine. SQLite picks its own page size from the DB
+    // header on first read.
     return 0;
   }
 
@@ -151,18 +212,18 @@ export class FileBackedVFS extends FacadeVFS {
     return 0x00002000;
   }
 
-  async jDelete(_name, _syncDir) {
+  jDelete(_name, _syncDir) {
     return VFS.SQLITE_READONLY;
   }
 
-  async jAccess(name, _flags, pResOut) {
+  jAccess(name, _flags, pResOut) {
     const url = new URL(name || "", "file:///");
     const pathname = url.pathname.replace(/^\/+/, "");
     pResOut.setInt32(0, this.mapNameToFile.has(pathname) ? 1 : 0, true);
     return VFS.SQLITE_OK;
   }
 
-  async jFullPathname(name, pOut) {
+  jFullPathname(name, pOut) {
     // Identity transform because this VFS has no directory tree.
     const { read, written } = new TextEncoder().encodeInto(name, pOut);
     if (read < name.length || written >= pOut.length) return VFS.SQLITE_IOERR;
