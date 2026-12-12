@@ -191,6 +191,43 @@ function isValueDelimiter(source, index, limit) {
   return ch === CHAR.COMMA || ch === CHAR.RBRACE || ch === CHAR.RBRACKET || ch === CHAR.SLASH || isWhitespace(source, index);
 }
 
+// Argument rules of the one-argument calls devalue.uneval emits.
+const DATE_ARGUMENT = Object.freeze({ bare: DEVALUE_DATE_ARG, quoted: () => true });
+const BIGINT_ARGUMENT = Object.freeze({
+  bare: DEVALUE_BIGINT_ARG,
+  quoted: (text) => {
+    const value = JSON5.parse(text);
+    return typeof value === "string" && DEVALUE_BIGINT_ARG.test(value);
+  },
+});
+
+/**
+ * End index of a one-argument call whose opening parenthesis sits just
+ * before argStart. Throws unless the argument fits the rule and the call
+ * closes on a value delimiter.
+ * @param {string} source - embedded payload text
+ * @param {number} argStart - index just after the opening parenthesis
+ * @param {number} limit - end of the range being read
+ * @param {{bare: RegExp, quoted: Function}} rule - accepted bare and quoted arguments
+ * @returns {number} index just after the closing parenthesis
+ */
+function callArgumentEnd(source, argStart, limit, { bare, quoted }) {
+  const start = skipTrivia(source, argStart, limit);
+  const code = source.charCodeAt(start);
+  let end;
+  if (code === CHAR.DOUBLE_QUOTE || code === CHAR.SINGLE_QUOTE) {
+    end = quotedEnd(source, start, limit);
+    if (!quoted(source.slice(start, end))) throw syntaxError();
+  } else {
+    end = start;
+    while (end < limit && source.charAt(end) !== ")" && !isWhitespace(source, end)) end++;
+    if (!bare.test(source.slice(start, end))) throw syntaxError();
+  }
+  const closeAt = skipTrivia(source, end, limit);
+  if (source.charAt(closeAt) !== ")" || !isValueDelimiter(source, closeAt + 1, limit)) throw syntaxError();
+  return closeAt + 1;
+}
+
 function readDevalueSpecialEnd(source, index, limit) {
   // SvelteKit devalue.uneval emits `void 0`, `new Date(...)`, and `BigInt(...)`.
   if (source.startsWith("void", index) && index + 4 < limit && isWhitespace(source, index + 4)) {
@@ -205,37 +242,9 @@ function readDevalueSpecialEnd(source, index, limit) {
     if (!source.startsWith("Date", ctorAt)) throw syntaxError();
     const openAt = skipTrivia(source, ctorAt + 4, limit);
     if (source.charAt(openAt) !== "(") throw syntaxError();
-    const argStart = skipTrivia(source, openAt + 1, limit);
-    let argEnd;
-    const argCode = source.charCodeAt(argStart);
-    if (argCode === CHAR.DOUBLE_QUOTE || argCode === CHAR.SINGLE_QUOTE) {
-      argEnd = quotedEnd(source, argStart, limit);
-    } else {
-      argEnd = argStart;
-      while (argEnd < limit && source.charAt(argEnd) !== ")" && !isWhitespace(source, argEnd)) argEnd++;
-      if (!DEVALUE_DATE_ARG.test(source.slice(argStart, argEnd))) throw syntaxError();
-    }
-    const closeAt = skipTrivia(source, argEnd, limit);
-    if (source.charAt(closeAt) !== ")" || !isValueDelimiter(source, closeAt + 1, limit)) throw syntaxError();
-    return closeAt + 1;
+    return callArgumentEnd(source, openAt + 1, limit, DATE_ARGUMENT);
   }
-  if (source.startsWith("BigInt(", index)) {
-    const argStart = skipTrivia(source, index + 7, limit);
-    let argEnd;
-    const argCode = source.charCodeAt(argStart);
-    if (argCode === CHAR.DOUBLE_QUOTE || argCode === CHAR.SINGLE_QUOTE) {
-      argEnd = quotedEnd(source, argStart, limit);
-      const unquoted = JSON5.parse(source.slice(argStart, argEnd));
-      if (typeof unquoted !== "string" || !DEVALUE_BIGINT_ARG.test(unquoted)) throw syntaxError();
-    } else {
-      argEnd = argStart;
-      while (argEnd < limit && source.charAt(argEnd) !== ")" && !isWhitespace(source, argEnd)) argEnd++;
-      if (!DEVALUE_BIGINT_ARG.test(source.slice(argStart, argEnd))) throw syntaxError();
-    }
-    const closeAt = skipTrivia(source, argEnd, limit);
-    if (source.charAt(closeAt) !== ")" || !isValueDelimiter(source, closeAt + 1, limit)) throw syntaxError();
-    return closeAt + 1;
-  }
+  if (source.startsWith("BigInt(", index)) return callArgumentEnd(source, index + 7, limit, BIGINT_ARGUMENT);
   return -1;
 }
 

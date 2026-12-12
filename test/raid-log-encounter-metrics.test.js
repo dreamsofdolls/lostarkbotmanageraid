@@ -165,6 +165,9 @@ test("SvelteKit devalue.uneval tokens (dedup refs, void 0, undefined, Date, BigI
     "{id:'public-log',bad:new Function('x'),encounter:{entityList:[]}}",
     "{id:'public-log',bad:void 1,encounter:{entityList:[]}}",
     "{id:'public-log',bad:BigInt('not-int'),encounter:{entityList:[]}}",
+    // A bare argument must be a number, and the call must end the value.
+    "{id:'public-log',bad:new Date(abc),encounter:{entityList:[]}}",
+    "{id:'public-log',bad:new Date(1)x,encounter:{entityList:[]}}",
   ]) {
     assert.throws(() => supportSharesFromEncounter(unsafe, options), SyntaxError);
   }
