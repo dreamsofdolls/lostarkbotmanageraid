@@ -1,7 +1,7 @@
 "use strict";
 
 const { t, getUserLanguage } = require("../../../../services/i18n");
-const { resolveEditableTaskWriteAccess, revalidateTaskWriteAccess } = require("../write-access");
+const { resolveEditableTaskWriteAccess, loadDocWithShareRecheck } = require("../write-access");
 const { buildSaveFailedNotice } = require("../write-handler");
 const {
   NoticeKind,
@@ -126,30 +126,20 @@ function createClearConfirmHandler({
     const result = createClearResult(route.characterName);
     try {
       await saveWithRetry(async () => {
-        const isShared = access.discordId !== executorId;
-        const useLightweightCheck = isShared && typeof canEditAccount === "function";
-        const recheckPromise = isShared
-          ? Promise.resolve().then(() => (
-              useLightweightCheck
-                ? canEditAccount(executorId, access.discordId)
-                : resolveTaskWriteTarget(executorId, route.rosterName)
-            ))
-          : null;
-        const [userDoc, currentCheck] = await Promise.all([
-          User.findOne({ discordId: access.discordId }),
-          recheckPromise,
-        ]);
-        if (!await revalidateTaskWriteAccess({
+        const attempt = await loadDocWithShareRecheck({
+          loadDoc: () => User.findOne({ discordId: access.discordId }),
           access,
           executorId,
           rosterName: route.rosterName,
-          canEditAccount: useLightweightCheck ? () => currentCheck : null,
-          resolveTaskWriteTarget: !useLightweightCheck && recheckPromise ? () => currentCheck : resolveTaskWriteTarget,
+          resolveTaskWriteTarget,
+          canEditAccount,
           denyShareRefusal: (target) => editShareRefusalNotice(interaction, target, lang),
-        })) {
+        });
+        if (!attempt) {
           result.outcome = "auth-lost";
           return;
         }
+        const { userDoc } = attempt;
         if (applyClearConfirmed(userDoc, route, result)) {
           await userDoc.save();
         }

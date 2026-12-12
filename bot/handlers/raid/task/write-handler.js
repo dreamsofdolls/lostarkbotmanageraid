@@ -1,7 +1,7 @@
 "use strict";
 
 const { tPick: t, getUserLanguage } = require("../../../services/i18n");
-const { resolveEditableTaskWriteAccess, revalidateTaskWriteAccess } = require("./write-access");
+const { resolveEditableTaskWriteAccess, loadDocWithShareRecheck } = require("./write-access");
 const { NoticeKind, deferEphemeralReply } = require("../../../utils/raid/common/shared");
 
 /**
@@ -100,27 +100,17 @@ function createTaskMutationHandler({
         // Both the document and reply data belong to this attempt. A failed save
         // must not inflate counts or trigger a redundant save on the next one.
         const attemptResult = createResult(request.rosterName);
-        const isShared = access.discordId !== executorId;
-        const useLightweightCheck = isShared && typeof canEditAccount === "function";
-        const recheckPromise = isShared
-          ? Promise.resolve().then(() => (
-              useLightweightCheck
-                ? canEditAccount(executorId, access.discordId)
-                : resolveTaskWriteTarget(executorId, request.rosterName)
-            ))
-          : null;
-        const [userDoc, currentCheck] = await Promise.all([
-          User.findOne({ discordId }),
-          recheckPromise,
-        ]);
-        if (!await revalidateTaskWriteAccess({
+        const attempt = await loadDocWithShareRecheck({
+          loadDoc: () => User.findOne({ discordId }),
           access,
           executorId,
           rosterName: request.rosterName,
-          canEditAccount: useLightweightCheck ? () => currentCheck : null,
-          resolveTaskWriteTarget: !useLightweightCheck && recheckPromise ? () => currentCheck : resolveTaskWriteTarget,
+          resolveTaskWriteTarget,
+          canEditAccount,
           denyShareRefusal: (target) => sendShareRefusalNotice(interaction, target, lang),
-        })) return null;
+        });
+        if (!attempt) return null;
+        const { userDoc } = attempt;
         if (applyToUserDoc(userDoc, request, attemptResult, { dailyResetStartMs, weekResetStartMs }, now)) {
           await userDoc.save();
         }

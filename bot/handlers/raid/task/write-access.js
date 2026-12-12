@@ -74,4 +74,44 @@ async function revalidateTaskWriteAccess({
   return false;
 }
 
-module.exports = { resolveEditableTaskWriteAccess, revalidateTaskWriteAccess };
+/**
+ * Load the owner's document for one write attempt and recheck a shared grant
+ * beside it, so the recheck adds no round trip. Owner writes skip the
+ * recheck; a shared write uses canEditAccount when it is wired, otherwise
+ * the full resolver.
+ * @param {object} args
+ * @param {Function} args.loadDoc - reads the owner's document for this attempt.
+ * @param {object} args.access - write access from the first resolve.
+ * @param {string} args.executorId - Discord id running the command.
+ * @param {string} args.rosterName - targeted roster name.
+ * @param {Function} args.resolveTaskWriteTarget - shared-roster access resolver.
+ * @param {Function|null} [args.canEditAccount] - lightweight edit-grant check.
+ * @param {Function} args.denyShareRefusal - sends the refusal reply.
+ * @returns {Promise<{userDoc: object|null}|null>} the loaded document, or null
+ *   when the grant is gone and the refusal reply was already sent.
+ */
+async function loadDocWithShareRecheck({
+  loadDoc, access, executorId, rosterName, resolveTaskWriteTarget, canEditAccount = null, denyShareRefusal,
+}) {
+  const isShared = access.discordId !== executorId;
+  const lightweight = isShared && typeof canEditAccount === "function";
+  const recheck = isShared
+    ? Promise.resolve().then(() => (
+        lightweight
+          ? canEditAccount(executorId, access.discordId)
+          : resolveTaskWriteTarget(executorId, rosterName)
+      ))
+    : null;
+  const [userDoc, current] = await Promise.all([loadDoc(), recheck]);
+  const allowed = await revalidateTaskWriteAccess({
+    access,
+    executorId,
+    rosterName,
+    canEditAccount: lightweight ? () => current : null,
+    resolveTaskWriteTarget: !lightweight && recheck ? () => current : resolveTaskWriteTarget,
+    denyShareRefusal,
+  });
+  return allowed ? { userDoc } : null;
+}
+
+module.exports = { resolveEditableTaskWriteAccess, revalidateTaskWriteAccess, loadDocWithShareRecheck };
