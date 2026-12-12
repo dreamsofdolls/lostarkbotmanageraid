@@ -285,13 +285,14 @@ function createRaidLogCommand({
     if (loadingMore) {
       // Overlap privacy verification with fetching the next page while still
       // enforcing revocation before any newly fetched page is rendered.
-      const [verifyResult, moreResult] = await Promise.allSettled([
+      // applySelection stays the one place that knows what `__more` loads.
+      const [verifyResult, selectionResult] = await Promise.allSettled([
         logCatalog.verify(state.catalog),
-        logCatalog.more(state.catalog),
+        applySelection(state, action, value),
       ]);
       if (verifyResult.status === "rejected") throw verifyResult.reason;
-      if (moreResult.status === "rejected") throw moreResult.reason;
-      changes = { catalog: moreResult.value };
+      if (selectionResult.status === "rejected") throw selectionResult.reason;
+      changes = selectionResult.value;
     } else {
       if (!refreshing) await logCatalog.verify(state.catalog);
       changes = await applySelection(state, action, value);
