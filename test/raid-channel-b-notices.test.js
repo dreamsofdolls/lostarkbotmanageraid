@@ -108,6 +108,25 @@ test("raid-channel cleanup failure keeps the error in the detail field only", as
   assert.match(detail?.value || "", /Missing Access 50001/);
 });
 
+test("raid-channel cleanup that cleaned but could not repin the welcome is partial with the counts", async (t2) => {
+  t2.mock.method(console, "error", () => {});
+  const { out, ctx } = collector();
+  await coreActions({
+    cleanupAndRefreshRaidChannel: async () => {
+      throw Object.assign(new Error("welcome refresh failed after raid-channel cleanup"), {
+        code: "RAID_CHANNEL_WELCOME_REFRESH_FAILED",
+        cleanup: { deleted: 7, skippedOld: 2 },
+        welcome: { posted: true, pinned: false, persisted: false },
+      });
+    },
+  }).handleCleanupChannel(ctx);
+  const card = render(out.at(-1));
+  assert.equal(card.title, `${icon("partial")}${t("raid-channel.cleanup.partialTitle", "vi")}`);
+  const values = Object.fromEntries(card.fields.map((field) => [field.name, field.value]));
+  assert.equal(values[t("raid-channel.cleanup.deletedField", "vi")], t("raid-channel.cleanup.deletedValue", "vi", { count: 7 }));
+  assert.equal(values[t("raid-channel.repin.newField", "vi")], t("raid-channel.repin.newPostedNoPin", "vi"));
+});
+
 test("server-only and Manage Server refusals are guard on /raid-channel and /raid-announce", async () => {
   clearUserLanguageCache();
   const User = { findOne: () => ({ lean: async () => ({ language: "vi" }) }) };

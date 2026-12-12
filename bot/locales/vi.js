@@ -1830,6 +1830,9 @@ module.exports = {
       failTitle: "Chưa dọn được kênh",
       failDescription: "Tớ gặp lỗi khi dọn <#{channelId}>.",
       failTip: "Kiểm tra quyền Manage Messages và Read Message History của bot rồi thử lại",
+      partialTitle: "Đã dọn, nhưng chưa ghim lại lời chào",
+      partialDescription: "Tớ đã dọn <#{channelId}>, nhưng chưa đăng và ghim lại được lời chào.",
+      partialTip: "Chạy /raid-channel config action:repin để ghim lại lời chào nhé",
     },
     repin: {
       successTitle: "Đã ghim lại welcome",

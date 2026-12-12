@@ -1811,6 +1811,9 @@ module.exports = {
       failTitle: "チャンネルを整理できませんでしたわ",
       failDescription: "<#{channelId}> を整理する途中でわたくしにエラーが出ましたの。",
       failTip: "ボットの Manage Messages と Read Message History 権限を確認して再試行してくださいませ",
+      partialTitle: "掃除しましたが、案内を固定し直せませんでしたわ",
+      partialDescription: "<#{channelId}> は掃除しましたが、案内の投稿と固定をやり直せませんでしたの。",
+      partialTip: "/raid-channel config action:repin で案内を固定し直してくださいませ",
     },
     repin: {
       successTitle: "ウェルカムを再ピン留めしましたわ",

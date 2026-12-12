@@ -22,6 +22,28 @@ function repinResult(welcome) {
   return welcome.pinned ? REPIN_RESULTS.pinned : REPIN_RESULTS.unpinned;
 }
 
+/**
+ * Count fields shared by the cleanup result cards.
+ * @param {{deleted: number, skippedOld: number}} cleanup - cleanup counts
+ * @param {string} lang - viewer language
+ * @param {Function} t - translator
+ * @returns {object[]} the deleted field, plus the skipped field when any
+ */
+function buildCleanupCountFields({ deleted, skippedOld }, lang, t) {
+  return [
+    {
+      name: t("raid-channel.cleanup.deletedField", lang),
+      value: t("raid-channel.cleanup.deletedValue", lang, { count: deleted }),
+      inline: true,
+    },
+    skippedOld > 0 && {
+      name: t("raid-channel.cleanup.skippedField", lang),
+      value: `${skippedOld}`,
+      inline: true,
+    },
+  ].filter(Boolean);
+}
+
 function createRaidChannelCoreActions({
   EmbedBuilder,
   UI,
@@ -40,6 +62,8 @@ function createRaidChannelCoreActions({
   SUPPORTED_LANGUAGES,
   t,
 }) {
+  const cleanupCountFields = (cleanup, lang) => buildCleanupCountFields(cleanup, lang, t);
+
   async function loadBroadcastLanguageLine(guildId, lang) {
     try {
       const guildLangCode = await getGuildLanguage(guildId, { GuildConfigModel: GuildConfig });
@@ -318,21 +342,29 @@ function createRaidChannelCoreActions({
         kind: NoticeKind.DONE,
         title: t("raid-channel.cleanup.successTitle", lang),
         description: t("raid-channel.cleanup.successDescription", lang, { channelId: channel.id }),
-        fields: [
-          {
-            name: t("raid-channel.cleanup.deletedField", lang),
-            value: t("raid-channel.cleanup.deletedValue", lang, { count: deleted }),
-            inline: true,
-          },
-          skippedOld > 0 && {
-            name: t("raid-channel.cleanup.skippedField", lang),
-            value: `${skippedOld}`,
-            inline: true,
-          },
-        ],
+        fields: cleanupCountFields({ deleted, skippedOld }, lang),
         tip: t("raid-channel.cleanup.successTip", lang),
       }));
     } catch (err) {
+      // The messages are already deleted and only the welcome refresh failed,
+      // so the card reports what was done instead of a plain failure.
+      if (err?.code === "RAID_CHANNEL_WELCOME_REFRESH_FAILED" && err.cleanup) {
+        await editChannelEmbed(buildNoticeEmbed(EmbedBuilder, {
+          kind: NoticeKind.PARTIAL,
+          title: t("raid-channel.cleanup.partialTitle", lang),
+          description: t("raid-channel.cleanup.partialDescription", lang, { channelId: channel.id }),
+          fields: [
+            ...cleanupCountFields(err.cleanup, lang),
+            {
+              name: t("raid-channel.repin.newField", lang),
+              value: t(`raid-channel.repin.${repinResult(err.welcome || {}).welcomeKey}`, lang),
+              inline: true,
+            },
+          ],
+          tip: t("raid-channel.cleanup.partialTip", lang),
+        }));
+        return;
+      }
       console.error("[raid-channel] manual cleanup failed:", err?.message || err);
       await editChannelNotice({
         kind: NoticeKind.FAILURE,

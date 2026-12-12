@@ -1810,6 +1810,9 @@ module.exports = {
       failTitle: "Couldn't clean the channel",
       failDescription: "I hit an error while cleaning <#{channelId}>.",
       failTip: "Check the bot's Manage Messages and Read Message History permissions, then try again",
+      partialTitle: "Cleaned, welcome not pinned again",
+      partialDescription: "I cleaned up <#{channelId}>, but I couldn't post and pin the welcome again.",
+      partialTip: "Run /raid-channel config action:repin to pin the welcome again",
     },
     repin: {
       successTitle: "Welcome pinned again",

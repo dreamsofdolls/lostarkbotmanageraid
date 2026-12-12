@@ -7,6 +7,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 ## 2026-12-12
 
 ### Fixed
+- `/raid-channel cleanup` that deleted the messages but could not pin the welcome again now shows a partial card with the counts and a repin tip, instead of a plain failure asking to check Manage Messages.
 - `/raid-share grant` at the level the target already has now says nothing changed, instead of "access changed from edit to edit".
 - `/raid-gold-earner` roster suggestions are labelled in the viewer language instead of a fixed English "N/M earner".
 - Local Reader: clicking Sync after `encounters.db` changed on disk (picked through the file picker, so the page holds a `FileSystemFileHandle`) no longer fails with a network error; the page again waits for the file to settle, refreshes the preview, then syncs.
