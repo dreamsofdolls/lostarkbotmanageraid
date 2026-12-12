@@ -4,9 +4,13 @@ const assert = require("node:assert/strict");
 const { createSchedulingHelpers } = require("../bot/utils/raid/schedule/scheduling");
 const {
   announcementTypeEntry,
+  announcementTypeKeys,
   announcementSubdocKeys,
   announcementSubdocDefaultEnabled,
 } = require("../bot/utils/raid/schedule/announcements");
+const { buildCleanupNoticePreview } = require("../bot/utils/raid/schedule/cleanup-notices");
+const { buildMaintenancePreview } = require("../bot/utils/raid/schedule/maintenance");
+const { t } = require("../bot/services/i18n");
 const {
   MAINTENANCE_TICK_MS,
   getMaintenanceSlotConfigSnapshot,
@@ -320,6 +324,62 @@ test("raid-announce show places Artist bedtime and wake-up in the guild language
         text.includes(`Next eligible boundary:** <t:${boundaryAt(utcHour)}:R>`),
         `${lang} ${typeKey}: ${text}`
       );
+    }
+  }
+});
+
+test("raid-announce show localizes every announcement type, schedule label, and preview across en, vi, and jp within 1024 chars", () => {
+  const now = new Date(Date.UTC(2026, 3, 24, 12, 10, 0, 0));
+  const schedulerState = {
+    weeklyResetStartedAtMs: Date.UTC(2026, 3, 24, 12, 0, 0, 0),
+    autoCleanupStartedAtMs: Date.UTC(2026, 3, 24, 12, 0, 0, 0),
+    autoManageStartedAtMs: Date.UTC(2026, 3, 24, 12, 0, 0, 0),
+    worldEventStartedAtMs: Date.UTC(2026, 3, 24, 12, 0, 0, 0),
+  };
+
+  for (const lang of ["en", "vi", "jp"]) {
+    const guildCfg = { raidChannelId: "123", autoCleanupEnabled: true, language: lang };
+    const triggerLabel = t("raid-announce.schedule.labels.trigger", lang);
+    const dedupLabel = t("raid-announce.schedule.labels.dedup", lang);
+    const ttlLabel = t("raid-announce.schedule.labels.messageTtl", lang);
+
+    for (const typeKey of announcementTypeKeys()) {
+      const entry = announcementTypeEntry(typeKey, lang);
+      for (const field of ["label", "trigger", "dedup", "messageTtl", "previewContent"]) {
+        assert.equal(typeof entry[field], "string", `${lang}.${typeKey}.${field}`);
+        assert.ok(entry[field].trim().length > 0, `empty ${lang}.${typeKey}.${field}`);
+        assert.doesNotMatch(entry[field], /\{[a-zA-Z]+\}/, `unresolved placeholder in ${lang}.${typeKey}.${field}`);
+      }
+      assert.ok(entry.label.length <= 100, `choice label too long: ${lang}.${typeKey}`);
+
+      const text = __test.buildAnnouncementWhenItFiresText(
+        typeKey,
+        entry,
+        { enabled: true, channelId: null },
+        guildCfg,
+        now,
+        schedulerState,
+        lang
+      );
+      assert.ok(text.includes(`**${triggerLabel}:**`), `${lang}.${typeKey} missing trigger label`);
+      assert.ok(text.includes(`**${dedupLabel}:**`), `${lang}.${typeKey} missing dedup label`);
+      assert.ok(text.includes(`**${ttlLabel}:**`), `${lang}.${typeKey} missing ttl label`);
+      assert.ok(text.length <= 1024, `${lang}.${typeKey} schedule text is ${text.length} chars (>1024)`);
+      if (lang !== "en") {
+        assert.doesNotMatch(text, /\*\*Trigger:\*\*|\*\*Dedup:\*\*|\*\*Message TTL:\*\*|\*\*Next check:\*\*/, `${lang}.${typeKey} leaked English labels`);
+      }
+    }
+
+    const cleanupPreview = buildCleanupNoticePreview(lang);
+    assert.ok(cleanupPreview.includes(t("raid-announce.previews.cleanupHeader", lang)));
+    const earlyPreview = buildMaintenancePreview("early", lang);
+    assert.ok(earlyPreview.includes(t("raid-announce.previews.maintenanceEarlyHeader", lang)));
+    const countdownPreview = buildMaintenancePreview("countdown", lang);
+    assert.ok(countdownPreview.includes(t("raid-announce.previews.maintenanceCountdownHeader", lang)));
+    if (lang !== "vi") {
+      assert.doesNotMatch(cleanupPreview, /Random pick mỗi lần|Sạch sẵn/, `${lang} cleanup preview leaked Vietnamese`);
+      assert.doesNotMatch(earlyPreview, /Random pick mỗi mốc/, `${lang} early preview leaked Vietnamese`);
+      assert.doesNotMatch(countdownPreview, /đếm ngược/, `${lang} countdown preview leaked Vietnamese`);
     }
   }
 });

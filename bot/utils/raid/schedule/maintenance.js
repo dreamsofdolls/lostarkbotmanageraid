@@ -11,6 +11,7 @@
 "use strict";
 
 const { DEFAULT_LANGUAGE } = require("../../../locales");
+const { t } = require("../../../services/i18n");
 const { lookupArray, pickArrayVariant } = require("./locale-arrays");
 const {
   getZonedParts,
@@ -112,23 +113,37 @@ function pickMaintenanceVariant(slotKey, lang = DEFAULT_LANGUAGE) {
   return pickArrayVariant(lookupMaintenanceVariants(slotKey, lang));
 }
 
-function buildMaintenancePreview(group) {
+/**
+ * Build a truncated preview of the maintenance checkpoint pools in the viewer's language.
+ * @param {"early"|"countdown"} group
+ * @param {string} [lang=DEFAULT_LANGUAGE]
+ * @returns {string}
+ */
+function buildMaintenancePreview(group, lang = DEFAULT_LANGUAGE) {
   const slots = group === "early" ? MAINTENANCE_EARLY_SLOTS : MAINTENANCE_COUNTDOWN_SLOTS;
   const VARIANT_MAX = 70;
   const lines = [
-    group === "early"
-      ? "Random pick mỗi mốc (3 variants/mốc):"
-      : "Random pick mỗi mốc (3 variants/mốc, đếm ngược):",
+    t(
+      group === "early"
+        ? "raid-announce.previews.maintenanceEarlyHeader"
+        : "raid-announce.previews.maintenanceCountdownHeader",
+      lang
+    ),
   ];
 
+  const pingTag = t("raid-announce.previews.maintenancePingTag", lang);
   for (const slot of slots) {
-    const pool = lookupMaintenanceVariants(slot.key, DEFAULT_LANGUAGE);
+    const pool = lookupMaintenanceVariants(slot.key, lang);
     lines.push("");
-    lines.push(`**${slot.key}**${slot.pingHere ? " (ping @here)" : ""} - ${pool.length} variants:`);
+    lines.push(t("raid-announce.previews.maintenanceSlotLine", lang, {
+      slot: slot.key,
+      ping: slot.pingHere ? pingTag : "",
+      count: pool.length,
+    }));
     for (const variant of pool) {
       const shortened =
         variant.length > VARIANT_MAX ? variant.slice(0, VARIANT_MAX) + "..." : variant;
-      lines.push(`- ${shortened}`);
+      lines.push(`• ${shortened}`);
     }
   }
 

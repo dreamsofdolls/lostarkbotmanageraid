@@ -91,7 +91,7 @@ function createRaidAnnounceCommand(deps) {
       return;
     }
 
-    const entry = announcementTypeEntry(type);
+    const entry = announcementTypeEntry(type, lang);
     if (!entry) {
       await replyAnnounceNotice({
         kind: NoticeKind.INPUT,

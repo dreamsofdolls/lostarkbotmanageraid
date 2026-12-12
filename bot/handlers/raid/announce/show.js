@@ -3,9 +3,9 @@
 const { t } = require("../../../services/i18n");
 
 const PREVIEW_BUILDERS = Object.freeze({
-  "hourly-cleanup": ({ buildCleanupNoticePreview }) => buildCleanupNoticePreview(),
-  "maintenance-early": ({ buildMaintenancePreview }) => buildMaintenancePreview("early"),
-  "maintenance-countdown": ({ buildMaintenancePreview }) => buildMaintenancePreview("countdown"),
+  "hourly-cleanup": ({ buildCleanupNoticePreview, lang }) => buildCleanupNoticePreview(lang),
+  "maintenance-early": ({ buildMaintenancePreview, lang }) => buildMaintenancePreview("early", lang),
+  "maintenance-countdown": ({ buildMaintenancePreview, lang }) => buildMaintenancePreview("countdown", lang),
 });
 
 function buildAnnouncementPreviewText({
@@ -19,7 +19,7 @@ function buildAnnouncementPreviewText({
   const buildPreview = PREVIEW_BUILDERS[type];
   if (buildPreview) {
     return truncateText(
-      buildPreview({ buildCleanupNoticePreview, buildMaintenancePreview }),
+      buildPreview({ buildCleanupNoticePreview, buildMaintenancePreview, lang }),
       1024
     );
   }
@@ -74,7 +74,7 @@ function buildShowAnnouncementEmbed(ctx) {
     typeLabel,
   } = currentEntry;
   const scheduleText = truncateText(
-    buildAnnouncementWhenItFiresText(type, entry, current, existing),
+    buildAnnouncementWhenItFiresText(type, entry, current, existing, undefined, undefined, lang),
     1024
   );
   return new EmbedBuilder()

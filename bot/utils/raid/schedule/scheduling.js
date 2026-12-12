@@ -16,7 +16,7 @@ const {
   ARTIST_QUIET_END_HOUR_VN,
   getLangTzOffsetMinutes,
 } = require("./artist-clock");
-const { normalizeLanguage } = require("../../../services/i18n");
+const { normalizeLanguage, t } = require("../../../services/i18n");
 
 /**
  * Build the reader that normalizes a guild's `announcements` subdoc.
@@ -56,25 +56,23 @@ function createAnnouncementsConfigReader({
 const NEXT_CHECK_NOTICES = Object.freeze([
   {
     applies: ({ scheduleRule }) => scheduleRule?.retired,
-    text: () => "Retired (no notification is sent; saved settings are kept)",
+    noticeKey: () => "retired",
   },
   {
     applies: ({ current }) => current?.enabled === false,
-    text: () => "Disabled (`/raid-announce action:on` to re-enable)",
+    noticeKey: () => "disabled",
   },
   {
     applies: ({ effectiveDestinationId }) => !effectiveDestinationId,
-    text: ({ entry }) => (entry?.channelOverridable
-      ? "Waiting for a destination channel (`set-channel` here or `/raid-channel config action:set`)"
-      : "Waiting for `/raid-channel config action:set` (monitor channel not configured)"),
+    noticeKey: ({ entry }) => (entry?.channelOverridable ? "waitingOverridable" : "waitingBound"),
   },
   {
     applies: ({ scheduleRule }) => scheduleRule?.onDemand,
-    text: () => "On-demand (fires when the trigger condition happens; not on a fixed schedule)",
+    noticeKey: () => "onDemand",
   },
   {
     applies: ({ scheduleRule, guildCfg, autoManageDisabled }) => scheduleRule?.disabledWhen?.({ guildCfg, autoManageDisabled }),
-    text: ({ scheduleRule }) => scheduleRule.disabledText,
+    noticeKey: ({ scheduleRule }) => scheduleRule.disabledKey,
   },
 ]);
 
@@ -202,8 +200,8 @@ function createSchedulingHelpers({
         now
       ),
       disabledWhen: ({ autoManageDisabled }) => autoManageDisabled,
-      disabledText: "Disabled by deploy killswitch (`AUTO_MANAGE_DAILY_DISABLED=true`)",
-      note: "Roster refresh starts at 00:00 VN. The notice waits for every registered user to finish, then rides the next cleanup notice when channel cleanup is on; five-minute batches, retries, Bible backoffs and restart catch-up can delay it.",
+      disabledKey: "disabledAutoManageKillswitch",
+      hasNote: true,
     },
     "weekly-reset": {
       eligibleBoundary: nextWeeklyResetBoundaryMs,
@@ -212,27 +210,27 @@ function createSchedulingHelpers({
         resolveWeeklyResetTickMs(),
         now
       ),
-      note: "The announcement posts only if that scheduler pass actually resets at least one user and is still inside the Wed→Thu reset window.",
+      hasNote: true,
     },
     "hourly-cleanup": {
       eligibleBoundary: nextHalfHourBoundaryMs,
       schedulerCheck: cleanupSchedulerCheck,
       disabledWhen: cleanupScheduleDisabled,
-      disabledText: "Disabled until `/raid-channel config action:schedule-on` is enabled",
-      note: "The notice posts only after this guild's cleanup run completes.",
+      disabledKey: "disabledCleanupSchedule",
+      hasNote: true,
     },
     "stuck-nudge": { retired: true },
     "artist-bedtime": {
       eligibleBoundary: (now, lang) => nextLocalHourBoundaryMs(now, ARTIST_QUIET_START_HOUR_VN, lang),
       schedulerCheck: cleanupSchedulerCheck,
       disabledWhen: cleanupScheduleDisabled,
-      disabledText: "Disabled until `/raid-channel config action:schedule-on` is enabled (shares the cleanup scheduler)",
+      disabledKey: "disabledCleanupScheduleShared",
     },
     "artist-wakeup": {
       eligibleBoundary: (now, lang) => nextLocalHourBoundaryMs(now, ARTIST_QUIET_END_HOUR_VN, lang),
       schedulerCheck: cleanupSchedulerCheck,
       disabledWhen: cleanupScheduleDisabled,
-      disabledText: "Disabled until `/raid-channel config action:schedule-on` is enabled (shares the cleanup scheduler)",
+      disabledKey: "disabledCleanupScheduleShared",
     },
     "maintenance-early": {
       eligibleBoundary: (now) => nextMaintenanceBoundaryMs(now, "earlyMinutes"),
@@ -249,7 +247,7 @@ function createSchedulingHelpers({
         resolveWorldEventTickMs(),
         now
       ),
-      note: "This high-frequency reminder is opt-in and combines Chaos Gate + Field Boss into one Sunday post when their spawn time matches.",
+      hasNote: true,
     },
     "set-greeting": { onDemand: true },
     "whisper-ack": { onDemand: true },
@@ -319,15 +317,18 @@ function createSchedulingHelpers({
    * @param {object} guildCfg - full guild config (for raidChannelId fallback + autoCleanupEnabled)
    * @param {Date} [now=new Date()]
    * @param {object} [schedulerState={}]
+   * @param {string} [lang="en"] - viewer language ("en" | "vi" | "jp")
    * @returns {string} markdown body for the embed field
    */
-  function buildAnnouncementWhenItFiresText(typeKey, entry, current, guildCfg, now = new Date(), schedulerState = {}) {
+  function buildAnnouncementWhenItFiresText(typeKey, entry, current, guildCfg, now = new Date(), schedulerState = {}, lang = "en") {
     const {
       autoManageDisabled = process.env.AUTO_MANAGE_DAILY_DISABLED === "true",
     } = schedulerState;
-    const triggerLine = `**Trigger:** ${entry?.trigger || "*(not defined)*"}`;
-    const dedupLine = `**Dedup:** ${entry?.dedup || "*(none)*"}`;
-    const ttlLine = `**Message TTL:** ${entry?.messageTtl || "*(permanent until manual delete)*"}`;
+    const label = (key) => t(`raid-announce.schedule.labels.${key}`, lang);
+    const fallback = (key) => t(`raid-announce.schedule.fallbacks.${key}`, lang);
+    const triggerLine = `**${label("trigger")}:** ${entry?.trigger || fallback("trigger")}`;
+    const dedupLine = `**${label("dedup")}:** ${entry?.dedup || fallback("dedup")}`;
+    const ttlLine = `**${label("messageTtl")}:** ${entry?.messageTtl || fallback("messageTtl")}`;
     const effectiveDestinationId = current?.channelId || guildCfg?.raidChannelId || null;
     // Every variant opens with the trigger and ends with the dedup and TTL lines.
     const finish = (...body) => [triggerLine, ...body, dedupLine, ttlLine].join("\n");
@@ -335,7 +336,10 @@ function createSchedulingHelpers({
     const scheduleRule = announcementScheduleRules[typeKey];
     const context = { scheduleRule, entry, current, effectiveDestinationId, guildCfg, autoManageDisabled };
     const notice = NEXT_CHECK_NOTICES.find(({ applies }) => applies(context));
-    if (notice) return finish(`**Next check:** ${notice.text(context)}`);
+    if (notice) {
+      const noticeText = t(`raid-announce.schedule.notices.${notice.noticeKey(context)}`, lang);
+      return finish(`**${label("nextCheck")}:** ${noticeText}`);
+    }
 
     const lines = [];
     const eligibleBoundaryMs = nextAnnouncementEligibleBoundaryMs(
@@ -344,18 +348,18 @@ function createSchedulingHelpers({
       normalizeLanguage(guildCfg?.language)
     );
     if (eligibleBoundaryMs) {
-      lines.push(`**Next eligible boundary:** ${formatDiscordTimestampPair(eligibleBoundaryMs)}`);
+      lines.push(`**${label("nextEligibleBoundary")}:** ${formatDiscordTimestampPair(eligibleBoundaryMs)}`);
     }
 
     const nextCheckMs = nextAnnouncementSchedulerCheckMs(typeKey, now, schedulerState);
     if (nextCheckMs) {
-      lines.push(`**Next scheduler check:** ${formatDiscordTimestampPair(nextCheckMs)}`);
+      lines.push(`**${label("nextSchedulerCheck")}:** ${formatDiscordTimestampPair(nextCheckMs)}`);
     } else {
-      lines.push("**Next scheduler check:** After bot startup");
+      lines.push(`**${label("nextSchedulerCheck")}:** ${fallback("afterStartup")}`);
     }
 
-    if (scheduleRule?.note) {
-      lines.push(`**Note:** ${scheduleRule.note}`);
+    if (scheduleRule?.hasNote) {
+      lines.push(`**${label("note")}:** ${t(`raid-announce.schedule.notes.${typeKey}`, lang)}`);
     }
 
     return finish(...lines);

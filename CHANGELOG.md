@@ -7,6 +7,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 ## 2026-12-12
 
 ### Fixed
+- `/raid-announce`: every announcement type label, schedule field (`Trigger`, `Next check`, `Next eligible boundary`, `Next scheduler check`, `Dedup`, `Message TTL`, `Note`), cleanup/maintenance preview, and slash type choice now follows the viewer language (`en`, `vi`, `jp`).
 - `/raid-help`: the overview title and the Options, Example and Notes labels on each command card now follow the viewer language.
 - `/raid-bg view` and `edit` no longer fail when one image is assigned to many rosters (about 70 or more): the assigned list stops inside Discord's field limit and ends with "+N more".
 - `/raid-log`: pressing a control on a panel that expired or was lost in a restart now answers in the clicker's language instead of always Vietnamese.

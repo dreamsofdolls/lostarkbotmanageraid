@@ -113,11 +113,13 @@ function createRaidAnnounceCommandDefinition({ announcementTypeKeys, announcemen
         })
         .setRequired(true)
         .addChoices(
-          // Display the clean English label only - key is the `value` under
-          // the hood so user-facing text isn't a dash soup (key-slug + dash
-          // separator + label). Derived from ANNOUNCEMENT_REGISTRY.
+          // Display clean localized labels; key is the `value` under the hood.
           ...announcementTypeKeys().map((key) => ({
-            name: announcementTypeEntry(key).label,
+            name: announcementTypeEntry(key, "en").label,
+            name_localizations: {
+              vi: announcementTypeEntry(key, "vi").label,
+              ja: announcementTypeEntry(key, "jp").label,
+            },
             value: key,
           }))
         )
