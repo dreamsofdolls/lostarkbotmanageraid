@@ -84,7 +84,10 @@ const CHAR = Object.freeze({
 
 const ASCII_IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const BARE_INT = /^(?:0|[1-9]\d*)$/;
-const JSON5_PRIMITIVE = /^(?:true|false|null|[+-]?(?:Infinity|NaN|0[xX][0-9a-fA-F]+|(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?))$/;
+const JSON5_PRIMITIVE = /^(?:true|false|null|undefined|[+-]?(?:Infinity|NaN|0[xX][0-9a-fA-F]+|(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)|-?(?:0|[1-9]\d*)n)$/;
+const DEVALUE_VOID_ZERO = /^void\s+0$/;
+const DEVALUE_DATE_ARG = /^(?:NaN|[+-]?(?:0|[1-9]\d*)(?:\.\d+)?)$/;
+const DEVALUE_BIGINT_ARG = /^-?(?:0|[1-9]\d*)$/;
 
 function isWhitespace(source, index) {
   const code = source.charCodeAt(index);
@@ -182,19 +185,76 @@ function compositeEnd(source, start, limit) {
   throw syntaxError();
 }
 
+function isValueDelimiter(source, index, limit) {
+  if (index >= limit) return true;
+  const ch = source.charCodeAt(index);
+  return ch === CHAR.COMMA || ch === CHAR.RBRACE || ch === CHAR.RBRACKET || ch === CHAR.SLASH || isWhitespace(source, index);
+}
+
+function readDevalueSpecialEnd(source, index, limit) {
+  // SvelteKit devalue.uneval emits `void 0`, `new Date(...)`, and `BigInt(...)`.
+  if (source.startsWith("void", index) && index + 4 < limit && isWhitespace(source, index + 4)) {
+    const zeroAt = skipTrivia(source, index + 4, limit);
+    if (source.charCodeAt(zeroAt) === CHAR.ZERO && isValueDelimiter(source, zeroAt + 1, limit)) {
+      return zeroAt + 1;
+    }
+    throw syntaxError();
+  }
+  if (source.startsWith("new", index) && index + 3 < limit && isWhitespace(source, index + 3)) {
+    const ctorAt = skipTrivia(source, index + 3, limit);
+    if (!source.startsWith("Date", ctorAt)) throw syntaxError();
+    const openAt = skipTrivia(source, ctorAt + 4, limit);
+    if (source.charAt(openAt) !== "(") throw syntaxError();
+    const argStart = skipTrivia(source, openAt + 1, limit);
+    let argEnd;
+    const argCode = source.charCodeAt(argStart);
+    if (argCode === CHAR.DOUBLE_QUOTE || argCode === CHAR.SINGLE_QUOTE) {
+      argEnd = quotedEnd(source, argStart, limit);
+    } else {
+      argEnd = argStart;
+      while (argEnd < limit && source.charAt(argEnd) !== ")" && !isWhitespace(source, argEnd)) argEnd++;
+      if (!DEVALUE_DATE_ARG.test(source.slice(argStart, argEnd))) throw syntaxError();
+    }
+    const closeAt = skipTrivia(source, argEnd, limit);
+    if (source.charAt(closeAt) !== ")" || !isValueDelimiter(source, closeAt + 1, limit)) throw syntaxError();
+    return closeAt + 1;
+  }
+  if (source.startsWith("BigInt(", index)) {
+    const argStart = skipTrivia(source, index + 7, limit);
+    let argEnd;
+    const argCode = source.charCodeAt(argStart);
+    if (argCode === CHAR.DOUBLE_QUOTE || argCode === CHAR.SINGLE_QUOTE) {
+      argEnd = quotedEnd(source, argStart, limit);
+      const unquoted = JSON5.parse(source.slice(argStart, argEnd));
+      if (typeof unquoted !== "string" || !DEVALUE_BIGINT_ARG.test(unquoted)) throw syntaxError();
+    } else {
+      argEnd = argStart;
+      while (argEnd < limit && source.charAt(argEnd) !== ")" && !isWhitespace(source, argEnd)) argEnd++;
+      if (!DEVALUE_BIGINT_ARG.test(source.slice(argStart, argEnd))) throw syntaxError();
+    }
+    const closeAt = skipTrivia(source, argEnd, limit);
+    if (source.charAt(closeAt) !== ")" || !isValueDelimiter(source, closeAt + 1, limit)) throw syntaxError();
+    return closeAt + 1;
+  }
+  return -1;
+}
+
 function valueEnd(source, start, limit, validated = false) {
   const index = skipTrivia(source, start, limit);
   const code = source.charCodeAt(index);
   if (code === CHAR.DOUBLE_QUOTE || code === CHAR.SINGLE_QUOTE) return quotedEnd(source, index, limit);
   if (code === CHAR.LBRACE || code === CHAR.LBRACKET) return compositeEnd(source, index, limit);
+  const specialEnd = readDevalueSpecialEnd(source, index, limit);
+  if (specialEnd !== -1) return specialEnd;
   let end = index;
-  while (end < limit) {
-    const ch = source.charCodeAt(end);
-    if (ch === CHAR.COMMA || ch === CHAR.RBRACE || ch === CHAR.RBRACKET || ch === CHAR.SLASH || isWhitespace(source, end)) break;
-    end++;
-  }
+  while (end < limit && !isValueDelimiter(source, end, limit)) end++;
   if (end === index) throw syntaxError();
-  if (!validated && !JSON5_PRIMITIVE.test(source.slice(index, end))) throw syntaxError();
+  if (!validated) {
+    const token = source.slice(index, end);
+    // Accept JSON5 primitives plus bare devalue deduplication identifiers
+    // (for example `desc:a` inside SvelteKit's inline IIFE payload).
+    if (!JSON5_PRIMITIVE.test(token) && !ASCII_IDENT.test(token)) throw syntaxError();
+  }
   return end;
 }
 
@@ -281,7 +341,11 @@ function arrayValues(source, range) {
 }
 
 function parseRange(source, range) {
-  return JSON5.parse(source.slice(range.start, range.end));
+  const raw = source.slice(range.start, range.end).trim();
+  if (raw === "undefined" || DEVALUE_VOID_ZERO.test(raw)) return undefined;
+  if (ASCII_IDENT.test(raw) && !JSON5_PRIMITIVE.test(raw)) return undefined;
+  if (raw.startsWith("new") || raw.startsWith("BigInt(") || /^-?(?:0|[1-9]\d*)n$/.test(raw)) return undefined;
+  return JSON5.parse(raw);
 }
 
 function collectionValues(source, range) {

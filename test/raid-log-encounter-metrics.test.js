@@ -145,3 +145,27 @@ test("Svelte object extraction ignores braces inside JSON5 comments", () => {
     assert.equal(extract(MAX_ENCOUNTER_LENGTH), literal);
   } finally { dom.window.close(); }
 });
+
+test("SvelteKit devalue.uneval tokens (dedup refs, void 0, undefined, Date, BigInt) parse safely while expressions still fail closed", () => {
+  const literal = [
+    "{ id: 'public-log', updatedAt: new Date(1797067101358), big: BigInt('42'), rawBig: 42n,",
+    "  missing: void 0, unset: undefined, encounter: { entityList: [",
+    "    { name: 'Paladin #1', class: 'Paladin', entityType: 'PLAYER',",
+    "      buffs: { ark: { desc: a, extra: $ref1 } },",
+    "      skills: { a: { rdpsContributed: { 1: 100, 3: 150, 5: 50 }, note: b } } },",
+    "    { name: 'Paladin #2', class: 'Paladin', entityType: 'PLAYER',",
+    "      skills: { a: { rdpsContributed: { 3: 143 } } } }",
+    "  ] } }",
+  ].join("\n");
+  assert.deepEqual([...supportSharesFromEncounter(literal, options)], [["1-3", 30], ["2-3", 14.3]]);
+
+  for (const unsafe of [
+    "{id:'public-log',bad:foo(),encounter:{entityList:[]}}",
+    "{id:'public-log',bad:a.b,encounter:{entityList:[]}}",
+    "{id:'public-log',bad:new Function('x'),encounter:{entityList:[]}}",
+    "{id:'public-log',bad:void 1,encounter:{entityList:[]}}",
+    "{id:'public-log',bad:BigInt('not-int'),encounter:{entityList:[]}}",
+  ]) {
+    assert.throws(() => supportSharesFromEncounter(unsafe, options), SyntaxError);
+  }
+});

@@ -280,8 +280,22 @@ function createRaidLogCommand({
     validateLogControl(currentComponents || buildLogComponents(state), action, value);
     // Refresh re-reads the log list itself, so it skips the separate privacy check.
     const refreshing = action === "raid" && value === "__refresh";
-    if (!refreshing) await logCatalog.verify(state.catalog);
-    const changes = await applySelection(state, action, value);
+    const loadingMore = action === "raid" && value === "__more";
+    let changes;
+    if (loadingMore) {
+      // Overlap privacy verification with fetching the next page while still
+      // enforcing revocation before any newly fetched page is rendered.
+      const [verifyResult, moreResult] = await Promise.allSettled([
+        logCatalog.verify(state.catalog),
+        logCatalog.more(state.catalog),
+      ]);
+      if (verifyResult.status === "rejected") throw verifyResult.reason;
+      if (moreResult.status === "rejected") throw moreResult.reason;
+      changes = { catalog: moreResult.value };
+    } else {
+      if (!refreshing) await logCatalog.verify(state.catalog);
+      changes = await applySelection(state, action, value);
+    }
     await advance(state, changes, next => {
       const changed = next.tab !== state.tab || next.bracketed !== state.bracketed || next.selected.id !== state.selected.id || next.player?.id !== state.player?.id;
       if (changed || refreshing) return render(interaction, next, refreshing);

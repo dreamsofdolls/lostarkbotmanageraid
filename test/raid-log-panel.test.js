@@ -447,3 +447,21 @@ test("forged or disabled log controls reject before hitting logCatalog.verify", 
   assert.equal(f.events.filter(event => event === "verify").length, 0, "invalid clicks must not hit Bible");
   assert.equal(captures(f).length, 0);
 });
+
+test("loading older logs overlaps verify and more while keeping revocation authoritative", async () => {
+  const f = fixture({ hasMore: true });
+  await f.run();
+  f.events.length = 0;
+
+  let releaseVerify;
+  f.beforeVerify = () => new Promise(resolve => { releaseVerify = resolve; });
+  const pending = f.click(f.owner("raid", "__more"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(f.events.includes("verify"), "verify started");
+  assert.ok(f.events.includes("more"), "more overlapped verify");
+
+  f.verifyFailure = new RaidLogError("private");
+  releaseVerify();
+  await pending;
+  assert.ok(!control(f, "raid").options.some(option => option.value === "horizon"), "revoked verify must prevent rendering the newly fetched page");
+});
