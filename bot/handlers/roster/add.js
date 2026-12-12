@@ -295,10 +295,15 @@ function createAddRosterCommand({
       );
     }
 
-    await interaction.editReply({
-      embeds: [buildSelectionEmbed(session)],
-      components: buildSelectionComponents(session),
-    });
+    try {
+      await interaction.editReply({
+        embeds: [buildSelectionEmbed(session)],
+        components: buildSelectionComponents(session),
+      });
+    } catch (err) {
+      clearPickerSession(sessions, sessionId);
+      throw err;
+    }
 
     session.expireTimer = setTimeout(
       () => handlePickerSessionTimeout({

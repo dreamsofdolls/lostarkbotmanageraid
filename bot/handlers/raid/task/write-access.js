@@ -58,9 +58,14 @@ async function resolveEditableTaskWriteAccess({
  *   false means the refusal reply was already sent.
  */
 async function revalidateTaskWriteAccess({
-  access, executorId, rosterName, resolveTaskWriteTarget, denyShareRefusal,
+  access, executorId, rosterName, resolveTaskWriteTarget, canEditAccount = null, denyShareRefusal,
 }) {
   if (access.discordId === executorId) return true;
+  if (typeof canEditAccount === "function") {
+    if (await canEditAccount(executorId, access.discordId)) return true;
+    await denyShareRefusal(access.writeTarget);
+    return false;
+  }
   const current = await resolveTaskWriteTarget(executorId, rosterName);
   if (current.discordId === access.discordId && current.viaShare && current.canEdit) return true;
   // A removed grant falls back to the executor in the resolver. It must never

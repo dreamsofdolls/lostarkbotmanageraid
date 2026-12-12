@@ -341,8 +341,24 @@ function createAllModeHandler({
       const handler = allModeComponentHandlers[route.action];
       if (handler) await handler(component, route);
     }));
+    let partialRefreshTimer = null;
+    const clearPartialRefreshTimer = () => {
+      if (partialRefreshTimer) {
+        clearTimeout(partialRefreshTimer);
+        partialRefreshTimer = null;
+      }
+    };
+    const schedulePartialRefreshRender = () => {
+      if (state.sessionEnded || partialRefreshTimer) return;
+      partialRefreshTimer = setTimeout(() => {
+        partialRefreshTimer = null;
+        if (!state.sessionEnded) queueBackgroundRender("roster-refresh-partial");
+      }, 300);
+      partialRefreshTimer.unref?.();
+    };
     collector.on("end", guardCollectorListener("[raid-check all] session end", async () => {
       state.sessionEnded = true;
+      clearPartialRefreshTimer();
       await backgroundRenderQueue.flush();
       // The reply is ephemeral, so only the interaction webhook can edit it;
       // Message#edit goes through the channel route and fails.
@@ -373,10 +389,11 @@ function createAllModeHandler({
         onUserRefreshed: (userDoc) => {
           if (!applyRefreshedUserDoc(userDoc)) return;
           published += 1;
-          queueBackgroundRender("roster-refresh-partial");
+          schedulePartialRefreshRender();
         },
       })
         .then((refreshedUsers) => {
+          clearPartialRefreshTimer();
           state.backgroundRefreshing = false;
           console.log(
             `[raid-check all] background refresh published=${published}/${refreshQueued} jobsCompleted=${refreshedUsers?.length || 0} ms=${Date.now() - refreshStarted}`
@@ -384,6 +401,7 @@ function createAllModeHandler({
           return queueBackgroundRender("roster-refresh-complete");
         })
         .catch((err) => {
+          clearPartialRefreshTimer();
           state.backgroundRefreshing = false;
           console.warn("[raid-check all] background refresh failed:", err?.message || err);
           return queueBackgroundRender("roster-refresh-failed");

@@ -48,6 +48,7 @@ function applyClearConfirmed(userDoc, route, result) {
   result.removedCount = sideTasks.length;
   result.removedDailyCount = countByReset(sideTasks, "daily");
   result.removedWeeklyCount = countByReset(sideTasks, "weekly");
+  if (sideTasks.length === 0) return false;
   found.character.sideTasks = [];
   return true;
 }
@@ -103,6 +104,7 @@ function createClearConfirmHandler({
   User,
   saveWithRetry,
   resolveTaskWriteTarget,
+  canEditAccount = null,
   editTaskNotice,
   editViewOnlyShareNotice,
   editShareRefusalNotice,
@@ -124,10 +126,16 @@ function createClearConfirmHandler({
     const result = createClearResult(route.characterName);
     try {
       await saveWithRetry(async () => {
-        const recheckPromise = access.discordId !== executorId
-          ? Promise.resolve().then(() => resolveTaskWriteTarget(executorId, route.rosterName))
+        const isShared = access.discordId !== executorId;
+        const useLightweightCheck = isShared && typeof canEditAccount === "function";
+        const recheckPromise = isShared
+          ? Promise.resolve().then(() => (
+              useLightweightCheck
+                ? canEditAccount(executorId, access.discordId)
+                : resolveTaskWriteTarget(executorId, route.rosterName)
+            ))
           : null;
-        const [userDoc, currentTarget] = await Promise.all([
+        const [userDoc, currentCheck] = await Promise.all([
           User.findOne({ discordId: access.discordId }),
           recheckPromise,
         ]);
@@ -135,7 +143,8 @@ function createClearConfirmHandler({
           access,
           executorId,
           rosterName: route.rosterName,
-          resolveTaskWriteTarget: recheckPromise ? () => currentTarget : resolveTaskWriteTarget,
+          canEditAccount: useLightweightCheck ? () => currentCheck : null,
+          resolveTaskWriteTarget: !useLightweightCheck && recheckPromise ? () => currentCheck : resolveTaskWriteTarget,
           denyShareRefusal: (target) => editShareRefusalNotice(interaction, target, lang),
         })) {
           result.outcome = "auth-lost";

@@ -242,12 +242,11 @@ async function guardPickerConfirm({
     return { handled: true, selectedChars: null };
   }
 
-  // Defer before the DB write - saveWithRetry can exceed the 3s ack window if
-  // Mongo is slow; deferUpdate keeps the picker on screen until editReply
-  // swaps in the final embed. Clear the session now so a double-click can't
-  // re-enter the confirm path mid-write.
-  await interaction.deferUpdate();
+  // Clear the session synchronously before awaiting deferUpdate so a rapid
+  // double-click cannot re-enter the confirm path mid-write. Defer before the
+  // DB write because saveWithRetry can exceed the 3s ack window if Mongo is slow.
   clearPickerSession(sessions, sessionId);
+  await interaction.deferUpdate();
   return { handled: false, selectedChars };
 }
 

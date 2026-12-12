@@ -18,6 +18,7 @@ const {
 } = require("../../utils/raid/common/shared");
 const { t, getUserLanguage } = require("../../services/i18n");
 const { createAutocompleteDispatcher } = require("../../utils/raid/common/autocomplete");
+const { createInFlightLoader } = require("../../utils/async/in-flight-loader");
 const {
   buildAutoManageAutocompleteChoices,
   buildAutoManageStateNotice,
@@ -102,18 +103,35 @@ function createRaidAutoManageCommand(deps) {
     ...coreActionHandlers,
   };
 
+  const loadAutoManageStateForAutocomplete = createInFlightLoader(
+    (discordId) => User.findOne(
+      { discordId },
+      { language: 1, autoManageEnabled: 1, localSyncEnabled: 1 }
+    ).lean(),
+    { ttlMs: 1_000, maxEntries: 250 }
+  );
+
   async function handleRaidAutoManageCommand(interaction) {
     const discordId = interaction.user.id;
+    const action = interaction.options.getString("action", true);
+    const needsStateGate = isValidAutoManageAction(action) && shouldReadAutoManageState(action);
+    const stateUser = needsStateGate
+      ? await User.findOne(
+          { discordId },
+          { language: 1, autoManageEnabled: 1, localSyncEnabled: 1 }
+        ).lean()
+      : null;
     // Slash invoker is the only viewer of every ephemeral reply on this
     // command, so resolve once and thread through every notice + success
-    // embed. DM emitters resolve their own (recipient's) lang separately
-    // via commitAutoManageOn / buildAutoManage* helpers further down.
-    const lang = await getUserLanguage(discordId, { UserModel: User });
+    // embed. Reusing stateUser avoids a second User.findOne on cold lang cache.
+    const lang = await getUserLanguage(
+      discordId,
+      needsStateGate ? { UserModel: User, userDoc: stateUser } : { UserModel: User }
+    );
     const replyAutoNotice = (options, extras) => replyNotice(interaction, EmbedBuilder, options, extras);
     const replyAutoEmbed = (embed, extras) => replyEmbed(interaction, embed, extras);
     const editAutoNotice = (options, extras) => editNotice(interaction, EmbedBuilder, options, extras);
     const editAutoEmbed = (embed, extras) => editEmbed(interaction, embed, extras);
-    const action = interaction.options.getString("action", true);
     const invalidActionNotice = () => ({
       kind: NoticeKind.INPUT,
       title: t("raid-auto-manage.invalid.actionTitle", lang),
@@ -124,11 +142,7 @@ function createRaidAutoManageCommand(deps) {
       await replyAutoNotice(invalidActionNotice());
       return;
     }
-    if (shouldReadAutoManageState(action)) {
-      const stateUser = await User.findOne(
-        { discordId },
-        { autoManageEnabled: 1, localSyncEnabled: 1 }
-      ).lean();
+    if (needsStateGate) {
       const bibleOn = !!stateUser?.autoManageEnabled;
       const localOn = !!stateUser?.localSyncEnabled;
       const gate = getAutoManageStateGate(action, { bibleOn, localOn });
@@ -156,19 +170,20 @@ function createRaidAutoManageCommand(deps) {
 
   const handleRaidAutoManageAutocomplete = createAutocompleteDispatcher("raid-auto-manage", {
     async action(interaction, focused) {
-      const lang = await getUserLanguage(interaction.user.id, { UserModel: User });
-      let bibleOn = false;
-      let localOn = false;
+      let user = null;
+      let loadedUser = false;
       try {
-        const user = await User.findOne(
-          { discordId: interaction.user.id },
-          { autoManageEnabled: 1, localSyncEnabled: 1 }
-        ).lean();
-        bibleOn = !!user?.autoManageEnabled;
-        localOn = !!user?.localSyncEnabled;
+        user = await loadAutoManageStateForAutocomplete(interaction.user.id);
+        loadedUser = true;
       } catch (err) {
         console.warn("[autocomplete] auto-manage state load failed:", err?.message || err);
       }
+      const lang = await getUserLanguage(
+        interaction.user.id,
+        loadedUser ? { UserModel: User, userDoc: user } : { UserModel: User }
+      );
+      const bibleOn = !!user?.autoManageEnabled;
+      const localOn = !!user?.localSyncEnabled;
       const choices = buildAutoManageAutocompleteChoices({
         bibleOn,
         localOn,

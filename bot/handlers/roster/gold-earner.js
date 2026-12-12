@@ -104,7 +104,12 @@ function createRaidGoldEarnerCommand({
       return;
     }
 
-    const userDoc = await User.findOne({ discordId }, null, { lean: true });
+    const userQuery = User.findOne({ discordId }, null, { lean: true });
+    const userDoc = await (typeof userQuery?.select === "function"
+      ? userQuery
+          .select("language accounts.accountName accounts.characters.id accounts.characters.name accounts.characters.class accounts.characters.itemLevel accounts.characters.isGoldEarner")
+          .lean()
+      : userQuery);
     const lang = await getUserLanguage(discordId, { UserModel: User, userDoc });
     const target = findAccountByName(userDoc, rosterInput, normalizeName);
 
@@ -135,9 +140,14 @@ function createRaidGoldEarnerCommand({
     };
     sessions.set(sessionId, session);
 
-    await editEmbed(interaction, buildSelectionEmbed(session), {
-      components: buildSelectionComponents(session),
-    });
+    try {
+      await editEmbed(interaction, buildSelectionEmbed(session), {
+        components: buildSelectionComponents(session),
+      });
+    } catch (err) {
+      clearPickerSession(sessions, sessionId, { timerField: "timer" });
+      throw err;
+    }
 
     session.timer = setTimeout(
       () => handlePickerSessionTimeout({
@@ -244,8 +254,8 @@ function createRaidGoldEarnerCommand({
   }
 
   async function handleConfirmAction(interaction, session, sessionId) {
-    await interaction.deferUpdate();
     clearPickerSession(sessions, sessionId, { timerField: "timer" });
+    await interaction.deferUpdate();
     let savedNames;
     try {
       savedNames = await persistGoldEarnerSelection(session);

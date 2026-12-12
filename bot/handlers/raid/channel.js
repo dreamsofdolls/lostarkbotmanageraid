@@ -73,7 +73,10 @@ function createRaidChannelCommand({
       let autoCleanupEnabled = false;
       if (interaction.guildId) {
         try {
-          const cfg = await GuildConfig.findOne({ guildId: interaction.guildId }).lean();
+          const query = GuildConfig.findOne({ guildId: interaction.guildId });
+          const cfg = await (typeof query?.select === "function"
+            ? query.select("autoCleanupEnabled").lean()
+            : query.lean());
           autoCleanupEnabled = !!cfg?.autoCleanupEnabled;
         } catch (err) {
           console.warn("[autocomplete] raid-channel config load failed:", err?.message || err);

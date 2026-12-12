@@ -218,3 +218,30 @@ test("buildFlipPickerComponents builds a placeholder select with no defaults", (
     "add-roster:cancel:sess",
   ]);
 });
+
+test("guardPickerConfirm clears the session synchronously before awaiting deferUpdate", async () => {
+  const sessions = new Map([["sess", {
+    lang: "en",
+    chars: [{ charName: "A" }],
+    selectedIndices: new Set([0]),
+  }]]);
+  let sessionPresentDuringDefer = null;
+  const interaction = {
+    deferUpdate: async () => {
+      sessionPresentDuringDefer = sessions.has("sess");
+    },
+  };
+  const result = await guardPickerConfirm({
+    interaction,
+    sessions,
+    sessionId: "sess",
+    session: sessions.get("sess"),
+    maxChars: 10,
+    EmbedBuilder: class {},
+    MessageFlags: { Ephemeral: 64 },
+    keyPrefix: "add-roster",
+  });
+  assert.equal(result.handled, false);
+  assert.equal(sessionPresentDuringDefer, false);
+  assert.equal(sessions.size, 0);
+});

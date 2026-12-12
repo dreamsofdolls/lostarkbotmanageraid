@@ -47,14 +47,17 @@ function createRaidCheckAutoManageUi(deps) {
     editNotice(interaction, EmbedBuilder, keyedNotice(options), { components: [] })
       .catch(() => {});
 
-  async function sendTargetDm({ interaction, targetDiscordId, buildEmbed, buildRow }) {
+  async function sendTargetDm({ interaction, targetDiscordId, userDoc = null, buildEmbed, buildRow }) {
     try {
       const targetUser = await interaction.client.users
         .fetch(targetDiscordId)
         .catch(() => null);
       if (!targetUser) return false;
 
-      const targetLang = await getUserLanguage(targetDiscordId, { UserModel: User });
+      const targetLang = await getUserLanguage(
+        targetDiscordId,
+        userDoc?.language ? { UserModel: User, userDoc } : { UserModel: User }
+      );
       await targetUser.send({
         embeds: [buildEmbed(targetLang)],
         components: [buildRow(targetLang)],
@@ -219,6 +222,7 @@ function createRaidCheckAutoManageUi(deps) {
     const dmSent = await sendTargetDm({
       interaction,
       targetDiscordId,
+      userDoc: result?.doc || null,
       buildEmbed: (targetLang) => config.buildDmEmbed({
         managerId: interaction.user.id,
         result,

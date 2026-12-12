@@ -2,7 +2,7 @@
 
 const { tPick: t, getUserLanguage } = require("../../../services/i18n");
 const { resolveEditableTaskWriteAccess, revalidateTaskWriteAccess } = require("./write-access");
-const { NoticeKind } = require("../../../utils/raid/common/shared");
+const { NoticeKind, deferEphemeralReply } = require("../../../utils/raid/common/shared");
 
 /**
  * Notice for a /raid-task write whose save failed. The card names the action
@@ -49,18 +49,34 @@ function buildSaveFailedNotice(descriptionKey, lang) {
  */
 function createTaskMutationHandler({
   User, saveWithRetry, dailyResetStartMs, weekResetStartMs,
-  resolveTaskWriteTarget, replyTaskNotice, replyViewOnlyShareNotice, replyShareRefusalNotice,
+  resolveTaskWriteTarget, canEditAccount = null,
+  replyTaskNotice, replyViewOnlyShareNotice, replyShareRefusalNotice,
+  editTaskNotice = null, editViewOnlyShareNotice = null, editShareRefusalNotice = null,
 }, {
   commandName, readRequest, buildValidationNotice = () => null, createResult,
   applyToUserDoc, buildNotice, saveFailedDescriptionKey,
 }) {
   return async function handleTaskMutation(interaction) {
     const executorId = interaction.user.id;
+    const canDefer = typeof interaction.deferReply === "function"
+      && typeof interaction.editReply === "function"
+      && typeof editTaskNotice === "function";
+    if (canDefer) {
+      await deferEphemeralReply(interaction);
+    }
+    const sendTaskNotice = canDefer ? editTaskNotice : replyTaskNotice;
+    const sendViewOnlyShareNotice = canDefer && typeof editViewOnlyShareNotice === "function"
+      ? editViewOnlyShareNotice
+      : replyViewOnlyShareNotice;
+    const sendShareRefusalNotice = canDefer && typeof editShareRefusalNotice === "function"
+      ? editShareRefusalNotice
+      : replyShareRefusalNotice;
+
     const lang = await getUserLanguage(executorId, { UserModel: User });
     const request = readRequest(interaction, lang);
     const validationNotice = buildValidationNotice(request, lang);
     if (validationNotice) {
-      await replyTaskNotice(interaction, validationNotice);
+      await sendTaskNotice(interaction, validationNotice);
       return;
     }
 
@@ -71,7 +87,7 @@ function createTaskMutationHandler({
     if (!request.applyAllRosters) {
       access = await resolveEditableTaskWriteAccess({
         executorId, rosterName: request.rosterName, commandName, resolveTaskWriteTarget,
-        denyViewOnly: (target) => replyViewOnlyShareNotice(interaction, target, lang),
+        denyViewOnly: (target) => sendViewOnlyShareNotice(interaction, target, lang),
       });
       if (!access.ok) return;
       discordId = access.discordId;
@@ -84,10 +100,16 @@ function createTaskMutationHandler({
         // Both the document and reply data belong to this attempt. A failed save
         // must not inflate counts or trigger a redundant save on the next one.
         const attemptResult = createResult(request.rosterName);
-        const recheckPromise = access.discordId !== executorId
-          ? Promise.resolve().then(() => resolveTaskWriteTarget(executorId, request.rosterName))
+        const isShared = access.discordId !== executorId;
+        const useLightweightCheck = isShared && typeof canEditAccount === "function";
+        const recheckPromise = isShared
+          ? Promise.resolve().then(() => (
+              useLightweightCheck
+                ? canEditAccount(executorId, access.discordId)
+                : resolveTaskWriteTarget(executorId, request.rosterName)
+            ))
           : null;
-        const [userDoc, currentTarget] = await Promise.all([
+        const [userDoc, currentCheck] = await Promise.all([
           User.findOne({ discordId }),
           recheckPromise,
         ]);
@@ -95,8 +117,9 @@ function createTaskMutationHandler({
           access,
           executorId,
           rosterName: request.rosterName,
-          resolveTaskWriteTarget: recheckPromise ? () => currentTarget : resolveTaskWriteTarget,
-          denyShareRefusal: (target) => replyShareRefusalNotice(interaction, target, lang),
+          canEditAccount: useLightweightCheck ? () => currentCheck : null,
+          resolveTaskWriteTarget: !useLightweightCheck && recheckPromise ? () => currentCheck : resolveTaskWriteTarget,
+          denyShareRefusal: (target) => sendShareRefusalNotice(interaction, target, lang),
         })) return null;
         if (applyToUserDoc(userDoc, request, attemptResult, { dailyResetStartMs, weekResetStartMs }, now)) {
           await userDoc.save();
@@ -106,10 +129,10 @@ function createTaskMutationHandler({
     } catch (error) {
       const logLabel = commandName === "add-single" ? "add" : commandName;
       console.error(`[raid-task ${logLabel}] save failed:`, error?.message || error);
-      await replyTaskNotice(interaction, buildSaveFailedNotice(saveFailedDescriptionKey, lang));
+      await sendTaskNotice(interaction, buildSaveFailedNotice(saveFailedDescriptionKey, lang));
       return;
     }
-    if (result) await replyTaskNotice(interaction, buildNotice(result, request, lang));
+    if (result) await sendTaskNotice(interaction, buildNotice(result, request, lang));
   };
 }
 

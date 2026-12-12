@@ -251,3 +251,46 @@ for (const kind of ["single", "shared", "clear", "clear preview"]) {
     clearUserLanguageCache();
   });
 }
+
+test("task mutation defers ephemerally before DB reads and clear-confirm skips save when tasks are already empty", async () => {
+  clearUserLanguageCache();
+  const order = [];
+  let saves = 0;
+  const ownerDoc = {
+    accounts: [{ accountName: "Main", characters: [{ name: "Alpha", sideTasks: [] }] }],
+    save: async () => { saves += 1; },
+  };
+  const deps = {
+    User: {
+      findOne(_query, projection) {
+        order.push(projection ? "lang" : "doc");
+        if (projection) return { lean: async () => ({ language: "en" }) };
+        return Promise.resolve(ownerDoc);
+      },
+    },
+    saveWithRetry,
+    resolveTaskWriteTarget: async () => ({ discordId: "owner", viaShare: false }),
+    replyTaskNotice: async () => { throw new Error("should use editTaskNotice after defer"); },
+    replyViewOnlyShareNotice: async () => {},
+    replyShareRefusalNotice: async () => {},
+    editTaskNotice: async () => { order.push("editNotice"); },
+    editViewOnlyShareNotice: async () => {},
+    editShareRefusalNotice: async () => {},
+  };
+
+  await createRaidTaskRemoveActionHandlers(deps).handleRemove({
+    user: { id: "owner" },
+    deferReply: async () => { order.push("defer"); },
+    editReply: async () => {},
+    options: { getString: key => ({ roster: "Main", character: "Alpha", task: "missing" })[key] },
+  });
+  assert.equal(order[0], "defer");
+  assert.equal(order.at(-1), "editNotice");
+
+  await createClearConfirmHandler(deps)({
+    user: { id: "owner" },
+    deferUpdate: async () => {},
+  }, { hasRoster: true, rosterName: "Main", characterName: "Alpha" });
+  assert.equal(saves, 0, "clearing an already-empty task list must not write to Mongo");
+  clearUserLanguageCache();
+});

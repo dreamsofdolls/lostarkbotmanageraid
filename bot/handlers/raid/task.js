@@ -9,7 +9,7 @@
 
 "use strict";
 
-const { getAccessibleAccounts } = require("../../services/access/access-control");
+const { getAccessibleAccounts, canEditAccount } = require("../../services/access/access-control");
 const { t, getUserLanguage } = require("../../services/i18n");
 const { NoticeKind } = require("../../utils/raid/common/shared");
 const { createRaidTaskAddActionHandlers } = require("./task/add-actions");
@@ -83,9 +83,13 @@ function createRaidTaskCommand(deps) {
     dailyResetStartMs,
     weekResetStartMs,
     resolveTaskWriteTarget,
+    canEditAccount,
     replyTaskNotice,
     replyViewOnlyShareNotice,
     replyShareRefusalNotice,
+    editTaskNotice,
+    editViewOnlyShareNotice,
+    editShareRefusalNotice,
   });
   const {
     handleSharedAdd,
@@ -96,17 +100,25 @@ function createRaidTaskCommand(deps) {
     dailyResetStartMs,
     weekResetStartMs,
     resolveTaskWriteTarget,
+    canEditAccount,
     replyTaskNotice,
     replyViewOnlyShareNotice,
     replyShareRefusalNotice,
+    editTaskNotice,
+    editViewOnlyShareNotice,
+    editShareRefusalNotice,
   });
   const { handleRemove } = createRaidTaskRemoveActionHandlers({
     User,
     saveWithRetry,
     resolveTaskWriteTarget,
+    canEditAccount,
     replyTaskNotice,
     replyViewOnlyShareNotice,
     replyShareRefusalNotice,
+    editTaskNotice,
+    editViewOnlyShareNotice,
+    editShareRefusalNotice,
   });
   const {
     handleClear,
@@ -119,6 +131,7 @@ function createRaidTaskCommand(deps) {
     User,
     saveWithRetry,
     resolveTaskWriteTarget,
+    canEditAccount,
     editTaskNotice,
     editViewOnlyShareNotice,
     editShareRefusalNotice,

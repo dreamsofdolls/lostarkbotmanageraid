@@ -204,7 +204,10 @@ function createSyncUi({
               skippedCount += 1;
               return;
             }
-            const seedDoc = await User.findOne({ discordId });
+            const seedQuery = User.findOne({ discordId });
+            const seedDoc = await (typeof seedQuery?.select === "function"
+              ? seedQuery.select("-sideTasks -sharedTasks -lastLocalSyncToken -lastLocalSyncTokenExpAt").lean()
+              : seedQuery);
             if (!hasRosterAccounts(seedDoc)) {
               skippedCount += 1;
               return;
@@ -270,8 +273,11 @@ function createSyncUi({
             const user = await interaction.client.users.fetch(discordId);
             const dmChannel = await user.createDM();
             // DM is read by the target, render in their lang per the
-            // viewer-language rule.
-            const targetLang = await getUserLanguage(discordId, { UserModel: User });
+            // viewer-language rule, reusing the committed snapshot when it carries language.
+            const targetLang = await getUserLanguage(
+              discordId,
+              userDoc?.language ? { UserModel: User, userDoc } : { UserModel: User }
+            );
             const embed = buildRaidCheckSyncDMEmbed(report, userDoc, targetLang);
             await dmChannel.send({ embeds: [embed] });
             return { ok: true };

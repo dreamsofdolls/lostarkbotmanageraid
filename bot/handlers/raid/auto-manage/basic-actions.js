@@ -1,7 +1,7 @@
 "use strict";
 
 const { t } = require("../../../services/i18n");
-const { NoticeKind, buildNoticeEmbed } = require("../../../utils/raid/common/shared");
+const { NoticeKind, buildNoticeEmbed, deferEphemeralReply } = require("../../../utils/raid/common/shared");
 const { buildAutoManageStateNotice } = require("./action-policy");
 const {
   setBibleAutoSyncEnabled,
@@ -29,7 +29,17 @@ function createAutoManageBasicActionHandlers({
     }));
   }
 
-  async function handleLocalOn({ interaction, discordId, lang, replyAutoNotice, replyAutoEmbed }) {
+  async function handleLocalOn({ interaction, discordId, lang, replyAutoNotice, replyAutoEmbed, editAutoNotice, editAutoEmbed }) {
+    const canDefer = typeof interaction?.deferReply === "function"
+      && typeof interaction?.editReply === "function"
+      && typeof editAutoNotice === "function"
+      && typeof editAutoEmbed === "function";
+    if (canDefer) {
+      await deferEphemeralReply(interaction);
+    }
+    const sendNotice = canDefer ? editAutoNotice : replyAutoNotice;
+    const sendEmbed = canDefer ? editAutoEmbed : replyAutoEmbed;
+
     const result = await setLocalSyncEnabled(
       discordId,
       true,
@@ -37,7 +47,7 @@ function createAutoManageBasicActionHandlers({
       { UserModel: User }
     );
     if (!result.ok && result.reason === SYNC_RESULT.conflict) {
-      await replyAutoNotice(buildAutoManageStateNotice("localBlockedByBible", lang));
+      await sendNotice(buildAutoManageStateNotice("localBlockedByBible", lang));
       return;
     }
 
@@ -78,7 +88,7 @@ function createAutoManageBasicActionHandlers({
       );
       replyExtras.components = [row];
     }
-    await replyAutoEmbed(embed, replyExtras);
+    await sendEmbed(embed, replyExtras);
   }
 
   async function handleLocalOff({ discordId, lang, replyAutoNotice, replyAutoEmbed }) {

@@ -1805,6 +1805,9 @@ test("raid-task remove through createRaidTaskCommand answers a share revoked dur
   t.mock.method(RosterShare, "find", () => ({
     lean: async () => (shareListed ? [{ ownerDiscordId: ownerId, accessLevel: "edit" }] : []),
   }));
+  t.mock.method(RosterShare, "findOne", () => ({
+    select: () => ({ lean: async () => (shareListed ? { _id: "share-1" } : null) }),
+  }));
   t.mock.method(UserModel, "find", () => ({
     lean: async () => [{ discordId: ownerId, accounts: [{ accountName: "Shared", characters: [] }] }],
   }));
@@ -1876,6 +1879,9 @@ test("raid-task clear confirm through createRaidTaskCommand answers a share revo
   let shareListed = true;
   t.mock.method(RosterShare, "find", () => ({
     lean: async () => (shareListed ? [{ ownerDiscordId: ownerId, accessLevel: "edit" }] : []),
+  }));
+  t.mock.method(RosterShare, "findOne", () => ({
+    select: () => ({ lean: async () => (shareListed ? { _id: "share-1" } : null) }),
   }));
   t.mock.method(UserModel, "find", () => ({
     lean: async () => [{ discordId: ownerId, accounts: [{ accountName: "Shared", characters: [] }] }],

@@ -382,3 +382,28 @@ test("raid-auto-manage action:sync invokes onAutoManageCollected after saving lo
     payload: { discordId: "u-sync", weekResetStart: 555, collected },
   });
 });
+
+test("raid-auto-manage autocomplete caches state reads within 1s and reuses userDoc for language", async () => {
+  const { clearUserLanguageCache } = require("../bot/services/i18n");
+  clearUserLanguageCache();
+  let findCalls = 0;
+  const User = {
+    findOne: () => ({
+      lean: async () => {
+        findCalls += 1;
+        return { language: "en", autoManageEnabled: false, localSyncEnabled: false };
+      },
+    }),
+  };
+  const { handleRaidAutoManageAutocomplete } = makeCommand(User);
+  const responses = [];
+  const interaction = {
+    user: { id: "u-auto-cache" },
+    options: { getFocused: () => ({ name: "action", value: "" }) },
+    respond: async (choices) => { responses.push(choices); },
+  };
+  await handleRaidAutoManageAutocomplete(interaction);
+  await handleRaidAutoManageAutocomplete(interaction);
+  assert.equal(findCalls, 1);
+  assert.equal(responses.length, 2);
+});
