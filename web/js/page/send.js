@@ -7,6 +7,8 @@
 import { t } from "../core/i18n.js";
 import { blockedKindForResponse } from "../core/auth.js";
 
+const BUSY_APPLY_STATES = new Set(["busy", "applying"]);
+
 class ApiError extends Error {
   constructor(status, message) {
     super(message || `HTTP ${status}`);
@@ -72,39 +74,53 @@ export function createPageSend(page, dom, deps) {
     if (key) setStatus(tone, key);
   }
 
+  const applyOutcomeRules = [
+    {
+      matches: (outcome) => outcome.state === "applied",
+      handle: (outcome) => {
+        page.pendingJobId = null;
+        page.lastDeltas = [];
+        page.lastPartyDeltas = [];
+        page.lastQueryRows = null;
+        page.lastDiffSqlPresent = false;
+        page.lastSqliteColumns = null;
+        page.lastWeekStartMs = 0;
+        page.lastSupportWeekKey = "";
+        page.lastClearCount = 0;
+        // Only a number is interpolated into the markup of done.title.
+        doneTitle.innerHTML = t("done.title", { n: Number(outcome.written?.raids) || 0 });
+        const rejected = Number(outcome.rejected) || 0;
+        doneRejected.hidden = rejected === 0;
+        doneRejected.textContent = rejected > 0 ? t("done.rejected", { n: rejected }) : "";
+        clearStatus();
+        setStage("done");
+        // Re-read against the updated roster. A clear logged during the sync may
+        // already sit behind the monitor baseline, so no file change would show it.
+        refreshSelectedFile();
+      },
+    },
+    {
+      matches: (outcome) => Boolean(outcome.retryable),
+      handle: (outcome) => {
+        const written = Number(outcome.written?.raids) || 0;
+        setStage("error");
+        if (written > 0) setStatus("error", "sync.partial", { done: written, total: page.lastClearCount });
+        else setStatus("error", "sync.retryable");
+      },
+    },
+    {
+      matches: (outcome) => BUSY_APPLY_STATES.has(outcome.state),
+      handle: () => {
+        setStage("error");
+        setStatus("warn", "sync.busy");
+      },
+    },
+  ];
+
   function renderApplyOutcome(outcome) {
-    if (outcome.state === "applied") {
-      page.pendingJobId = null;
-      page.lastDeltas = [];
-      page.lastPartyDeltas = [];
-      page.lastQueryRows = null;
-      page.lastDiffSqlPresent = false;
-      page.lastSqliteColumns = null;
-      page.lastWeekStartMs = 0;
-      page.lastSupportWeekKey = "";
-      page.lastClearCount = 0;
-      // Only a number is interpolated into the markup of done.title.
-      doneTitle.innerHTML = t("done.title", { n: Number(outcome.written?.raids) || 0 });
-      const rejected = Number(outcome.rejected) || 0;
-      doneRejected.hidden = rejected === 0;
-      doneRejected.textContent = rejected > 0 ? t("done.rejected", { n: rejected }) : "";
-      clearStatus();
-      setStage("done");
-      // Re-read against the updated roster. A clear logged during the sync may
-      // already sit behind the monitor baseline, so no file change would show it.
-      refreshSelectedFile();
-      return;
-    }
-    if (outcome.retryable) {
-      const written = Number(outcome.written?.raids) || 0;
-      setStage("error");
-      if (written > 0) setStatus("error", "sync.partial", { done: written, total: page.lastClearCount });
-      else setStatus("error", "sync.retryable");
-      return;
-    }
-    if (outcome.state === "busy" || outcome.state === "applying") {
-      setStage("error");
-      setStatus("warn", "sync.busy");
+    const matched = applyOutcomeRules.find((rule) => rule.matches(outcome));
+    if (matched) {
+      matched.handle(outcome);
       return;
     }
     // expired, superseded, cancelled or failed: this job can no longer be
@@ -145,16 +161,14 @@ export function createPageSend(page, dom, deps) {
       if (!page.pendingJobId) {
         const fresh = await ensureFreshPreviewBeforeSend();
         if (clickSelection !== page.selectionSerial) return;
-        if (!fresh) {
-          returnToPreview("warn", "sync.fileBusy");
-          return;
-        }
-        if (page.lastRenderedRevision?.writeVersion === 2) {
-          returnToPreview("warn", "sync.walUnsafe");
-          return;
-        }
-        if (!(page.lastDeltas?.length > 0)) {
-          returnToPreview();
+        const preSendBlockers = [
+          { blocked: !fresh, args: ["warn", "sync.fileBusy"] },
+          { blocked: page.lastRenderedRevision?.writeVersion === 2, args: ["warn", "sync.walUnsafe"] },
+          { blocked: !(page.lastDeltas?.length > 0), args: [] },
+        ];
+        const blocker = preSendBlockers.find((rule) => rule.blocked);
+        if (blocker) {
+          returnToPreview(...blocker.args);
           return;
         }
         const jobId = await createPreviewJob();

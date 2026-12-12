@@ -9,6 +9,12 @@ import { t, getRaidLabel, getRaidSpecificModeLabel } from "../core/i18n.js";
 
 const COUNT_UP_MS = 650;
 const COUNT_STAGES = new Set(["ready", "syncing", "error"]);
+const INTERACTIVE_WELL_STAGES = new Set(["empty", "restore", "problem"]);
+const SYNC_ENABLED_STAGES = new Set(["ready", "error"]);
+const SYNC_LABEL_RULES = Object.freeze([
+  { matches: (stageName) => stageName === "syncing", key: "sync.syncing" },
+  { matches: (stageName, page) => stageName === "error" && Boolean(page.pendingJobId), key: "sync.retry" },
+]);
 // The file time follows the page language, not the browser's, so it matches
 // the copy around it. "jp" is not a BCP 47 tag.
 const TIME_LOCALES = { vi: "vi-VN", jp: "ja-JP", en: "en-US" };
@@ -29,11 +35,9 @@ export function createPageView(page, dom, { isPreviewIdle }) {
 
   function updateSyncButton() {
     const current = stage.dataset.stage;
-    let labelKey = "sync.btn";
-    if (current === "syncing") labelKey = "sync.syncing";
-    else if (current === "error" && page.pendingJobId) labelKey = "sync.retry";
+    const labelKey = SYNC_LABEL_RULES.find((rule) => rule.matches(current, page))?.key || "sync.btn";
     syncBtn.textContent = t(labelKey);
-    syncBtn.disabled = !(current === "ready" || current === "error")
+    syncBtn.disabled = !SYNC_ENABLED_STAGES.has(current)
       || page.sendInFlight
       || !isPreviewIdle()
       || page.lastRenderedRevision?.writeVersion === 2
@@ -43,7 +47,7 @@ export function createPageView(page, dom, { isPreviewIdle }) {
   function setStage(next) {
     if (!COUNT_STAGES.has(stage.dataset.stage) && COUNT_STAGES.has(next)) resetCount();
     stage.dataset.stage = next;
-    well.disabled = !(next === "empty" || next === "restore" || next === "problem");
+    well.disabled = !INTERACTIVE_WELL_STAGES.has(next);
     updateSyncButton();
   }
 
