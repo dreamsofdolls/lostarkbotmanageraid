@@ -6,7 +6,7 @@
  * Enforces all Spec Section 13.5 guards:
  *   1. Cached LoaLogs `/config` enabled check (zero Bible fetches when OFF)
  *   2. Guild-wide MongoDB seen-encounter dedupe (14-day TTL, terminal only)
- *   3. Single-flight per process + max 5 encounters/pass + 1500ms spacing
+ *   3. Single-flight per process + max 12 encounters/pass + 1500ms spacing
  *   4. Immediate pass abort on HTTP 429 or HTTP 403/Cloudflare challenge
  *   5. Separate MongoDB-persisted global VN-day cap (24 proposals/day)
  */
@@ -26,7 +26,7 @@ const { createProposalEvidenceCapturer } = require("./evidence-capture");
 const { sleep } = require("../../utils/async/sleep");
 
 const DEFAULT_CONFIG_CACHE_TTL_MS = 60_000;
-const DEFAULT_MAX_ENCOUNTERS_PER_PASS = 5;
+const DEFAULT_MAX_ENCOUNTERS_PER_PASS = 12;
 const DEFAULT_ENCOUNTER_SPACING_MS = 1_500;
 const DEFAULT_MAX_EVIDENCE_CAPTURES_PER_PASS = 2;
 

@@ -9,7 +9,7 @@
 "use strict";
 
 const { createCanvas, loadImage } = require("@napi-rs/canvas");
-const { readCaptureMemory, shouldReleaseBrowser } = require("../raid-log/memory");
+const { readCaptureMemory, getWorkingSetBytes, shouldReleaseBrowser } = require("../raid-log/memory");
 
 const DEFAULT_MEMORY_RESERVE_BYTES = 192 * 1024 * 1024;
 const DEFAULT_TOTAL_BUDGET_MS = 60_000;
@@ -31,18 +31,11 @@ function hasEnoughMemoryForAutoCapture(memory, reserveBytes = DEFAULT_MEMORY_RES
   if (!memory || typeof memory !== "object") return true;
   if (shouldReleaseBrowser(memory)) return false;
   const limit = Number(memory.max);
-  const current = Number(memory.current);
-  if (
-    !Number.isFinite(limit)
-    || limit <= 0
-    || !Number.isFinite(current)
-    || current < 0
-    || memory.current === ""
-    || memory.current == null
-  ) {
+  const workingSet = getWorkingSetBytes(memory);
+  if (!Number.isFinite(limit) || limit <= 0 || workingSet === null) {
     return true;
   }
-  return limit - current >= reserveBytes;
+  return limit - workingSet >= reserveBytes;
 }
 
 function isRateLimitError(error) {
@@ -180,8 +173,9 @@ function createProposalEvidenceCapturer({
     try {
       const mem = await Promise.resolve(readMemory()).catch(() => ({}));
       if (!hasEnoughMemoryForAutoCapture(mem, memoryReserveBytes)) {
+        const workingSet = getWorkingSetBytes(mem);
         log?.warn?.(
-          `[support-whitelist-evidence] skipping capture for ${requestId}: low memory headroom (current=${mem.current} max=${mem.max})`
+          `[support-whitelist-evidence] skipping capture for ${requestId}: low memory headroom (workingSet=${workingSet ?? mem.current} current=${mem.current} inactiveFile=${mem.inactiveFile ?? "n/a"} max=${mem.max})`
         );
         return { ok: false, capturedGates: 0, reason: "low_memory" };
       }

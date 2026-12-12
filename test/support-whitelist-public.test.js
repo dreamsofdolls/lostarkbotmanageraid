@@ -536,6 +536,43 @@ test("Phase 2 runner enforces single-flight, abort on 429/403 without marking se
   assert.deepEqual(seenFetchOrder, ["e1", "e2", "e3", "e4", "e5"]);
   assert.deepEqual(waits, [1500, 1500, 1500, 1500]);
 
+  // 5b. Default maxEncountersPerPass is 12 (even count so G1+G2 pairs stay together)
+  const modelsDefaultCap = createInMemoryMongoModels();
+  const fourteenLogs = [{
+    logs: Array.from({ length: 14 }, (_, idx) => ({
+      id: `d${idx + 1}`,
+      boss: "Corvus Tul Rak",
+      difficulty: "Nightmare",
+      timestamp: inWeekMs,
+      isBus: false,
+    })),
+  }];
+  const defaultFetchOrder = [];
+  const runnerDefaultCap = createPublicSupportWhitelistRunner({
+    forwarder: {
+      isConfigured: () => true,
+      fetchConfigEnabled: async () => true,
+      forwardCandidates: async () => ({ forwarded: true, enabled: true, proposedCount: 0 }),
+    },
+    encounterClient: {
+      fetchEncounterInfo: async (id) => {
+        defaultFetchOrder.push(id);
+        return { ok: true, encounterId: id, encounterInfo: makeBardEncounterInfo(), bytes: 100 };
+      },
+    },
+    stateStore: createPublicSupportStateStore({ ...modelsDefaultCap, nowFn: () => inWeekMs }),
+    resolveRaidGate: getRaidGateForBoss,
+    encounterSpacingMs: 0,
+    log: { log: () => {}, warn: () => {} },
+  });
+  const defaultCapOut = await runnerDefaultCap.handleAutoManageCollected({
+    discordId: "111",
+    weekResetStart: weekResetMs,
+    collected: fourteenLogs,
+  });
+  assert.equal(defaultCapOut.fetched, 12);
+  assert.equal(defaultFetchOrder.length, 12);
+
   const models6 = createInMemoryMongoModels();
   const runner403 = createPublicSupportWhitelistRunner({
     forwarder: {

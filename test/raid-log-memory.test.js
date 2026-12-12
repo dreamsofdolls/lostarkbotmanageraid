@@ -35,3 +35,29 @@ test("unlimited, missing or invalid readings do not invent memory pressure", () 
     assert.equal(shouldReleaseBrowser(memory), false);
   }
 });
+
+test("cgroup v2 inactive_file page cache is parsed from memory.stat and subtracted from working set", async () => {
+  const values = {
+    current: "430788608\n",
+    max: "512000000\n",
+    stat: "anon 90000000\nfile 320000000\ninactive_file 300000000\nactive_file 20000000\n",
+  };
+  const reading = await readCaptureMemory(async (file) => {
+    const key = file.split(".").at(-1);
+    if (!Object.hasOwn(values, key)) throw new Error("ENOENT");
+    return values[key];
+  });
+  assert.deepEqual(reading, {
+    current: "430788608",
+    max: "512000000",
+    inactiveFile: "300000000",
+  });
+  // Working set = 430.8MB - 300MB = 130.8MB; headroom = 381.2MB >= 128MB reserve.
+  assert.equal(shouldReleaseBrowser(reading), false);
+  // Real live memory pressure (tiny reclaimable cache) still triggers release.
+  assert.equal(shouldReleaseBrowser({
+    max: "512000000",
+    current: "430788608",
+    inactiveFile: "20000000",
+  }), true);
+});

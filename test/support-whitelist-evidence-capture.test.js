@@ -56,6 +56,16 @@ test("hasEnoughMemoryForAutoCapture rejects tight container headroom and allows 
   const MiB = 1024 * 1024;
   assert.equal(hasEnoughMemoryForAutoCapture({ max: String(512 * MiB), current: String(380 * MiB) }), false);
   assert.equal(hasEnoughMemoryForAutoCapture({ max: String(512 * MiB), current: String(250 * MiB) }), true);
+  assert.equal(hasEnoughMemoryForAutoCapture({
+    max: String(512 * MiB),
+    current: String(410 * MiB),
+    inactiveFile: String(290 * MiB),
+  }), true);
+  assert.equal(hasEnoughMemoryForAutoCapture({
+    max: String(512 * MiB),
+    current: String(410 * MiB),
+    inactiveFile: String(20 * MiB),
+  }), false);
   assert.equal(hasEnoughMemoryForAutoCapture({}), true);
 });
 

@@ -1454,3 +1454,53 @@ test("navigation TimeoutError logs timeout_diag with substage, timings, and visi
   assert.match(payload.cause, /Timeout 12000ms exceeded/);
   await capture.close();
 });
+
+test("navigation TimeoutError preserves Playwright Call log and records snapshotError when snapshot evaluation fails", async () => {
+  const warnings = [];
+  const base = fakeBrowser({
+    onClick: async (name) => {
+      if (name === "Damage") {
+        throw Object.assign(
+          new Error("locator.click: Timeout 12000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Damage', exact: true })\n  - locator resolved to <button>Damage</button>\n  - <div class=\"overlay\"> intercepts pointer events"),
+          { name: "TimeoutError" }
+        );
+      }
+    },
+  });
+  const launchBrowser = async (options) => {
+    const browser = await base.launchBrowser(options);
+    const origNewContext = browser.newContext.bind(browser);
+    browser.newContext = async (ctxOpts) => {
+      const ctx = await origNewContext(ctxOpts);
+      const origNewPage = ctx.newPage.bind(ctx);
+      ctx.newPage = async () => {
+        const page = await origNewPage();
+        page.url = () => URL;
+        const origEval = page.evaluate.bind(page);
+        page.evaluate = async (fn, ...args) => {
+          if (fn === inspectTimeoutPage) throw new Error("Execution context was destroyed");
+          return origEval(fn, ...args);
+        };
+        return page;
+      };
+      return ctx;
+    };
+    return browser;
+  };
+  const capture = createRaidLogCapture({
+    launchBrowser,
+    readMemory: async () => ({ max: "512000000", current: "220000000", inactiveFile: "100000000" }),
+    log: { warn: msg => warnings.push(msg), info() {} },
+  });
+
+  await assert.rejects(capture(URL), err => err.code === "timeout" && err.stage === "navigation");
+  const line = warnings.find(msg => msg.startsWith("[raid-log] timeout_diag "));
+  assert.ok(line, `expected timeout_diag log, got: ${warnings.join("\n")}`);
+  const payload = JSON.parse(line.slice("[raid-log] timeout_diag ".length));
+  assert.equal(payload.pageUrl, URL);
+  assert.match(payload.snapshotError, /Execution context was destroyed/);
+  assert.match(payload.callLog, /waiting for getByRole\('button', \{ name: 'Damage', exact: true \}\)/);
+  assert.match(payload.callLog, /intercepts pointer events/);
+  assert.equal(payload.memory?.current, "220000000");
+  await capture.close();
+});

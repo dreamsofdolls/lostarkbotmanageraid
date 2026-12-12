@@ -17,7 +17,16 @@ const { captureFocusedSupportParty } = require("./support-party-crop");
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_CONTEXT_NAVIGATIONS = 4;
-const TIMEOUT_DIAG_SNAPSHOT_MS = 500;
+const TIMEOUT_DIAG_SNAPSHOT_MS = 2_000;
+const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
+
+function extractTimeoutCallLog(error) {
+  const raw = String(error?.cause?.message || error?.message || "");
+  const lines = raw.split(/\r?\n/).slice(1)
+    .map(line => line.replace(ANSI_ESCAPE_RE, "").trim())
+    .filter(line => line && line !== "Call log:");
+  return lines.length ? lines.join(" | ").slice(0, 320) : null;
+}
 
 /**
  * Runs in the page on a Playwright TimeoutError to summarize what Bible
@@ -221,22 +230,40 @@ function createRaidLogCapture({
 
   async function readTimeoutPageSnapshot(resource, expired) {
     const page = resource?.page;
-    if (expired || !page || resource.crashed || resource.closing || typeof page.evaluate !== "function") {
-      return null;
+    let pageUrl = null;
+    try {
+      if (typeof page?.url === "function") pageUrl = String(page.url() || "").slice(0, 160) || null;
+    } catch {
+      pageUrl = null;
     }
+    const skipReason = [
+      { match: expired, reason: "expired" },
+      { match: !page || typeof page.evaluate !== "function", reason: "no_page" },
+      { match: Boolean(resource?.crashed), reason: "crashed" },
+      { match: Boolean(resource?.closing), reason: "closing" },
+    ].find(entry => entry.match)?.reason;
+    if (skipReason) return { snapshot: null, snapshotError: skipReason, pageUrl };
     let timer;
     try {
       const evalPromise = Promise.resolve()
         .then(() => page.evaluate(inspectTimeoutPage))
-        .catch(() => null);
-      const snapshot = await Promise.race([
+        .then(value => (
+          value && typeof value === "object" && !Array.isArray(value)
+            ? { snapshot: value, snapshotError: null, pageUrl }
+            : { snapshot: null, snapshotError: "invalid_snapshot", pageUrl }
+        ))
+        .catch(err => ({
+          snapshot: null,
+          snapshotError: String(err?.message || err || "evaluate_failed").split(/\r?\n/)[0].slice(0, 160),
+          pageUrl,
+        }));
+      return await Promise.race([
         evalPromise,
         new Promise(resolve => {
-          timer = setTimeout(() => resolve(null), TIMEOUT_DIAG_SNAPSHOT_MS);
+          timer = setTimeout(() => resolve({ snapshot: null, snapshotError: "timeout", pageUrl }), TIMEOUT_DIAG_SNAPSHOT_MS);
           timer.unref?.();
         }),
       ]);
-      return snapshot && typeof snapshot === "object" && !Array.isArray(snapshot) ? snapshot : null;
     } finally {
       clearTimeout(timer);
     }
@@ -256,7 +283,11 @@ function createRaidLogCapture({
     if (generation !== closeGeneration) return typed("unavailable");
     if (expired || error.name === "TimeoutError") {
       const { log, view, tab } = request;
-      const pageSnapshot = await readTimeoutPageSnapshot(resource, expired);
+      const [{ snapshot, snapshotError, pageUrl }, memory] = await Promise.all([
+        readTimeoutPageSnapshot(resource, expired),
+        readMemoryBeforeDeadline().catch(() => ({})),
+      ]);
+      const callLog = extractTimeoutCallLog(error);
       logger.warn(`[raid-log] timeout_diag ${JSON.stringify({
         id: log.id,
         view,
@@ -267,8 +298,12 @@ function createRaidLogCapture({
         gotoStatus: diag.gotoStatus ?? null,
         gotoMs: diag.gotoMs ?? null,
         networkIdleMs: diag.networkIdleMs ?? null,
-        ...(pageSnapshot || {}),
+        ...(pageUrl ? { pageUrl } : {}),
+        ...(snapshot || {}),
+        ...(snapshotError ? { snapshotError } : {}),
+        ...(memory && Object.keys(memory).length ? { memory } : {}),
         cause: error.cause?.message?.split("\n")[0] || error.message?.split("\n")[0] || "",
+        ...(callLog ? { callLog } : {}),
       })}`);
       return typed("timeout");
     }
