@@ -260,3 +260,34 @@ test("raid-set autocomplete keeps a character's stored Horizon Level 2 so its ga
   });
   assert.deepEqual(values, ["horizon_hard"]);
 });
+
+test("raid-set roster autocomplete and resolver skip loadAccountsRegisteredBy for non-managers", async () => {
+  const { createRosterOwnerResolver } = require("../bot/services/raid/roster-owner-resolver");
+  let registeredCalls = 0;
+  const loadAccountsRegisteredBy = async () => {
+    registeredCalls += 1;
+    return [];
+  };
+  const interaction = createInteraction({
+    focused: { name: "roster", value: "" },
+    optionValues: {},
+  });
+  const service = createService({
+    isManagerId: () => false,
+    loadAccountsRegisteredBy,
+  });
+  await service.handleRaidSetAutocomplete(interaction);
+  assert.equal(registeredCalls, 0);
+
+  const resolver = createRosterOwnerResolver({
+    User: {},
+    normalizeName,
+    loadUserForAutocomplete: async () => ({ accounts: [] }),
+    loadAccountsRegisteredBy,
+    getAccessibleAccounts: async () => [],
+    isManagerId: () => false,
+  });
+  const resolved = await resolver.resolveRosterOwner("user-1", "SharedRoster");
+  assert.equal(resolved, null);
+  assert.equal(registeredCalls, 0);
+});

@@ -112,6 +112,7 @@ function createRaidSetCommand(deps) {
     flattenRegisteredAccounts,
     resolveRosterOwner: resolveRosterOwnerForAutocomplete,
     loadAccountsRegisteredBy: loadCachedAccountsRegisteredBy,
+    isManagerId,
     getRaidRequirementList,
     RAID_REQUIREMENT_MAP,
     getGatesForRaid,

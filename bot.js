@@ -223,21 +223,26 @@ async function startBot() {
         // as someone talking to Artist.
         if (!message.mentions?.users?.has(client.user.id)) return;
 
-        const lang = await getUserLanguage(message.author.id, { UserModel: User });
+        // The parser owns raid updates; a clear that happens to tag Artist
+        // must be recorded, not chatted at. A parse error is only answered
+        // (with a hint) in the monitored raid channel, the same check
+        // handleRaidChannelMessage applies above.
+        const parsesAsRaidCommand = isClaimedByRaidParser({
+          parsed: parseRaidMessage(message.content),
+          inRaidChannel: getCachedMonitorChannelId(message.guildId) === message.channelId,
+        });
+        if (parsesAsRaidCommand) return;
+
         // Her sleep window follows the guild's clock, like her bedtime posts.
-        const guildLang = await getGuildLanguage(message.guildId, { GuildConfigModel: GuildConfig });
+        const [lang, guildLang] = await Promise.all([
+          getUserLanguage(message.author.id, { UserModel: User }),
+          getGuildLanguage(message.guildId, { GuildConfigModel: GuildConfig }),
+        ]);
         const reply = artistPing.buildPingReply({
           content: message.content,
           userId: message.author.id,
           mentionsArtist: true,
-          // The parser owns raid updates; a clear that happens to tag Artist
-          // must be recorded, not chatted at. A parse error is only answered
-          // (with a hint) in the monitored raid channel, the same check
-          // handleRaidChannelMessage applies above.
-          parsesAsRaidCommand: isClaimedByRaidParser({
-            parsed: parseRaidMessage(message.content),
-            inRaidChannel: getCachedMonitorChannelId(message.guildId) === message.channelId,
-          }),
+          parsesAsRaidCommand,
           lang,
           guildLang,
         });

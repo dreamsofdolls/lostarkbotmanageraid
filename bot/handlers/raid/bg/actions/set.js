@@ -105,19 +105,21 @@ async function handleSet({ interaction, deps, lang }) {
 
   await deferEphemeralReply(interaction);
 
-  const rosterNames = await loadVisibleRosterNames({
-    User,
-    discordId: interaction.user.id,
-    getAccessibleAccounts,
-  });
+  const [rosterNames, existing] = await Promise.all([
+    loadVisibleRosterNames({
+      User,
+      discordId: interaction.user.id,
+      getAccessibleAccounts,
+    }),
+    action === "extend"
+      ? UserBackground.findOne({ discordId: interaction.user.id }).lean()
+      : Promise.resolve(null),
+  ]);
   if (rosterNames.length === 0) {
     await editNotice(interaction, EmbedBuilder, buildNoRosterNotice(lang));
     return;
   }
 
-  const existing = action === "extend"
-    ? await UserBackground.findOne({ discordId: interaction.user.id }).lean()
-    : null;
   const existingImages = action === "extend" ? getStoredImages(existing) : [];
   const mode = resolveSetMode({ modeOption, existing });
 

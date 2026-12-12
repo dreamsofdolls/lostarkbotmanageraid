@@ -87,9 +87,27 @@ test("raid-channel message handler warns on empty monitor messages before parsin
   assert.equal(calls.parses, 0);
 });
 
+test("raid-channel message handler skips Mongo claimMessage on non-raid chatter", async () => {
+  let updateCalls = 0;
+  const { handler, calls } = makeHandler({
+    GuildConfig: {
+      updateOne: async () => {
+        updateCalls += 1;
+        return { matchedCount: 1, modifiedCount: 1 };
+      },
+    },
+    parseRaidMessage: () => null,
+  });
+
+  await handler.handleRaidChannelMessage(makeMessage({ content: "good morning everyone" }));
+
+  assert.equal(updateCalls, 0);
+  assert.equal(calls.emptyWarnings, 0);
+});
+
 test("raid-channel message handler claims one Discord message across runtime instances", async () => {
   const claimedMessageIds = new Set();
-  let parseCalls = 0;
+  let committedCalls = 0;
   const GuildConfig = {
     updateOne: async (filter, update) => {
       const messageId = update.$push.recentRaidMessageIds.$each[0];
@@ -111,9 +129,9 @@ test("raid-channel message handler claims one Discord message across runtime ins
   };
   const overrides = {
     GuildConfig,
-    parseRaidMessage: () => {
-      parseCalls += 1;
-      return null;
+    parseRaidMessage: () => ({ raidKey: "act4" }),
+    commitUserMonitorActivity: () => {
+      committedCalls += 1;
     },
   };
   const firstRuntime = makeHandler(overrides).handler;
@@ -124,7 +142,7 @@ test("raid-channel message handler claims one Discord message across runtime ins
     secondRuntime.handleRaidChannelMessage(makeMessage()),
   ]);
 
-  assert.equal(parseCalls, 1);
+  assert.equal(committedCalls, 1);
   assert.deepEqual([...claimedMessageIds], ["message-1"]);
 });
 

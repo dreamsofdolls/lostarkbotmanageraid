@@ -1131,3 +1131,96 @@ test("bg-loader respects invalidation while a cached image version probe is pend
   releaseMeta({ updatedAt: 1 });
   assert.equal((await pending).toString(), 'new-image');
 });
+
+test("raid-bg edit defers before DB write, skips racing end editReply on done, and preserves state on persist failure", async (t) => {
+  const pngA = makePngBuffer(1200, 720, "#112233");
+  const pngB = makePngBuffer(1200, 720, "#445566");
+  const originalFindOne = UserBackground.findOne;
+  const originalUpsert = UserBackground.findOneAndUpdate;
+  const originalDeleteOne = UserBackground.deleteOne;
+  const events = [];
+  let failUpsert = true;
+  UserBackground.findOne = () => ({
+    lean: async () => ({
+      _id: "doc-existing",
+      mode: "even",
+      images: [
+        { imageData: pngA, width: 1200, height: 720, originalFilename: "a.png" },
+        { imageData: pngB, width: 1200, height: 720, originalFilename: "b.png" },
+      ],
+      assignments: [],
+      updatedAt: new Date(),
+    }),
+  });
+  UserBackground.findOneAndUpdate = async () => {
+    events.push("upsert");
+    if (failUpsert) throw new Error("mongo unavailable");
+    return {};
+  };
+  UserBackground.deleteOne = async () => {
+    events.push("deleteOne");
+    return { deletedCount: 1 };
+  };
+  t.after(() => {
+    UserBackground.findOne = originalFindOne;
+    UserBackground.findOneAndUpdate = originalUpsert;
+    UserBackground.deleteOne = originalDeleteOne;
+    bgLoader.clearBackgroundCache();
+  });
+
+  const harness = makeCollectorHarness();
+  let interactionEditsAfterInit = 0;
+  let initialEditDone = false;
+  const command = createRaidBgCommand({
+    User: makeUserModel("en"),
+    AttachmentBuilder,
+    EmbedBuilder,
+    MessageFlags,
+    ...COMPONENT_DEPS,
+  });
+
+  await command.handleRaidBgCommand({
+    guild: { id: "guild-1" },
+    user: { id: "user-edit-race" },
+    options: { getSubcommand: () => "edit", getAttachment: () => null },
+    deferReply: async () => {},
+    editReply: async () => {
+      if (initialEditDone) interactionEditsAfterInit += 1;
+      initialEditDone = true;
+      return harness.message;
+    },
+  });
+
+  // 1) Failed delete must defer before upsert, editReply with failure, and keep both images in state.
+  let failedReply = null;
+  await harness.handlers.collect({
+    customId: "raidbg:dodelete",
+    deferUpdate: async () => { events.push("defer-1"); },
+    editReply: async (payload) => { events.push("editReply-1"); failedReply = payload; },
+    update: async () => { throw new Error("must not call update after deferUpdate"); },
+  });
+  assert.deepEqual(events.slice(0, 3), ["defer-1", "upsert", "editReply-1"]);
+  assert.ok(failedReply?.embeds?.length);
+
+  // 2) After failed delete, switching scene still sees both images (state was not mutated early).
+  let scenePayload = null;
+  await harness.handlers.collect({
+    customId: "raidbg:scene",
+    values: ["1"],
+    update: async (payload) => { scenePayload = payload; },
+  });
+  assert.ok(scenePayload?.embeds?.length);
+
+  // 3) Clear all defers before deleteOne and collector.stop("done") does not race interaction.editReply.
+  let clearedReply = null;
+  await harness.handlers.collect({
+    customId: "raidbg:deleteall",
+    deferUpdate: async () => { events.push("defer-2"); },
+    editReply: async (payload) => { events.push("editReply-2"); clearedReply = payload; },
+    update: async () => { throw new Error("must not call update after deferUpdate"); },
+  });
+  await Promise.resolve();
+  assert.deepEqual(events.slice(3), ["defer-2", "deleteOne", "editReply-2"]);
+  assert.deepEqual(clearedReply.components, []);
+  assert.equal(interactionEditsAfterInit, 0);
+});

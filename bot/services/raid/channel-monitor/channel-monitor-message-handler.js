@@ -310,16 +310,20 @@ function createRaidChannelMessageHandler({
 
   async function handleRaidChannelMessage(message) {
     if (shouldIgnoreMessage(message)) return;
-    if (!(await claimMessage(message))) return;
 
     if (!message.content || !message.content.trim()) {
+      if (!(await claimMessage(message))) return;
       await postEmptyContentWarning(message);
       return;
     }
 
-    const userHintKey = hintKey(message.guildId, message.channelId, message.author.id);
+    // Parse synchronously before claiming in MongoDB so non-raid chatter never
+    // writes to GuildConfig or churns the cross-runtime dedup buffer.
     const parsed = parseRaidMessage(message.content);
     if (!parsed) return;
+    if (!(await claimMessage(message))) return;
+
+    const userHintKey = hintKey(message.guildId, message.channelId, message.author.id);
 
     const cooldown = checkUserMonitorCooldown(message);
     if (!cooldown.accepted) {

@@ -106,8 +106,8 @@ function createRosterOwnerResolver({
       };
     }
 
-    // Once the own-roster fast path misses, helper registrations and live
-    // shares are independent. Start both lookups together so shared-roster
+    // Once the own-roster fast path misses, helper registrations (managers only)
+    // and live shares are independent. Start both lookups together so shared-roster
     // latency is max(A, B), not A + B. The wrapped share promise prevents an
     // unhandled rejection when a helper match lets us return early.
     const accessiblePromise = Promise.resolve()
@@ -116,19 +116,21 @@ function createRosterOwnerResolver({
         (value) => ({ value }),
         (error) => ({ error })
       );
-    const registeredDocs = await loadAccountsRegisteredBy(executorId);
-    const flattened = listHelperAccounts(registeredDocs, executorId);
-    const matches = flattened.filter(
-      (entry) => normalizeName(entry.account.accountName) === target
-    );
-    if (matches.length === 1) {
-      const ownerDoc = Array.isArray(registeredDocs)
-        ? registeredDocs.find((doc) => doc?.discordId === matches[0].ownerDiscordId) || null
-        : null;
-      return { ...matches[0], ownerDoc, actingForOther: true };
-    }
-    if (matches.length > 1) {
-      return { ambiguous: true, matches };
+    if (isManagerId(executorId)) {
+      const registeredDocs = await loadAccountsRegisteredBy(executorId);
+      const flattened = listHelperAccounts(registeredDocs, executorId);
+      const matches = flattened.filter(
+        (entry) => normalizeName(entry.account.accountName) === target
+      );
+      if (matches.length === 1) {
+        const ownerDoc = Array.isArray(registeredDocs)
+          ? registeredDocs.find((doc) => doc?.discordId === matches[0].ownerDiscordId) || null
+          : null;
+        return { ...matches[0], ownerDoc, actingForOther: true };
+      }
+      if (matches.length > 1) {
+        return { ambiguous: true, matches };
+      }
     }
 
     const accessibleResult = await accessiblePromise;

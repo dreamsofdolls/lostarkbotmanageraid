@@ -60,6 +60,7 @@ function createRaidSetAutocompleteService({
   flattenRegisteredAccounts,
   resolveRosterOwner,
   loadAccountsRegisteredBy,
+  isManagerId = () => true,
   getRaidRequirementList,
   RAID_REQUIREMENT_MAP,
   getGatesForRaid,
@@ -103,13 +104,15 @@ function createRaidSetAutocompleteService({
     const executorId = interaction.user.id;
     const needle = focused.value || "";
     const target = normalizeName(needle);
-    const registeredDocsPromise = loadAccountsRegisteredBy(executorId).catch((err) => {
-      console.warn(
-        "[raid-set autocomplete] loadAccountsRegisteredBy failed:",
-        err?.message || err
-      );
-      return [];
-    });
+    const registeredDocsPromise = isManagerId(executorId)
+      ? loadAccountsRegisteredBy(executorId).catch((err) => {
+          console.warn(
+            "[raid-set autocomplete] loadAccountsRegisteredBy failed:",
+            err?.message || err
+          );
+          return [];
+        })
+      : Promise.resolve([]);
     const accessiblePromise = loadAccessibleAccountsForAutocomplete(executorId).catch((err) => {
       console.warn(
         "[raid-set autocomplete] getAccessibleAccounts failed:",

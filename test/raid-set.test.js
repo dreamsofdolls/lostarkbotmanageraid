@@ -1567,6 +1567,7 @@ test("resolveRosterOwner starts helper/share lookups together and reuses shared 
   let accessibleStarted = false;
   let accessibleOptions = null;
   const { factory } = makeFactory({
+    isManagerId: () => true,
     loadUserForAutocomplete: async () => ({ accounts: [] }),
     loadAccountsRegisteredBy: async () => new Promise((resolve) => {
       releaseRegistered = resolve;
@@ -1607,6 +1608,7 @@ test("resolveRosterOwner prefers an edit share over a view share with the same r
     };
   };
   const { factory } = makeFactory({
+    isManagerId: () => true,
     loadUserForAutocomplete: async () => ({ accounts: [] }),
     loadAccountsRegisteredBy: async () => [],
     getAccessibleAccounts: async () => [shareFrom("viewer-owner", "view"), shareFrom("editor-owner", "edit")],

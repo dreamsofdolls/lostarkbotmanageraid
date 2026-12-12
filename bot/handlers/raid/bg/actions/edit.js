@@ -72,13 +72,31 @@ function createEditBrowserRenderer({
   };
 }
 
+const WRITE_ACTIONS = new Set([
+  "raidbg:doreplace",
+  "raidbg:deleteall",
+  "raidbg:dodelete",
+]);
+
+async function deferComponentIfSupported(component) {
+  if (typeof component.deferUpdate !== "function" || typeof component.editReply !== "function") {
+    return false;
+  }
+  await component.deferUpdate();
+  return true;
+}
+
+function sendComponentPayload(component, payload, deferred) {
+  return deferred ? component.editReply(payload) : component.update(payload);
+}
+
 function createFinalNotice({ EmbedBuilder }) {
-  return (component, notice) => component.update({
+  return (component, notice, deferred = false) => sendComponentPayload(component, {
     embeds: [buildNoticeEmbed(EmbedBuilder, notice)],
     files: [],
     attachments: [],
     components: [],
-  });
+  }, deferred);
 }
 
 function createEditActionHandlers({
@@ -96,7 +114,7 @@ function createEditActionHandlers({
     clearBackgroundCache(interaction.user.id);
   };
 
-  const clearLibrary = async (component) => {
+  const clearLibrary = async (component, deferred = false) => {
     await UserBackground.deleteOne({ discordId: interaction.user.id });
     clearBackgroundCache(interaction.user.id);
     collector.stop("done");
@@ -105,7 +123,7 @@ function createEditActionHandlers({
       title: t("raidBg.edit.clearedTitle", lang),
       description: t("raidBg.edit.clearedDescription", lang),
       tip: t("raidBg.edit.clearedTip", lang),
-    });
+    }, deferred);
   };
 
   return {
@@ -114,7 +132,7 @@ function createEditActionHandlers({
       const next = render();
       await component.update(sceneBrowserUpdatePayload(next));
     },
-    "raidbg:doreplace": async (component) => {
+    "raidbg:doreplace": async (component, deferred = false) => {
       const { images, assignments, mode, index } = getState();
       const nextImages = images.slice();
       nextImages[index] = replacement;
@@ -125,22 +143,22 @@ function createEditActionHandlers({
         title: t("raidBg.edit.replacedTitle", lang),
         description: t("raidBg.edit.replacedDescription", lang, { index: index + 1 }),
         tip: t("raidBg.edit.replacedTip", lang),
-      });
+      }, deferred);
     },
     "raidbg:deleteall": clearLibrary,
-    "raidbg:dodelete": async (component) => {
+    "raidbg:dodelete": async (component, deferred = false) => {
       const { images, assignments, mode, index } = getState();
       if (images.length <= 1) {
-        return clearLibrary(component);
+        return clearLibrary(component, deferred);
       }
 
       const nextImages = images.filter((_image, idx) => idx !== index);
       const nextAssignments = compactAssignmentsAfterRemove(assignments, index, nextImages.length);
       const nextIndex = index >= nextImages.length ? nextImages.length - 1 : index;
-      setState({ images: nextImages, assignments: nextAssignments, index: nextIndex });
       await persist({ images: nextImages, assignments: nextAssignments, mode });
+      setState({ images: nextImages, assignments: nextAssignments, index: nextIndex });
       const next = render();
-      await component.update(sceneBrowserUpdatePayload(next));
+      await sendComponentPayload(component, sceneBrowserUpdatePayload(next), deferred);
     },
   };
 }
@@ -209,19 +227,32 @@ async function handleEdit({ interaction, deps, lang }) {
     replacement,
   });
 
+  let busy = false;
   collector.on("collect", async (component) => {
     const handler = actionHandlers[component.customId];
     if (!handler) return;
+    if (busy) {
+      try { await component.deferUpdate?.(); } catch { /* ignore */ }
+      return;
+    }
+    busy = true;
+    let deferred = false;
     try {
-      await handler(component);
+      if (WRITE_ACTIONS.has(component.customId)) {
+        deferred = await deferComponentIfSupported(component);
+      }
+      await handler(component, deferred);
     } catch (err) {
       console.error("[raid-bg] edit action failed:", err?.message || err);
       try {
-        await finalNotice(component, buildSaveFailedNotice(err, lang));
+        await finalNotice(component, buildSaveFailedNotice(err, lang), deferred);
       } catch { /* ignore */ }
+    } finally {
+      busy = false;
     }
   });
-  collector.on("end", async () => {
+  collector.on("end", async (_collected, reason) => {
+    if (reason === "done") return;
     try { await interaction.editReply({ components: [] }); } catch { /* message gone */ }
   });
 }
