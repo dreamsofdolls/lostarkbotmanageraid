@@ -155,3 +155,30 @@ test("raid-share unknown subcommand reads from the locales", async () => {
     assert.doesNotMatch(card.title, /Unknown subcommand/);
   });
 });
+
+test("raid-share grant at the level the target already has is an unchanged input notice", async () => {
+  const RosterShare = require("../bot/models/RosterShare");
+  const original = RosterShare.findOneAndUpdate;
+  RosterShare.findOneAndUpdate = () => ({ select() { return this; }, lean: async () => ({ accessLevel: "edit" }) });
+  try {
+    await withUserLanguage(async () => {
+      const { handleRaidShareCommand } = createRaidShareCommand({ EmbedBuilder, UI });
+      const edits = [];
+      await handleRaidShareCommand({
+        user: { id: "manager-1" },
+        options: {
+          getSubcommand: () => "grant",
+          getUser: () => ({ id: "grantee-1", bot: false }),
+          getString: () => "edit",
+        },
+        deferReply: async () => {},
+        editReply: async (payload) => { edits.push(payload); },
+      });
+      const card = render(edits[0].embeds[0]);
+      assert.equal(card.title, `${icon("input")}${t("share.grant.unchangedTitle", "vi")}`);
+      assert.doesNotMatch(card.description, /edit.*edit/s);
+    });
+  } finally {
+    RosterShare.findOneAndUpdate = original;
+  }
+});

@@ -443,6 +443,9 @@ module.exports = {
       },
       successTitleUpdate: "共有を更新しましたわ",
       descriptionUpdate: "<@{target}> の権限を `{previous}` から `{permission}` に変更しましたわ。",
+      unchangedTitle: "変更はありませんわ",
+      unchangedDescription: "<@{target}> はすでにあなたのロスターに `{permission}` 権限を持っていますの。",
+      unchangedTip: "変えるなら別の権限を選ぶか、/raid-share revoke で取り消してくださいませ",
       accessField: "🔑 権限",
       access: {
         edit: "編集可: /raid-set、/raid-task、レイドチャンネルで進捗を見て更新できますわ",

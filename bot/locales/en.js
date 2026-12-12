@@ -442,6 +442,9 @@ module.exports = {
       },
       successTitleUpdate: "Share updated",
       descriptionUpdate: "<@{target}>'s access changed from `{previous}` to `{permission}`.",
+      unchangedTitle: "Nothing to change",
+      unchangedDescription: "<@{target}> already has `{permission}` access to your rosters.",
+      unchangedTip: "Pick the other permission to change it, or take it back with /raid-share revoke",
       accessField: "🔑 Access",
       access: {
         edit: "Edit: view and update progress through /raid-set, /raid-task and the raid channel",

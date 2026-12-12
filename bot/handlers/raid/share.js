@@ -108,6 +108,15 @@ function createRaidShareCommand(deps) {
       "accessLevel"
     );
     const previousLevel = existing?.accessLevel || null;
+    // Granting the level the target already holds changes nothing, so it reads
+    // as input rather than an "updated from edit to edit" card.
+    if (previousLevel === permission) {
+      await editShareNotice(interaction, shareNotice(NoticeKind.INPUT, "grant.unchanged", lang, {
+        target: target.id,
+        permission: localizedAccessLevel(permission, lang),
+      }));
+      return;
+    }
 
     const description = previousLevel
       ? t("share.grant.descriptionUpdate", lang, {

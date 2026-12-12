@@ -457,6 +457,9 @@ module.exports = {
       },
       successTitleUpdate: "Đã đổi quyền share",
       descriptionUpdate: "Quyền của <@{target}> đã đổi từ `{previous}` sang `{permission}`.",
+      unchangedTitle: "Không có gì để đổi",
+      unchangedDescription: "<@{target}> vốn đã có quyền `{permission}` với các roster của cậu.",
+      unchangedTip: "Chọn quyền kia nếu muốn đổi, hoặc thu hồi bằng /raid-share revoke",
       accessField: "🔑 Quyền",
       access: {
         edit: "Chỉnh sửa: xem và cập nhật tiến độ qua /raid-set, /raid-task và channel raid",
