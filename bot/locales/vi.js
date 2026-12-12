@@ -699,6 +699,9 @@ module.exports = {
     },
   },
   "raid-gold-earner": {
+    autocomplete: {
+      rosterChoice: "📁 {name} · {earners}/{total} nhân vật ăn gold",
+    },
     notice: {
       missingRosterTitle: "Cần option roster",
       missingRosterDescription: "Tớ cần biết cậu muốn chỉnh roster nào, và cậu chỉ chỉnh được roster của chính cậu.",

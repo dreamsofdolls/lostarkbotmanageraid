@@ -81,12 +81,16 @@ function createRaidGoldEarnerCommand({
   const handleRaidGoldEarnerAutocomplete = createAutocompleteDispatcher("raid-gold-earner", {
     async roster(interaction, focused) {
       const userDoc = await loadUserForAutocomplete(interaction.user.id);
+      // The doc already read for the rosters carries the language, so the
+      // label costs no second read.
+      const lang = await getUserLanguage(interaction.user.id, { UserModel: User, userDoc });
       const choices = getRosterMatches(userDoc, focused.value || "").map((account) => {
-        const charCount = Array.isArray(account.characters)
-          ? account.characters.length
-          : 0;
-        const earnerCount = countedGoldEarners(account.characters).size;
-        const label = `\uD83D\uDCC1 ${account.accountName} \u00B7 ${earnerCount}/${charCount} earner`;
+        const total = Array.isArray(account.characters) ? account.characters.length : 0;
+        const label = t("raid-gold-earner.autocomplete.rosterChoice", lang, {
+          name: account.accountName,
+          earners: countedGoldEarners(account.characters).size,
+          total,
+        });
         return truncateChoice(label, account.accountName);
       });
       await interaction.respond(choices).catch(() => {});

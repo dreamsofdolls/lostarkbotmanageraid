@@ -69,6 +69,28 @@ test("gold-earner opens with one caller read for both roster and language", asyn
   assert.equal([...cmd.__test.sessions.values()][0].lang, "jp");
 });
 
+test("gold-earner roster suggestions are labelled in the caller's language", async () => {
+  clearUserLanguageCache();
+  const userDoc = {
+    discordId: "gold-autocomplete-vi", language: "vi",
+    accounts: [{ accountName: "Alpha", characters: [
+      { id: "a", name: "A", itemLevel: 1740, isGoldEarner: true },
+      { id: "b", name: "B", itemLevel: 1700, isGoldEarner: false },
+    ] }],
+  };
+  const cmd = makeCommand({ loadUserForAutocomplete: async () => userDoc });
+  let choices = [];
+  await cmd.handleRaidGoldEarnerAutocomplete({
+    user: { id: userDoc.discordId },
+    options: { getFocused: () => ({ name: "roster", value: "" }) },
+    respond: async (value) => { choices = value; },
+  });
+  assert.equal(choices.length, 1);
+  assert.equal(choices[0].value, "Alpha");
+  assert.equal(choices[0].name, t("raid-gold-earner.autocomplete.rosterChoice", "vi", { name: "Alpha", earners: 1, total: 2 }));
+  assert.equal(/\bearner\b/.test(choices[0].name), false, choices[0].name);
+});
+
 // --------- pickInitialSelection ---------
 
 test("pickInitialSelection: mirrors current isGoldEarner state when at least one char is already an earner", () => {

@@ -679,6 +679,9 @@ module.exports = {
     },
   },
   "raid-gold-earner": {
+    autocomplete: {
+      rosterChoice: "📁 {name} · {earners}/{total} gold earners",
+    },
     notice: {
       missingRosterTitle: "Need the roster option",
       missingRosterDescription: "I need to know which roster to change, and you can only change your own.",

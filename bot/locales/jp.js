@@ -680,6 +680,9 @@ module.exports = {
     },
   },
   "raid-gold-earner": {
+    autocomplete: {
+      rosterChoice: "📁 {name} · ゴールド獲得 {earners}/{total}",
+    },
     notice: {
       missingRosterTitle: "roster オプションが必要ですわ",
       missingRosterDescription: "どのロスターを調整するか教えてくださいね、調整できるのは自分のロスターだけですわ。",

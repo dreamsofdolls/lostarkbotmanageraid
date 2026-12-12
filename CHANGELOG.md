@@ -7,6 +7,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 ## 2026-12-12
 
 ### Fixed
+- `/raid-gold-earner` roster suggestions are labelled in the viewer language instead of a fixed English "N/M earner".
 - Local Reader: clicking Sync after `encounters.db` changed on disk (picked through the file picker, so the page holds a `FileSystemFileHandle`) no longer fails with a network error; the page again waits for the file to settle, refreshes the preview, then syncs.
 
 ## 2026-12-11
