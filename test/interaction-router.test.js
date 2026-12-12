@@ -389,3 +389,25 @@ test("interaction router routes a button whose interaction has no isModalSubmit"
   await router.handle(button);
   assert.deepEqual(calls, ["btn-any"]);
 });
+
+test("interaction router logs distinct context labels and ack states for duplicate dispatches", async () => {
+  const capture = createLogCapture();
+  const router = createTestRouter({
+    handleSlashCommand: async () => {},
+    handleAutocomplete: async () => {},
+    log: capture.log,
+  });
+
+  const cases = [
+    [Object.assign(createKindInteraction("chat", { id: "ctx-1", commandName: "raid-status" }), { replied: true }), /command=raid-status .* localAck=replied/],
+    [Object.assign(createKindInteraction("autocomplete", { id: "ctx-2", commandName: "raid-set" }), { deferred: true }), /autocomplete=raid-set .* localAck=deferred/],
+    [createKindInteraction("button", { id: "ctx-3", customId: "btn:ok" }), /customId=btn:ok .* localAck=none/],
+    [{ id: "ctx-4", type: 99 }, /type=99 .* localAck=none/],
+  ];
+
+  for (const [interaction, expected] of cases) {
+    await router.handle(interaction);
+    await router.handle(interaction);
+    assert.match(capture.warnings.at(-1), expected);
+  }
+});

@@ -85,6 +85,22 @@ async function frameCaptureImage(buffer, { width, height }, { signal } = {}) {
   const metadata = [];
   let transparent;
   let ended = false;
+  const chunkHandlers = Object.assign(Object.create(null), {
+    IDAT: (data) => { compressed.push(data); },
+    IEND: () => { ended = true; return true; },
+    tRNS: (data, length) => {
+      if (colorType !== 2 || length !== 6) throw new Error("Invalid PNG transparency chunk");
+      transparent = [data.readUInt16BE(0), data.readUInt16BE(2), data.readUInt16BE(4)];
+    },
+    sBIT: (data, _length, offset, end) => {
+      metadata.push(
+        colorType === 2
+          ? pngChunk("sBIT", Buffer.concat([data, Buffer.from([8])]))
+          : buffer.subarray(offset, end)
+      );
+    },
+    IHDR: () => {},
+  });
   for (let offset = 8; offset + 12 <= buffer.length;) {
     const length = buffer.readUInt32BE(offset);
     const end = offset + length + 12;
@@ -93,14 +109,12 @@ async function frameCaptureImage(buffer, { width, height }, { signal } = {}) {
     }
     const type = buffer.toString("ascii", offset + 4, offset + 8);
     const data = buffer.subarray(offset + 8, end - 4);
-    if (type === "IDAT") compressed.push(data);
-    else if (type === "IEND") { ended = true; break; }
-    else if (type === "tRNS") {
-      if (colorType !== 2 || length !== 6) throw new Error("Invalid PNG transparency chunk");
-      transparent = [data.readUInt16BE(0), data.readUInt16BE(2), data.readUInt16BE(4)];
-    } else if (type === "sBIT" && colorType === 2) {
-      metadata.push(pngChunk(type, Buffer.concat([data, Buffer.from([8])])));
-    } else if (type !== "IHDR") metadata.push(buffer.subarray(offset, end));
+    const handler = chunkHandlers[type];
+    if (handler) {
+      if (handler(data, length, offset, end) === true) break;
+    } else {
+      metadata.push(buffer.subarray(offset, end));
+    }
     offset = end;
   }
   if (!ended || !compressed.length) throw new Error("Incomplete PNG screenshot");

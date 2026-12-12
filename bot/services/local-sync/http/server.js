@@ -138,48 +138,49 @@ function createStaticFileReader() {
     return readFromRoot(webDir, rel);
   }
 
+  const ENCODING_CODECS = Object.freeze({
+    br: Object.freeze({
+      cacheKey: "brPromise",
+      encode: (data) => brotliCompressAsync(data, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+      }),
+    }),
+    gzip: Object.freeze({
+      cacheKey: "gzipPromise",
+      encode: (data) => gzipAsync(data, { level: 6 }),
+    }),
+  });
+
   async function compressPayload(entry, encoding) {
-    if (!entry.compressible || !encoding) return { body: entry.data, encoding: null };
-    if (encoding === "br") {
-      if (!entry.brPromise) {
-        entry.brPromise = brotliCompressAsync(entry.data, {
-          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
-        }).catch((err) => {
-          entry.brPromise = null;
-          throw err;
-        });
-      }
-      return { body: await entry.brPromise, encoding: "br" };
+    const codec = entry.compressible && encoding && Object.hasOwn(ENCODING_CODECS, encoding)
+      ? ENCODING_CODECS[encoding]
+      : null;
+    if (!codec) return { body: entry.data, encoding: null };
+    if (!entry[codec.cacheKey]) {
+      entry[codec.cacheKey] = codec.encode(entry.data).catch((err) => {
+        entry[codec.cacheKey] = null;
+        throw err;
+      });
     }
-    if (encoding === "gzip") {
-      if (!entry.gzipPromise) {
-        entry.gzipPromise = gzipAsync(entry.data, { level: 6 }).catch((err) => {
-          entry.gzipPromise = null;
-          throw err;
-        });
-      }
-      return { body: await entry.gzipPromise, encoding: "gzip" };
-    }
-    return { body: entry.data, encoding: null };
+    return { body: await entry[codec.cacheKey], encoding };
   }
 
   return { readFromRoot, readStatic, compressPayload };
 }
 
+const STATIC_ERROR_RESPONSES = Object.freeze({
+  forbidden: Object.freeze({ status: 403, body: "forbidden" }),
+  not_found: Object.freeze({ status: 404, body: "not found" }),
+});
+const FALLBACK_STATIC_ERROR = Object.freeze({ status: 500, body: "server error" });
+
 async function sendStaticFileResponse(req, res, result, cacheControl, compressPayload) {
-  if (result.error === "forbidden") {
-    res.writeHead(403, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
-    res.end("forbidden");
-    return;
-  }
-  if (result.error === "not_found") {
-    res.writeHead(404, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
-    res.end("not found");
-    return;
-  }
   if (result.error) {
-    res.writeHead(500, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
-    res.end("server error");
+    const response = Object.hasOwn(STATIC_ERROR_RESPONSES, result.error)
+      ? STATIC_ERROR_RESPONSES[result.error]
+      : FALLBACK_STATIC_ERROR;
+    res.writeHead(response.status, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
+    res.end(response.body);
     return;
   }
   const preferred = result.compressible

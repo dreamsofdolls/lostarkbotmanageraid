@@ -7,10 +7,10 @@
 "use strict";
 
 const MIN_SECRET_LENGTH = 16;
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
 function isLoopbackHost(hostname) {
-  const host = String(hostname || "").toLowerCase();
-  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+  return LOOPBACK_HOSTS.has(String(hostname || "").toLowerCase());
 }
 
 function normalizeBridgeBaseUrl(raw) {

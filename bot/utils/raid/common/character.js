@@ -143,14 +143,18 @@ function compareGoldSlotPriority(a, b) {
   return (Number(a?.minItemLevel) || 0) - (Number(b?.minItemLevel) || 0);
 }
 
+const GOLD_EXCLUDED_REASONS = Object.freeze([
+  { matches: (raid) => raid.goldOverride === "exclude", reason: "manual" },
+  { matches: (raid) => raid.goldOverride !== "include" && raid.goldBound, reason: "bound" },
+]);
+
 function applyCharacterGoldCap(raids) {
   const candidates = (raids || [])
-    .filter((raid) => {
-      if (!(Number(raid.rawTotalGold) > 0)) return false;
-      if (raid.goldOverride === "include") return true;
-      if (raid.goldOverride === "exclude") return false;
-      return raid.goldAutoEligible === true;
-    })
+    .filter((raid) => (
+      Number(raid.rawTotalGold) > 0
+      && (raid.goldOverride === "include"
+        || (raid.goldOverride !== "exclude" && raid.goldAutoEligible === true))
+    ))
     .sort((a, b) => {
       const aManual = a.goldOverride === "include";
       const bManual = b.goldOverride === "include";
@@ -165,12 +169,9 @@ function applyCharacterGoldCap(raids) {
   return (raids || []).map((raid) => {
     const rank = selectedRanks.get(raid) || 0;
     const receivesGold = rank > 0;
-    let goldExcludedReason = null;
-    if (!receivesGold) {
-      if (raid.goldOverride === "exclude") goldExcludedReason = "manual";
-      else if (raid.goldOverride !== "include" && raid.goldBound) goldExcludedReason = "bound";
-      else goldExcludedReason = "cap";
-    }
+    const goldExcludedReason = receivesGold
+      ? null
+      : (GOLD_EXCLUDED_REASONS.find((rule) => rule.matches(raid))?.reason || "cap");
     return {
       ...raid,
       goldReceives: receivesGold,

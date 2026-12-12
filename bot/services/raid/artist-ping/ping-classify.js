@@ -123,6 +123,18 @@ function isArtistAsleep(vietnamHour, guildLang) {
  *   bedtime and wake-up posts there
  * @returns {string|null} a bucket from PING_BUCKETS, or null to stay silent
  */
+// Ordered pre-content outcomes: ownership/bot silence outranks spam/sleep,
+// and context (spam/sleep) outranks message content buckets.
+const PING_PRECHECK_RULES = Object.freeze([
+  { matches: ({ mentionsArtist, fromBot }) => !mentionsArtist || fromBot, bucket: null },
+  { matches: ({ parsesAsRaidCommand }) => parsesAsRaidCommand, bucket: null },
+  { matches: ({ recentlyAnswered }) => recentlyAnswered, bucket: "spam" },
+  {
+    matches: ({ vietnamHour, guildLang }) => Number.isInteger(vietnamHour) && isArtistAsleep(vietnamHour, guildLang),
+    bucket: "sleeping",
+  },
+]);
+
 function classifyArtistPing({
   content,
   mentionsArtist,
@@ -132,13 +144,15 @@ function classifyArtistPing({
   vietnamHour,
   guildLang = "vi",
 } = {}) {
-  if (!mentionsArtist || fromBot) return null;
-  // The parser owns raid updates. `@Artist Act4 HM Soulrano` is a clear post
-  // that happens to tag her, not a conversation opener.
-  if (parsesAsRaidCommand) return null;
-
-  if (recentlyAnswered) return "spam";
-  if (Number.isInteger(vietnamHour) && isArtistAsleep(vietnamHour, guildLang)) return "sleeping";
+  const precheck = PING_PRECHECK_RULES.find((rule) => rule.matches({
+    mentionsArtist,
+    fromBot,
+    parsesAsRaidCommand,
+    recentlyAnswered,
+    vietnamHour,
+    guildLang,
+  }));
+  if (precheck) return precheck.bucket;
 
   // Strip the mention markup, then any leftover punctuation-only noise.
   const stripped = String(content || "")
@@ -147,11 +161,11 @@ function classifyArtistPing({
   if (stripped.length === 0) return "bare";
 
   const folded = stripped.toLowerCase();
-  for (const bucket of CONTENT_BUCKET_ORDER) {
-    if (WORD_PATTERNS[bucket].test(folded) || CJK_PATTERNS[bucket].test(stripped)) return bucket;
-  }
-  if (/[?？]/.test(stripped)) return "question";
-  return "fallback";
+  const matchedBucket = CONTENT_BUCKET_ORDER.find(
+    (bucket) => WORD_PATTERNS[bucket].test(folded) || CJK_PATTERNS[bucket].test(stripped)
+  );
+  if (matchedBucket) return matchedBucket;
+  return /[?？]/.test(stripped) ? "question" : "fallback";
 }
 
 module.exports = {

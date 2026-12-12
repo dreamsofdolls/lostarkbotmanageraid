@@ -89,18 +89,19 @@ const DEVALUE_VOID_ZERO = /^void\s+0$/;
 const DEVALUE_DATE_ARG = /^(?:NaN|[+-]?(?:0|[1-9]\d*)(?:\.\d+)?)$/;
 const DEVALUE_BIGINT_ARG = /^-?(?:0|[1-9]\d*)$/;
 
+const ASCII_WHITESPACE_CODES = new Set([CHAR.SPACE, CHAR.TAB, CHAR.LF, CHAR.CR, CHAR.VT, CHAR.FF]);
+const LINE_TERMINATOR_CODES = new Set([CHAR.LF, CHAR.CR, CHAR.LS, CHAR.PS]);
+const VALUE_DELIMITER_CODES = new Set([CHAR.COMMA, CHAR.RBRACE, CHAR.RBRACKET, CHAR.SLASH]);
+
 function isWhitespace(source, index) {
   const code = source.charCodeAt(index);
-  if (code <= CHAR.SPACE) {
-    return code === CHAR.SPACE || code === CHAR.TAB || code === CHAR.LF
-      || code === CHAR.CR || code === CHAR.VT || code === CHAR.FF;
-  }
+  if (code <= CHAR.SPACE) return ASCII_WHITESPACE_CODES.has(code);
   if (code < 128) return false;
   return /[\s\u00a0\ufeff]/u.test(source[index]);
 }
 
 function isLineTerminator(code) {
-  return code === CHAR.LF || code === CHAR.CR || code === CHAR.LS || code === CHAR.PS;
+  return LINE_TERMINATOR_CODES.has(code);
 }
 
 function isHexDigit(code) {
@@ -188,7 +189,7 @@ function compositeEnd(source, start, limit) {
 function isValueDelimiter(source, index, limit) {
   if (index >= limit) return true;
   const ch = source.charCodeAt(index);
-  return ch === CHAR.COMMA || ch === CHAR.RBRACE || ch === CHAR.RBRACKET || ch === CHAR.SLASH || isWhitespace(source, index);
+  return VALUE_DELIMITER_CODES.has(ch) || isWhitespace(source, index);
 }
 
 // Argument rules of the one-argument calls devalue.uneval emits.

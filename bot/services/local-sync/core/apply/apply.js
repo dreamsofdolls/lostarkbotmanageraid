@@ -35,15 +35,28 @@ const {
   resolveRequiredCompanionScope,
 } = require("../scope");
 
+const APPLY_DEP_CHECKS = Object.freeze([
+  {
+    invalid: (_discordId, _deltas, deps) => typeof deps.applyRaidSetForDiscordId !== "function",
+    message: "[local-sync/apply] applyRaidSetForDiscordId required in deps",
+  },
+  {
+    invalid: (_discordId, _deltas, deps) => typeof deps.getRaidRequirementMap !== "function",
+    message: "[local-sync/apply] getRaidRequirementMap required in deps",
+  },
+  {
+    invalid: (discordId) => !discordId,
+    message: "[local-sync/apply] discordId required",
+  },
+  {
+    invalid: (_discordId, deltas) => !Array.isArray(deltas),
+    message: "[local-sync/apply] deltas must be an array",
+  },
+]);
+
 function validateApplyDeps(discordId, deltas, deps) {
-  if (typeof deps.applyRaidSetForDiscordId !== "function") {
-    throw new Error("[local-sync/apply] applyRaidSetForDiscordId required in deps");
-  }
-  if (typeof deps.getRaidRequirementMap !== "function") {
-    throw new Error("[local-sync/apply] getRaidRequirementMap required in deps");
-  }
-  if (!discordId) throw new Error("[local-sync/apply] discordId required");
-  if (!Array.isArray(deltas)) throw new Error("[local-sync/apply] deltas must be an array");
+  const failure = APPLY_DEP_CHECKS.find((check) => check.invalid(discordId, deltas, deps));
+  if (failure) throw new Error(failure.message);
 }
 
 function createSummaryLists() {

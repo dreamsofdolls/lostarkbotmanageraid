@@ -631,6 +631,14 @@ test("applyLocalSyncDeltas - throws when deps missing", async () => {
     applyLocalSyncDeltas("u1", [], { applyRaidSetForDiscordId: () => {} }),
     /getRaidRequirementMap required/
   );
+  await assert.rejects(
+    applyLocalSyncDeltas("", [], { applyRaidSetForDiscordId: () => {}, getRaidRequirementMap: () => new Map() }),
+    /discordId required/
+  );
+  await assert.rejects(
+    applyLocalSyncDeltas("u1", null, { applyRaidSetForDiscordId: () => {}, getRaidRequirementMap: () => new Map() }),
+    /deltas must be an array/
+  );
 });
 
 test("applyLocalSyncDeltas applies mixed-difficulty clears on the same raid chronologically oldest-first", async () => {

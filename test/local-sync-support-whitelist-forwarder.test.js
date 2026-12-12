@@ -112,12 +112,14 @@ test("rejects plaintext http for remote hosts and enforces per-user daily propos
   });
   assert.equal(remoteHttp.isConfigured(), false);
 
-  const loopbackHttp = createSupportWhitelistForwarder({
-    User: fakeUserModel([]),
-    baseUrl: "http://127.0.0.1:3000",
-    secret: "shared-secret-value-1234567890",
-  });
-  assert.equal(loopbackHttp.isConfigured(), true);
+  for (const url of ["http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000"]) {
+    const loopbackHttp = createSupportWhitelistForwarder({
+      User: fakeUserModel([]),
+      baseUrl: url,
+      secret: "shared-secret-value-1234567890",
+    });
+    assert.equal(loopbackHttp.isConfigured(), true, `expected loopback URL allowed: ${url}`);
+  }
 
   let fetchCalls = 0;
   let nowMs = Date.parse("2026-12-06T06:00:00Z");

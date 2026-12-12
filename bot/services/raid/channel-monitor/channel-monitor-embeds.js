@@ -92,38 +92,60 @@ const RECEIPT_COPY = Object.freeze({
 });
 
 function createRaidChannelEmbedBuilders({ EmbedBuilder, UI }) {
+  const RECEIPT_STYLE_RULES = Object.freeze([
+    {
+      matches: ({ counts, notFoundCount }) => counts.ineligible + counts.errored + notFoundCount > 0,
+      style: () => ({ icon: UI.icons.warn, color: UI.colors.progress }),
+    },
+    {
+      matches: ({ isReset }) => isReset,
+      style: ({ counts }) => ({ icon: counts.updated > 0 ? UI.icons.reset : UI.icons.info, color: UI.colors.muted }),
+    },
+    {
+      matches: ({ counts }) => counts.updated > 0,
+      style: () => ({ icon: UI.icons.done, color: UI.colors.success }),
+    },
+  ]);
+
   function resolveReceiptStyle(counts, notFoundCount, isReset) {
-    if (counts.ineligible + counts.errored + notFoundCount > 0) {
-      return { icon: UI.icons.warn, color: UI.colors.progress };
-    }
-    if (isReset) return { icon: counts.updated > 0 ? UI.icons.reset : UI.icons.info, color: UI.colors.muted };
-    if (counts.updated > 0) return { icon: UI.icons.done, color: UI.colors.success };
-    return { icon: UI.icons.info, color: UI.colors.neutral };
+    const context = { counts, notFoundCount, isReset };
+    const matched = RECEIPT_STYLE_RULES.find((rule) => rule.matches(context));
+    return matched ? matched.style(context) : { icon: UI.icons.info, color: UI.colors.neutral };
   }
 
   function buildReceiptDescription({ text, counts, writtenCharacterCount, notFoundNames, copy, lang }) {
     const lines = [t("text-parser.receiptLine", lang, { text: formatReceiptText(text) })];
-    if (counts.updated > 0) {
-      lines.push(tPick(copy.written, lang, {
-        raids: counts.updated,
-        count: writtenCharacterCount,
-      }));
-      if (counts.already > 0) {
-        lines.push(t(copy.tailAlready, lang, {
-          icon: UI.icons.info,
-          n: counts.already,
-        }));
-      }
-    } else if (counts.already > 0) {
-      lines.push(tPick(copy.nothingNew, lang));
-    }
-    if (counts.ineligible > 0) lines.push(t("text-parser.tailIneligible", lang, { icon: UI.icons.warn, n: counts.ineligible }));
-    if (counts.errored > 0) lines.push(t("text-parser.tailErrored", lang, { icon: UI.icons.warn, n: counts.errored }));
-    if (notFoundNames.length > 0) {
-      lines.push(t("text-parser.tailNotFound", lang, {
-        icon: UI.icons.warn,
-        names: notFoundNames.map((name) => `\`${name}\``).join(", "),
-      }));
+    const bodyParts = [
+      {
+        enabled: counts.updated > 0,
+        render: () => tPick(copy.written, lang, { raids: counts.updated, count: writtenCharacterCount }),
+      },
+      {
+        enabled: counts.updated > 0 && counts.already > 0,
+        render: () => t(copy.tailAlready, lang, { icon: UI.icons.info, n: counts.already }),
+      },
+      {
+        enabled: counts.updated === 0 && counts.already > 0,
+        render: () => tPick(copy.nothingNew, lang),
+      },
+      {
+        enabled: counts.ineligible > 0,
+        render: () => t("text-parser.tailIneligible", lang, { icon: UI.icons.warn, n: counts.ineligible }),
+      },
+      {
+        enabled: counts.errored > 0,
+        render: () => t("text-parser.tailErrored", lang, { icon: UI.icons.warn, n: counts.errored }),
+      },
+      {
+        enabled: notFoundNames.length > 0,
+        render: () => t("text-parser.tailNotFound", lang, {
+          icon: UI.icons.warn,
+          names: notFoundNames.map((name) => `\`${name}\``).join(", "),
+        }),
+      },
+    ];
+    for (const part of bodyParts) {
+      if (part.enabled) lines.push(part.render());
     }
     return lines.join("\n");
   }

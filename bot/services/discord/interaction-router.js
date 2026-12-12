@@ -56,16 +56,25 @@ function isAlreadyAcknowledgedError(error) {
   return getDiscordErrorCode(error) === 40060;
 }
 
+const INTERACTION_DESCRIBE_RULES = Object.freeze([
+  { matches: (interaction) => Boolean(interaction.isChatInputCommand?.()), describe: (interaction) => `command=${interaction.commandName}` },
+  { matches: (interaction) => Boolean(interaction.isAutocomplete?.()), describe: (interaction) => `autocomplete=${interaction.commandName}` },
+  { matches: (interaction) => Boolean(interaction.customId), describe: (interaction) => `customId=${interaction.customId}` },
+]);
+
+const LOCAL_ACK_STATE_RULES = Object.freeze([
+  { matches: (interaction) => Boolean(interaction?.replied), state: "replied" },
+  { matches: (interaction) => Boolean(interaction?.deferred), state: "deferred" },
+]);
+
 // Compact one-line summary of an interaction for log lines. Picks the
 // most-identifying field per type (commandName for slash + autocomplete,
 // customId for components) and falls back to type-only when nothing
 // usable is present.
 function describeInteraction(interaction) {
   if (!interaction) return "unknown";
-  if (interaction.isChatInputCommand?.()) return `command=${interaction.commandName}`;
-  if (interaction.isAutocomplete?.()) return `autocomplete=${interaction.commandName}`;
-  if (interaction.customId) return `customId=${interaction.customId}`;
-  return `type=${interaction.type || "unknown"}`;
+  const matched = INTERACTION_DESCRIBE_RULES.find((rule) => rule.matches(interaction));
+  return matched ? matched.describe(interaction) : `type=${interaction.type || "unknown"}`;
 }
 
 function getInteractionAgeMs(interaction) {
@@ -74,9 +83,7 @@ function getInteractionAgeMs(interaction) {
 }
 
 function getLocalAckState(interaction) {
-  if (interaction?.replied) return "replied";
-  if (interaction?.deferred) return "deferred";
-  return "none";
+  return LOCAL_ACK_STATE_RULES.find((rule) => rule.matches(interaction))?.state || "none";
 }
 
 function describeInteractionContext(interaction, instanceIdentity) {

@@ -26,6 +26,7 @@ const { createProposalEvidenceCapturer } = require("./evidence-capture");
 const { sleep } = require("../../utils/async/sleep");
 
 const DEFAULT_CONFIG_CACHE_TTL_MS = 60_000;
+// Raised from 5 to an even 12 (chosen) so a daily pass scans up to 6 G1+G2 pairs without splitting gates.
 const DEFAULT_MAX_ENCOUNTERS_PER_PASS = 12;
 const DEFAULT_ENCOUNTER_SPACING_MS = 1_500;
 const DEFAULT_MAX_EVIDENCE_CAPTURES_PER_PASS = 2;
