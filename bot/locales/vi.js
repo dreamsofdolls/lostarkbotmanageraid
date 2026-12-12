@@ -2772,6 +2772,7 @@ module.exports = {
       modeLabel: "🔀 Chế độ",
       assignedLabel: "📌 Đang gán cho",
       assignedNone: "_chưa gán account nào_",
+      assignedMore: "+{count} roster nữa",
       selectPlaceholder: "🗓 Chọn cảnh để xem…",
     },
     edit: {

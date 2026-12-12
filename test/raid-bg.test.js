@@ -1224,3 +1224,20 @@ test("raid-bg edit defers before DB write, skips racing end editReply on done, a
   assert.deepEqual(clearedReply.components, []);
   assert.equal(interactionEditsAfterInit, 0);
 });
+
+test("raid-bg scene browser caps a long assigned list inside one embed field", () => {
+  const { buildSceneBrowserPayload } = require("../bot/handlers/raid/bg/scene-browser");
+  const { t } = require("../bot/services/i18n");
+  const names = Array.from({ length: 120 }, (_, index) => `Rostername${String(index).padStart(3, "0")}`);
+  const payload = buildSceneBrowserPayload({
+    images: [{ imageData: Buffer.alloc(10), width: 10, height: 10 }],
+    assignments: names.map((accountName) => ({ accountName, imageIndex: 0 })),
+    mode: "even", index: 0, variant: "view", lang: "en",
+    AttachmentBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
+  });
+  const field = payload.embeds[0].toJSON().fields.find((entry) => entry.name === t("raidBg.browse.assignedLabel", "en"));
+  assert.ok(field.value.length <= 1024, `${field.value.length} chars`);
+  const shown = (field.value.match(/`Rostername\d{3}`/g) || []).length;
+  assert.ok(shown > 0 && shown < names.length, `${shown} shown`);
+  assert.ok(field.value.endsWith(t("raidBg.browse.assignedMore", "en", { count: names.length - shown })), field.value.slice(-40));
+});

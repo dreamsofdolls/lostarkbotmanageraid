@@ -8,6 +8,32 @@ const {
 } = require("./library");
 
 const RAID_BG_BROWSER_MS = 3 * 60 * 1000;
+// Discord's limit for one embed field value.
+const FIELD_VALUE_CAP = 1024;
+// Chosen: room kept for the localized "+N more" tail.
+const ASSIGNED_TAIL_ROOM = 40;
+
+/**
+ * Join the rosters assigned to one image, stopping before Discord's field
+ * cap and naming how many were left out.
+ * @param {string[]} names - roster names assigned to the image
+ * @param {string} lang - viewer language
+ * @returns {string} the field value
+ */
+function formatAssignedNames(names, lang) {
+  const parts = [];
+  let length = 0;
+  for (const name of names) {
+    const part = `\`${name}\``;
+    const next = length + (parts.length ? 2 : 0) + part.length;
+    if (next > FIELD_VALUE_CAP - ASSIGNED_TAIL_ROOM) break;
+    parts.push(part);
+    length = next;
+  }
+  const hidden = names.length - parts.length;
+  const shown = parts.join(", ");
+  return hidden > 0 ? `${shown} ${t("raidBg.browse.assignedMore", lang, { count: hidden })}` : shown;
+}
 
 function browserMeta(variant) {
   return {
@@ -53,7 +79,7 @@ function buildSceneBrowserPayload({
       {
         name: t("raidBg.browse.assignedLabel", lang),
         value: assignedHere.length
-          ? assignedHere.map((name) => `\`${name}\``).join(", ")
+          ? formatAssignedNames(assignedHere, lang)
           : t("raidBg.browse.assignedNone", lang),
         inline: false,
       },

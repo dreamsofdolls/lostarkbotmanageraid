@@ -2743,6 +2743,7 @@ module.exports = {
       modeLabel: "🔀 モード",
       assignedLabel: "📌 割当先",
       assignedNone: "_アカウント未割当_",
+      assignedMore: "ほか {count} 件",
       selectPlaceholder: "🗓 表示するシーンを選択…",
     },
     edit: {

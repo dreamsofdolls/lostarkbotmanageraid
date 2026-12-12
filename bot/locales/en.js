@@ -2742,6 +2742,7 @@ module.exports = {
       modeLabel: "🔀 Mode",
       assignedLabel: "📌 Assigned to",
       assignedNone: "_no account assigned_",
+      assignedMore: "+{count} more",
       selectPlaceholder: "🗓 Pick a scene to view…",
     },
     edit: {
