@@ -1929,11 +1929,17 @@ module.exports = {
   },
   "raid-help": {
     overview: {
+      title: "Raid Management Bot · Hướng dẫn",
       titleSuffix: "VI",
       description: "Bot quản lý tiến độ raid Lost Ark. Chọn lệnh ở dropdown bên dưới để xem hướng dẫn chi tiết nha~",
       footer: "Đổi ngôn ngữ: /raid-language (cố định) · /raid-help language:en (xem 1 lần)",
     },
     noOptions: "_Không có options_",
+    fields: {
+      options: "Options",
+      example: "Ví dụ",
+      notes: "Ghi chú",
+    },
     placeholder: "📖 Chọn lệnh để xem hướng dẫn...",
     sections: {
       "getting-started": {

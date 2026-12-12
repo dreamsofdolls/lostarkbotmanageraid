@@ -1910,11 +1910,17 @@ module.exports = {
   },
   "raid-help": {
     overview: {
+      title: "Raid Management Bot · ヘルプ",
       titleSuffix: "JP",
       description: "Lost Ark のレイド進捗管理ボットですわ♪ コマンドの詳細は下のメニューから選んでね～",
       footer: "言語を変える: /raid-language (ずっと保存) · /raid-help language:vi (今回だけ)",
     },
     noOptions: "_オプションなし_",
+    fields: {
+      options: "オプション",
+      example: "例",
+      notes: "メモ",
+    },
     placeholder: "📖 詳細を見たいコマンドを選んでね～",
     sections: {
       "getting-started": {

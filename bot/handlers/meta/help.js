@@ -205,7 +205,7 @@ function createRaidHelpCommand(deps) {
     const desc = t("raid-help.overview.description", lang);
     const footer = t("raid-help.overview.footer", lang);
     const embed = new EmbedBuilder()
-      .setTitle(`🎯 Raid Management Bot - Help (${titleSuffix})`)
+      .setTitle(`🎯 ${t("raid-help.overview.title", lang)} (${titleSuffix})`)
       .setDescription(desc)
       .setColor(UI.colors.neutral)
       .setFooter({ text: footer })
@@ -242,16 +242,16 @@ function createRaidHelpCommand(deps) {
         const desc = optionDescription(sectionKey, opt.name, lang);
         return `${req} \`${opt.name}\` - ${desc}`;
       });
-      addChunkedHelpField(embed, "Options", optionLines.join("\n"));
+      addChunkedHelpField(embed, t("raid-help.fields.options", lang), optionLines.join("\n"));
     } else {
-      embed.addFields({ name: "Options", value: noOptionsLabel, inline: false });
+      embed.addFields({ name: t("raid-help.fields.options", lang), value: noOptionsLabel, inline: false });
     }
     embed.addFields({
-      name: "Example",
+      name: t("raid-help.fields.example", lang),
       value: `\`${sectionExample(sectionKey, lang)}\``,
       inline: false,
     });
-    addChunkedHelpField(embed, "Notes", sectionNotes(sectionKey, lang).join("\n"));
+    addChunkedHelpField(embed, t("raid-help.fields.notes", lang), sectionNotes(sectionKey, lang).join("\n"));
     return embed;
   }
 

@@ -1909,11 +1909,17 @@ module.exports = {
   },
   "raid-help": {
     overview: {
+      title: "Raid Management Bot · Help",
       titleSuffix: "EN",
       description: "Lost Ark raid progress tracker for Discord. Pick a command below for details.",
       footer: "Switch language: /raid-language (saved) · /raid-help language:vi (one-off)",
     },
     noOptions: "_No options_",
+    fields: {
+      options: "Options",
+      example: "Example",
+      notes: "Notes",
+    },
     placeholder: "📖 Pick a command for details...",
     sections: {
       "getting-started": {

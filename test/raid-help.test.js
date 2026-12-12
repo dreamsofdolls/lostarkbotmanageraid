@@ -22,6 +22,7 @@ const {
 
 const { createRaidCommandDefinitions } = require("../bot/handlers/commands");
 const { SECTION_META, createRaidHelpCommand } = require("../bot/handlers/meta/help");
+const { t } = require("../bot/services/i18n");
 const { RAID_COMMAND_NAMES } = require("../bot/app/interaction-router-registry");
 const { UI } = require("../bot/utils/raid/common/shared");
 const {
@@ -215,7 +216,7 @@ test("detail embed in English uses 'No options' label for option-less sections",
   const interaction = makeSelectInteraction("raid-status", { lang: "en" });
   await factory.handleRaidHelpSelect(interaction);
 
-  const optionsField = interaction._calls.update[0].embeds[0].toJSON().fields.find((f) => f.name === "Options");
+  const optionsField = interaction._calls.update[0].embeds[0].toJSON().fields.find((f) => f.name === t("raid-help.fields.options", "en"));
   assert.match(optionsField.value, /No options/i);
 });
 
@@ -224,7 +225,7 @@ test("detail embed in Vietnamese uses 'Không có options' label", async () => {
   const interaction = makeSelectInteraction("raid-status", { lang: "vi" });
   await factory.handleRaidHelpSelect(interaction);
 
-  const optionsField = interaction._calls.update[0].embeds[0].toJSON().fields.find((f) => f.name === "Options");
+  const optionsField = interaction._calls.update[0].embeds[0].toJSON().fields.find((f) => f.name === t("raid-help.fields.options", "vi"));
   assert.match(optionsField.value, /Không có options/i);
 });
 
@@ -461,4 +462,20 @@ test("every raid-help option has a description in en, vi and jp", () => {
     }
   }
   assert.deepEqual(missing, []);
+});
+
+test("detail and overview labels follow the viewer language", async () => {
+  const factory = makeFactory();
+  const detail = makeSelectInteraction("raid-add-roster", { lang: "jp" });
+  await factory.handleRaidHelpSelect(detail);
+  const names = detail._calls.update[0].embeds[0].toJSON().fields.map((field) => field.name);
+  for (const key of ["options", "example", "notes"]) {
+    assert.ok(names.includes(t(`raid-help.fields.${key}`, "jp")), `${key}: ${names.join(" | ")}`);
+  }
+  assert.equal(names.some((name) => ["Options", "Example", "Notes"].includes(name)), false);
+
+  const overview = makeReplyInteraction({ language: "vi" });
+  await factory.handleRaidHelpCommand(overview);
+  const title = overview._calls.reply[0].embeds[0].toJSON().title;
+  assert.ok(title.includes(t("raid-help.overview.title", "vi")), title);
 });
