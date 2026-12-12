@@ -25,6 +25,16 @@ function visibleRosterOwnerIds(viewerDiscordId, accounts) {
   return [...new Set(ids.filter(Boolean))].slice(0, MAX_STATUS_APPLY_OWNER_SUBSCRIPTIONS);
 }
 
+function readStateSignature(getStateSignature) {
+  if (typeof getStateSignature !== "function") return null;
+  try {
+    const signature = getStateSignature();
+    return typeof signature === "string" ? signature : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Coordinate background raid-status redraws and Local Sync apply events.
  * @param {object} deps
@@ -37,6 +47,7 @@ function visibleRosterOwnerIds(viewerDiscordId, accounts) {
  * @param {(options: object) => Promise<object>} deps.refreshLocalSyncSnapshot - Load preview state.
  * @param {(snapshot: object) => void} deps.setLocalSyncSnapshot - Replace cached preview state.
  * @param {() => Promise<unknown>} deps.redrawMessage - Edit the open Discord message.
+ * @param {() => string|null} [deps.getStateSignature] - Comparable state fingerprint used to skip no-op open redraws.
  * @param {(ids: string[], listener: Function, options: object) => Function} [deps.subscribe]
  * @param {object} [deps.log]
  * @returns {{request: (label?: string) => Promise<void>, flush: () => Promise<void>, start: () => void, stop: () => void}}
@@ -51,6 +62,7 @@ function createRaidStatusLiveApplyRefresh({
   refreshLocalSyncSnapshot,
   setLocalSyncSnapshot,
   redrawMessage,
+  getStateSignature = null,
   subscribe = subscribeLocalSyncApplied,
   log = console,
 }) {
@@ -63,6 +75,8 @@ function createRaidStatusLiveApplyRefresh({
   const queue = createLatestOnlyQueue(
     async (labels) => {
       if (stopped || isSessionEnded()) return;
+      const isOpenOnly = labels.length === 1 && labels[0] === STATUS_OPEN_RENDER_LABEL;
+      const beforeSig = isOpenOnly ? readStateSignature(getStateSignature) : null;
       if (labels.some(label => STATUS_STATE_REFRESH_LABELS.has(label))) {
         const ownJobId = pendingOwnJobId;
         pendingOwnJobId = "";
@@ -74,7 +88,11 @@ function createRaidStatusLiveApplyRefresh({
           setLocalSyncSnapshot(await refreshLocalSyncSnapshot({ jobId: ownJobId }));
         }
       }
-      if (!stopped && !isSessionEnded()) await redrawMessage();
+      if (stopped || isSessionEnded()) return;
+      if (isOpenOnly && beforeSig !== null && readStateSignature(getStateSignature) === beforeSig) {
+        return;
+      }
+      await redrawMessage();
     },
     {
       onError: (error, labels) => {

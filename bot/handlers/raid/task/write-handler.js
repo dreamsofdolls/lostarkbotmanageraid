@@ -84,9 +84,18 @@ function createTaskMutationHandler({
         // Both the document and reply data belong to this attempt. A failed save
         // must not inflate counts or trigger a redundant save on the next one.
         const attemptResult = createResult(request.rosterName);
-        const userDoc = await User.findOne({ discordId });
+        const recheckPromise = access.discordId !== executorId
+          ? Promise.resolve().then(() => resolveTaskWriteTarget(executorId, request.rosterName))
+          : null;
+        const [userDoc, currentTarget] = await Promise.all([
+          User.findOne({ discordId }),
+          recheckPromise,
+        ]);
         if (!await revalidateTaskWriteAccess({
-          access, executorId, rosterName: request.rosterName, resolveTaskWriteTarget,
+          access,
+          executorId,
+          rosterName: request.rosterName,
+          resolveTaskWriteTarget: recheckPromise ? () => currentTarget : resolveTaskWriteTarget,
           denyShareRefusal: (target) => replyShareRefusalNotice(interaction, target, lang),
         })) return null;
         if (applyToUserDoc(userDoc, request, attemptResult, { dailyResetStartMs, weekResetStartMs }, now)) {

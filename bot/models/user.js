@@ -334,6 +334,41 @@ userSchema.index(
   }
 );
 
+// Daily midnight roster refresh selects users with at least one account and
+// orders by lastDailyRosterAttemptAt. A scalar partial index keeps the sort
+// off in-memory blocking stages without indexing embedded account objects.
+userSchema.index(
+  { lastDailyRosterAttemptAt: 1 },
+  {
+    name: "daily_roster_attempt_order_scan",
+    partialFilterExpression: { "accounts.0": { $exists: true } },
+  }
+);
+
+// Side-task and shared-task resets tick every 30 minutes across daily/weekly
+// boundaries. Sparse compound multikey indexes skip users without tasks while
+// matching the $elemMatch reset + lastResetAt predicates on the same array path.
+userSchema.index(
+  {
+    "accounts.characters.sideTasks.reset": 1,
+    "accounts.characters.sideTasks.lastResetAt": 1,
+  },
+  {
+    name: "side_tasks_reset_scan",
+    sparse: true,
+  }
+);
+userSchema.index(
+  {
+    "accounts.sharedTasks.reset": 1,
+    "accounts.sharedTasks.lastResetAt": 1,
+  },
+  {
+    name: "shared_tasks_reset_scan",
+    sparse: true,
+  }
+);
+
 const User = mongoose.model("User", userSchema);
 
 /**

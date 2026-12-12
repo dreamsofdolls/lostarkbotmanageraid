@@ -45,7 +45,11 @@ function createLocalSyncApiHandlers({
   const rosterHandler = createRosterEndpoint({ User });
   const catalogHandler = createCatalogEndpoint({ supportWhitelistEnabled });
   const previewJobHandler = createPreviewJobEndpoint({ User });
-  const applyHandler = createApplyEndpoint({ User, applyPreviewJob });
+  const applyHandler = createApplyEndpoint({
+    User,
+    applyPreviewJob,
+    passPreloadedUserDoc: true,
+  });
 
   const handlers = {
     "GET /api/local-sync/catalog": catalogHandler,

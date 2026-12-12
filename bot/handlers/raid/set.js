@@ -258,6 +258,7 @@ function createRaidSetCommand(deps) {
     requiredCompanionScope = null,
     currentWeekStartMs = 0,
     publishProgressEvent = true,
+    onCommittedDoc = null,
   }) {
     const [result] = await applyRaidSetEntries({
       discordId,
@@ -267,6 +268,7 @@ function createRaidSetCommand(deps) {
       requiredCompanionScope,
       currentWeekStartMs,
       publishProgressEvent,
+      onCommittedDoc,
     });
     return result;
   }
@@ -296,6 +298,7 @@ function createRaidSetCommand(deps) {
     requiredCompanionScope = null,
     currentWeekStartMs = 0,
     publishProgressEvent = true,
+    onCommittedDoc = null,
   }) {
     return applyRaidSetEntries({
       discordId,
@@ -305,6 +308,7 @@ function createRaidSetCommand(deps) {
       requiredCompanionScope,
       currentWeekStartMs,
       publishProgressEvent,
+      onCommittedDoc,
     });
   }
 

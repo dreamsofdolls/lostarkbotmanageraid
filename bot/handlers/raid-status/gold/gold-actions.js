@@ -218,8 +218,29 @@ function findAccountCharacter(account, targetCharName) {
   return character;
 }
 
-function markAccountsModified(userDocFresh) {
-  userDocFresh?.markModified("accounts");
+function markGoldWriteTargetsModified(userDocFresh, { didFreshenWeek, account, entries }) {
+  if (!userDocFresh || typeof userDocFresh.markModified !== "function") return;
+  if (didFreshenWeek) {
+    userDocFresh.markModified("accounts");
+    return;
+  }
+  const accountIndex = Array.isArray(userDocFresh.accounts)
+    ? userDocFresh.accounts.indexOf(account)
+    : -1;
+  if (accountIndex < 0 || !Array.isArray(account?.characters)) {
+    userDocFresh.markModified("accounts");
+    return;
+  }
+  let markedAny = false;
+  for (const entry of entries || []) {
+    if (!entry?.character) continue;
+    const charIndex = account.characters.indexOf(entry.character);
+    if (charIndex >= 0) {
+      userDocFresh.markModified(`accounts.${accountIndex}.characters.${charIndex}.assignedRaids`);
+      markedAny = true;
+    }
+  }
+  if (!markedAny) userDocFresh.markModified("accounts");
 }
 
 async function updateGoldWriteTargets(options, applyUpdate) {
@@ -237,13 +258,26 @@ async function updateGoldWriteTargets(options, applyUpdate) {
   let savedUserDoc = null;
   let denied = false;
   await saveWithRetry(async () => {
+    saved = false;
+    savedUserDoc = null;
+    denied = false;
     // Asked on every attempt: a retry follows another write, which can be
-    // the owner revoking the share this write relied on.
-    if (canWrite && !(await canWrite())) {
-      denied = true;
-      return;
+    // the owner revoking the share this write relied on. Overlap the share
+    // check with the owner read so shared clicks pay one round trip.
+    let userDocFresh;
+    if (canWrite) {
+      const [allowed, loadedDoc] = await Promise.all([
+        canWrite(),
+        User.findOne({ discordId }),
+      ]);
+      if (!allowed) {
+        denied = true;
+        return;
+      }
+      userDocFresh = loadedDoc;
+    } else {
+      userDocFresh = await User.findOne({ discordId });
     }
-    const userDocFresh = await User.findOne({ discordId });
     // Roll a user the weekly reset job has not reached yet into this week
     // before deciding; a choice written onto last week's cursor is cleared
     // as old data at the next rollover. The rollover is saved with the
@@ -263,7 +297,7 @@ async function updateGoldWriteTargets(options, applyUpdate) {
     const shouldSave = await applyUpdate({ userDoc: userDocFresh, account, entries });
     if (!shouldSave && !saveRollover) return;
 
-    markAccountsModified(userDocFresh);
+    markGoldWriteTargetsModified(userDocFresh, { didFreshenWeek, account, entries });
     await userDocFresh.save();
     saved = true;
     savedUserDoc = userDocFresh;

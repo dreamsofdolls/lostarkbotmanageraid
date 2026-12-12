@@ -66,6 +66,16 @@ function buildClearPreviewNotice(found, characterName, lang) {
   };
 }
 
+const CLEAR_PREVIEW_USER_SELECT =
+  "accounts.accountName accounts.characters.name accounts.characters.charName " +
+  "accounts.characters.class accounts.characters.className accounts.characters.sideTasks";
+
+function loadClearPreviewUserDoc(User, discordId) {
+  let query = User.findOne({ discordId });
+  if (typeof query?.select === "function") query = query.select(CLEAR_PREVIEW_USER_SELECT);
+  return typeof query?.lean === "function" ? query.lean() : query;
+}
+
 function createClearPreviewHandler({
   ActionRowBuilder,
   ButtonBuilder,
@@ -82,6 +92,7 @@ function createClearPreviewHandler({
     const rosterName = interaction.options.getString("roster", true);
     const characterName = interaction.options.getString("character", true);
 
+    let resolvedUserDoc = null;
     const access = await resolveEditableTaskWriteAccess({
       executorId,
       rosterName,
@@ -89,10 +100,13 @@ function createClearPreviewHandler({
       logKind: "share-preview",
       resolveTaskWriteTarget,
       denyViewOnly: (writeTarget) => editViewOnlyShareNotice(interaction, writeTarget, lang),
+      onResolvedDoc: (doc) => {
+        resolvedUserDoc = doc;
+      },
     });
     if (!access.ok) return;
 
-    const userDoc = await User.findOne({ discordId: access.discordId }).lean();
+    const userDoc = resolvedUserDoc || await loadClearPreviewUserDoc(User, access.discordId);
     const found = userDoc
       ? findCharacterInUser(userDoc, characterName, rosterName)
       : null;

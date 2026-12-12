@@ -18,87 +18,94 @@ function createSideTaskResetService({
     const dailyStart = dailyResetStartMs(now);
     const weeklyStart = weekResetStartMs(now);
 
-    const dailyResult = await User.updateMany(
-      {
-        "accounts.characters.sideTasks": {
-          $elemMatch: { reset: "daily", lastResetAt: { $lt: dailyStart } },
+    // Each update targets a disjoint task reset bucket or array path, so all
+    // four Mongo writes can overlap in one round trip while keeping atomic __v
+    // increments per update.
+    const [
+      dailyResult,
+      weeklyResult,
+      sharedDailyResult,
+      sharedWeeklyResult,
+    ] = await Promise.all([
+      User.updateMany(
+        {
+          "accounts.characters.sideTasks": {
+            $elemMatch: { reset: "daily", lastResetAt: { $lt: dailyStart } },
+          },
         },
-      },
-      {
-        $set: {
-          "accounts.$[].characters.$[].sideTasks.$[task].completed": false,
-          "accounts.$[].characters.$[].sideTasks.$[task].lastResetAt": dailyStart,
+        {
+          $set: {
+            "accounts.$[].characters.$[].sideTasks.$[task].completed": false,
+            "accounts.$[].characters.$[].sideTasks.$[task].lastResetAt": dailyStart,
+          },
+          $inc: { __v: 1 },
         },
-        $inc: { __v: 1 },
-      },
-      {
-        arrayFilters: [
-          { "task.reset": "daily", "task.lastResetAt": { $lt: dailyStart } },
-        ],
-      }
-    );
-
-    const weeklyResult = await User.updateMany(
-      {
-        "accounts.characters.sideTasks": {
-          $elemMatch: { reset: "weekly", lastResetAt: { $lt: weeklyStart } },
+        {
+          arrayFilters: [
+            { "task.reset": "daily", "task.lastResetAt": { $lt: dailyStart } },
+          ],
+        }
+      ),
+      User.updateMany(
+        {
+          "accounts.characters.sideTasks": {
+            $elemMatch: { reset: "weekly", lastResetAt: { $lt: weeklyStart } },
+          },
         },
-      },
-      {
-        $set: {
-          "accounts.$[].characters.$[].sideTasks.$[task].completed": false,
-          "accounts.$[].characters.$[].sideTasks.$[task].lastResetAt": weeklyStart,
+        {
+          $set: {
+            "accounts.$[].characters.$[].sideTasks.$[task].completed": false,
+            "accounts.$[].characters.$[].sideTasks.$[task].lastResetAt": weeklyStart,
+          },
+          $inc: { __v: 1 },
         },
-        $inc: { __v: 1 },
-      },
-      {
-        arrayFilters: [
-          { "task.reset": "weekly", "task.lastResetAt": { $lt: weeklyStart } },
-        ],
-      }
-    );
-
-    const sharedDailyResult = await User.updateMany(
-      {
-        "accounts.sharedTasks": {
-          $elemMatch: { reset: "daily", lastResetAt: { $lt: dailyStart } },
+        {
+          arrayFilters: [
+            { "task.reset": "weekly", "task.lastResetAt": { $lt: weeklyStart } },
+          ],
+        }
+      ),
+      User.updateMany(
+        {
+          "accounts.sharedTasks": {
+            $elemMatch: { reset: "daily", lastResetAt: { $lt: dailyStart } },
+          },
         },
-      },
-      {
-        $set: {
-          "accounts.$[].sharedTasks.$[task].completed": false,
-          "accounts.$[].sharedTasks.$[task].completedAt": null,
-          "accounts.$[].sharedTasks.$[task].lastResetAt": dailyStart,
+        {
+          $set: {
+            "accounts.$[].sharedTasks.$[task].completed": false,
+            "accounts.$[].sharedTasks.$[task].completedAt": null,
+            "accounts.$[].sharedTasks.$[task].lastResetAt": dailyStart,
+          },
+          $inc: { __v: 1 },
         },
-        $inc: { __v: 1 },
-      },
-      {
-        arrayFilters: [
-          { "task.reset": "daily", "task.lastResetAt": { $lt: dailyStart } },
-        ],
-      }
-    );
-
-    const sharedWeeklyResult = await User.updateMany(
-      {
-        "accounts.sharedTasks": {
-          $elemMatch: { reset: "weekly", lastResetAt: { $lt: weeklyStart } },
+        {
+          arrayFilters: [
+            { "task.reset": "daily", "task.lastResetAt": { $lt: dailyStart } },
+          ],
+        }
+      ),
+      User.updateMany(
+        {
+          "accounts.sharedTasks": {
+            $elemMatch: { reset: "weekly", lastResetAt: { $lt: weeklyStart } },
+          },
         },
-      },
-      {
-        $set: {
-          "accounts.$[].sharedTasks.$[task].completed": false,
-          "accounts.$[].sharedTasks.$[task].completedAt": null,
-          "accounts.$[].sharedTasks.$[task].lastResetAt": weeklyStart,
+        {
+          $set: {
+            "accounts.$[].sharedTasks.$[task].completed": false,
+            "accounts.$[].sharedTasks.$[task].completedAt": null,
+            "accounts.$[].sharedTasks.$[task].lastResetAt": weeklyStart,
+          },
+          $inc: { __v: 1 },
         },
-        $inc: { __v: 1 },
-      },
-      {
-        arrayFilters: [
-          { "task.reset": "weekly", "task.lastResetAt": { $lt: weeklyStart } },
-        ],
-      }
-    );
+        {
+          arrayFilters: [
+            { "task.reset": "weekly", "task.lastResetAt": { $lt: weeklyStart } },
+          ],
+        }
+      ),
+    ]);
 
     return {
       dailyModified: dailyResult?.modifiedCount || 0,

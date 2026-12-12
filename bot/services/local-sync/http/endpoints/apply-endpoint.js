@@ -9,6 +9,7 @@
 
 "use strict";
 
+const { APPLY_USER_SELECT_FIELDS } = require("../../core/apply-preview-job");
 const { getPreviewJobForUser } = require("../../core/preview-jobs");
 const { createJsonSender } = require("../json");
 const {
@@ -17,6 +18,8 @@ const {
 } = require("../request-gates");
 
 const APPLY_MAX_BODY_BYTES = 1024;
+const APPLY_GATE_USER_SELECT_FIELDS =
+  "autoManageEnabled localSyncEnabled lastLocalSyncToken lastLocalSyncTokenExpAt";
 
 function ownEntries(entries) {
   return (entries || []).filter((entry) => !entry?.propagated);
@@ -55,6 +58,7 @@ function createApplyEndpoint({
   User,
   applyPreviewJob,
   PreviewModel = null,
+  passPreloadedUserDoc = false,
   log = console,
 }) {
   if (!User) throw new Error("[apply-endpoint] User model required");
@@ -63,6 +67,9 @@ function createApplyEndpoint({
   }
   const send = createJsonSender({ methods: "POST, OPTIONS" });
   const jobDeps = PreviewModel ? { PreviewModel } : {};
+  const userSelectFields = passPreloadedUserDoc
+    ? APPLY_USER_SELECT_FIELDS
+    : APPLY_GATE_USER_SELECT_FIELDS;
 
   return async function handleApply(req, res) {
     const request = await readAuthenticatedJsonRequest({
@@ -84,7 +91,7 @@ function createApplyEndpoint({
     try {
       [userDoc, job] = await Promise.all([
         User.findOne({ discordId })
-          .select("autoManageEnabled localSyncEnabled lastLocalSyncToken lastLocalSyncTokenExpAt")
+          .select(userSelectFields)
           .lean(),
         getPreviewJobForUser(jobId, discordId, { ...jobDeps, select: "scope" }),
       ]);
@@ -109,7 +116,9 @@ function createApplyEndpoint({
 
     let outcome;
     try {
-      outcome = await applyPreviewJob(jobId, discordId);
+      outcome = passPreloadedUserDoc
+        ? await applyPreviewJob(jobId, discordId, { preloadedUserDoc: userDoc })
+        : await applyPreviewJob(jobId, discordId);
     } catch (err) {
       log.error("[apply-endpoint] apply failed:", err?.message || err);
       send(res, 500, { ok: false, error: "apply failed" });

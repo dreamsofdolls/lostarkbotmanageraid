@@ -143,6 +143,7 @@ function createStatusComponentRouteHandlers(ctx) {
       }
       const { targetAccount, targetAccountName, writeDiscordId, canWrite } = writeContext;
 
+      let savedUserDoc = null;
       const toggleResult = await toggleParsedSideTask({
         User,
         saveWithRetry,
@@ -150,6 +151,9 @@ function createStatusComponentRouteHandlers(ctx) {
         targetAccountName,
         canWrite,
         parsed,
+        onSavedDoc: (doc) => {
+          savedUserDoc = doc;
+        },
       });
       if (toggleResult.denied) {
         await followUpShareRefusal(component, "task", targetAccount._sharedFrom);
@@ -165,7 +169,7 @@ function createStatusComponentRouteHandlers(ctx) {
         return noRedraw();
       }
 
-      await reloadViewerAccounts();
+      await reloadViewerAccounts(writeDiscordId === discordId ? savedUserDoc : null);
       return redraw();
     },
 

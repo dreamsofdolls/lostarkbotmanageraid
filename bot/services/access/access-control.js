@@ -29,11 +29,22 @@ const { isManagerId } = require("./manager");
 //     accessLevel,          // 'edit' | 'view'
 //     isOwn,                // bool
 //   }
-function leanWhenSupported(query) {
-  return query && typeof query.lean === "function" ? query.lean() : query;
+const ACCESSIBLE_USER_SELECT_FIELDS =
+  "discordId discordDisplayName discordGlobalName discordUsername language weeklyResetKey accounts";
+const ACCESSIBLE_SHARE_SELECT_FIELDS = "ownerDiscordId accessLevel";
+
+function selectLeanWhenSupported(query, fields = null) {
+  let next = query;
+  if (fields && next && typeof next.select === "function") {
+    next = next.select(fields);
+  }
+  return next && typeof next.lean === "function" ? next.lean() : next;
 }
 
-async function getAccessibleAccounts(viewerDiscordId, { models = {}, helpers = {}, includeOwn = true } = {}) {
+async function getAccessibleAccounts(
+  viewerDiscordId,
+  { models = {}, helpers = {}, includeOwn = true, userSelect = ACCESSIBLE_USER_SELECT_FIELDS } = {}
+) {
   const ResolvedUser = models.User || User;
   const ResolvedShare = models.RosterShare || RosterShare;
   const resolvedIsManagerId = helpers.isManagerId || isManagerId;
@@ -45,10 +56,11 @@ async function getAccessibleAccounts(viewerDiscordId, { models = {}, helpers = {
   // Starting both together removes one full Mongo round trip from the
   // shared-roster path while lean documents avoid Mongoose hydration cost.
   const ownDocPromise = includeOwn
-    ? leanWhenSupported(ResolvedUser.findOne({ discordId: viewerDiscordId }))
+    ? selectLeanWhenSupported(ResolvedUser.findOne({ discordId: viewerDiscordId }), userSelect)
     : Promise.resolve(null);
-  const sharesPromise = leanWhenSupported(
-    ResolvedShare.find({ granteeDiscordId: viewerDiscordId })
+  const sharesPromise = selectLeanWhenSupported(
+    ResolvedShare.find({ granteeDiscordId: viewerDiscordId }),
+    ACCESSIBLE_SHARE_SELECT_FIELDS
   );
   const [ownDoc, shares] = await Promise.all([ownDocPromise, sharesPromise]);
 
@@ -75,10 +87,11 @@ async function getAccessibleAccounts(viewerDiscordId, { models = {}, helpers = {
   }
   if (liveShareByOwnerId.size === 0) return accessible;
 
-  const ownerDocs = await leanWhenSupported(
+  const ownerDocs = await selectLeanWhenSupported(
     ResolvedUser.find({
       discordId: { $in: [...liveShareByOwnerId.keys()] },
-    })
+    }),
+    userSelect
   );
 
   for (const ownerDoc of ownerDocs) {
@@ -113,11 +126,14 @@ async function canEditAccount(viewerDiscordId, ownerDiscordId, { models = {}, he
   if (!resolvedIsManagerId(ownerDiscordId)) return false;
 
   const ResolvedShare = models.RosterShare || RosterShare;
-  const share = await ResolvedShare.findOne({
-    ownerDiscordId,
-    granteeDiscordId: viewerDiscordId,
-    accessLevel: "edit",
-  }).lean();
+  const share = await selectLeanWhenSupported(
+    ResolvedShare.findOne({
+      ownerDiscordId,
+      granteeDiscordId: viewerDiscordId,
+      accessLevel: "edit",
+    }),
+    "_id"
+  );
   return !!share;
 }
 

@@ -33,6 +33,9 @@ const {
 const {
   weeklyResetStartMs,
 } = require("../../../utils/raid/schedule/reset-windows");
+const { mapWithConcurrency } = require("../../../utils/async/bounded-concurrency");
+
+const WEEKLY_RESET_CONCURRENCY = 8;
 
 const WEEKLY_ANNOUNCEMENT_TTL_MS = 30 * 60 * 1000; // marker sits 30 min before self-delete
 const WEEKLY_RESET_TICK_MS = 30 * 60 * 1000;
@@ -147,23 +150,26 @@ async function resetWeekly(now = new Date()) {
   const targetKey = getTargetResetKey(now);
 
   const staleUsers = await User.find({ weeklyResetKey: { $ne: targetKey } }).select("_id discordId").lean();
-  let modifiedCount = 0;
-
-  for (const { discordId } of staleUsers) {
-    try {
-      const didModify = await saveWithRetry(async () => {
-        const user = await User.findOne({ discordId });
-        if (!ensureFreshWeek(user, now)) return false;
-        await user.save();
-        return true;
-      });
-      if (didModify) modifiedCount += 1;
-    } catch (error) {
-      console.error(
-        `[weekly-reset] Failed to reset discordId=${discordId}: ${error.message}`
-      );
+  const outcomes = await mapWithConcurrency(
+    staleUsers,
+    WEEKLY_RESET_CONCURRENCY,
+    async ({ discordId }) => {
+      try {
+        return await saveWithRetry(async () => {
+          const user = await User.findOne({ discordId });
+          if (!ensureFreshWeek(user, now)) return false;
+          await user.save();
+          return true;
+        });
+      } catch (error) {
+        console.error(
+          `[weekly-reset] Failed to reset discordId=${discordId}: ${error.message}`
+        );
+        return false;
+      }
     }
-  }
+  );
+  const modifiedCount = outcomes.filter(Boolean).length;
 
   return {
     skipped: false,
@@ -393,4 +399,5 @@ module.exports = {
   ensureFreshWeek,
   clearCharacterProgress,
   postWeeklyResetAnnouncements,
+  resetWeekly,
 };

@@ -516,8 +516,9 @@ function goldRosterDoc(characters) {
     saves: 0,
     weeklyResetKey: getTargetResetKey(),
     accounts: [{ accountName: "Roster B", characters }],
+    markedPaths: [],
     markModified(path) {
-      doc.markedPath = path;
+      doc.markedPaths.push(path);
     },
     async save() {
       doc.saves += 1;
@@ -568,7 +569,10 @@ test("goldReceive applies the ticked set to every selected character and posts o
     // Two ticks exclude the third gold slot so the character takes gold from only those two raids.
     assert.equal(character.assignedRaids.serca?.goldOverride, "exclude", character.name);
   }
-  assert.equal(doc.markedPath, "accounts");
+  assert.deepEqual(doc.markedPaths, [
+    "accounts.0.characters.0.assignedRaids",
+    "accounts.0.characters.1.assignedRaids",
+  ]);
   assert.equal(doc.saves, 1);
   assert.equal(harness.reloadCount, 1);
   assert.equal(followUps.length, 1);
@@ -725,7 +729,10 @@ test("goldMode applies picks to all selected characters and posts one summary", 
   assert.equal(goldie.assignedRaids.armoche.modeKey, "normal");
   assert.equal(goldie.assignedRaids.armoche.pendingModeKey, "hard");
   assert.equal(silver.assignedRaids.armoche.modeKey, "hard");
-  assert.equal(doc.markedPath, "accounts");
+  assert.deepEqual(doc.markedPaths, [
+    "accounts.0.characters.0.assignedRaids",
+    "accounts.0.characters.1.assignedRaids",
+  ]);
   assert.equal(doc.saves, 1);
   // The viewer's own saved document feeds the reload instead of a second read.
   assert.equal(reloadedDocs.length, 1);

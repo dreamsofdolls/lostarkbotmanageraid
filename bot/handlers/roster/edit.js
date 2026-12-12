@@ -152,7 +152,15 @@ function createEditRosterCommand({
     // Every edit-roster result is private, so acknowledge before Mongo and
     // reuse that same user document for both locale and roster state.
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const userDoc = await User.findOne({ discordId: callerId }).lean();
+    let userDocQuery = User.findOne({ discordId: callerId });
+    if (typeof userDocQuery?.select === "function") {
+      userDocQuery = userDocQuery.select(
+        "language accounts.accountName accounts.characters.name accounts.characters.charName " +
+        "accounts.characters.class accounts.characters.className accounts.characters.itemLevel " +
+        "accounts.characters.combatScore accounts.characters.bibleCid"
+      );
+    }
+    const userDoc = await (typeof userDocQuery?.lean === "function" ? userDocQuery.lean() : userDocQuery);
     const lang = await getUserLanguage(callerId, {
       UserModel: User,
       userDoc,

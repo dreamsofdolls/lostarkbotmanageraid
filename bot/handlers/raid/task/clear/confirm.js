@@ -124,9 +124,18 @@ function createClearConfirmHandler({
     const result = createClearResult(route.characterName);
     try {
       await saveWithRetry(async () => {
-        const userDoc = await User.findOne({ discordId: access.discordId });
+        const recheckPromise = access.discordId !== executorId
+          ? Promise.resolve().then(() => resolveTaskWriteTarget(executorId, route.rosterName))
+          : null;
+        const [userDoc, currentTarget] = await Promise.all([
+          User.findOne({ discordId: access.discordId }),
+          recheckPromise,
+        ]);
         if (!await revalidateTaskWriteAccess({
-          access, executorId, rosterName: route.rosterName, resolveTaskWriteTarget,
+          access,
+          executorId,
+          rosterName: route.rosterName,
+          resolveTaskWriteTarget: recheckPromise ? () => currentTarget : resolveTaskWriteTarget,
           denyShareRefusal: (target) => editShareRefusalNotice(interaction, target, lang),
         })) {
           result.outcome = "auth-lost";

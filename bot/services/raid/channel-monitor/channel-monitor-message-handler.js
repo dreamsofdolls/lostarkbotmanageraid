@@ -33,6 +33,8 @@ function createRaidChannelMessageHandler({
   getAccessibleAccounts,
   getAnnouncementsConfig,
   getCachedMonitorChannelId,
+  getCachedWhisperAckEnabled = null,
+  setCachedWhisperAckEnabled = null,
   getGatesForRaid,
   getRaidLabel,
   getUserLanguage,
@@ -116,11 +118,19 @@ function createRaidChannelMessageHandler({
   }
 
   async function resolveWhisperAckEnabled(guildId) {
+    if (typeof getCachedWhisperAckEnabled === "function") {
+      const cached = getCachedWhisperAckEnabled(guildId);
+      if (typeof cached === "boolean") return cached;
+    }
     try {
       const cfg = await GuildConfig.findOne({ guildId })
         .select("announcements.whisperAck")
         .lean();
-      return getAnnouncementsConfig(cfg).whisperAck.enabled;
+      const enabled = getAnnouncementsConfig(cfg).whisperAck.enabled;
+      if (typeof setCachedWhisperAckEnabled === "function") {
+        setCachedWhisperAckEnabled(guildId, Boolean(enabled));
+      }
+      return enabled;
     } catch {
       return true;
     }
@@ -139,9 +149,77 @@ function createRaidChannelMessageHandler({
     }
   }
 
+  function patchCommittedAccounts(preWriteAccounts, committedDocsByOwner) {
+    if (!Array.isArray(preWriteAccounts) || committedDocsByOwner.size === 0) {
+      return preWriteAccounts;
+    }
+    const accountsByOwner = new Map();
+    for (const [ownerId, savedDoc] of committedDocsByOwner) {
+      const plain = typeof savedDoc?.toObject === "function" ? savedDoc.toObject() : savedDoc;
+      const byName = new Map();
+      for (const account of Array.isArray(plain?.accounts) ? plain.accounts : []) {
+        const key = String(account?.accountName || "").trim().toLowerCase();
+        if (key) byName.set(key, account);
+      }
+      accountsByOwner.set(ownerId, { plain, byName });
+    }
+    return preWriteAccounts.map((entry) => {
+      const updatedOwner = accountsByOwner.get(String(entry?.ownerDiscordId || ""));
+      if (!updatedOwner) return entry;
+      const key = String(entry?.accountName || entry?.account?.accountName || "").trim().toLowerCase();
+      const freshAccount = updatedOwner.byName.get(key);
+      if (!freshAccount) return entry;
+      return {
+        ...entry,
+        account: freshAccount,
+        ownerDoc: updatedOwner.plain,
+      };
+    });
+  }
+
+  function collectUpdatedOwnerIds(plans, resultGroups) {
+    const ownerByCharLower = new Map();
+    for (const plan of Array.isArray(plans) ? plans : []) {
+      const key = String(plan?.charName || "").trim().toLowerCase();
+      if (key && plan?.discordId && !ownerByCharLower.has(key)) {
+        ownerByCharLower.set(key, String(plan.discordId));
+      }
+    }
+    const updatedOwners = new Set();
+    for (const group of Array.isArray(resultGroups) ? resultGroups : []) {
+      for (const res of Array.isArray(group?.results) ? group.results : []) {
+        if (!res?.updated) continue;
+        const key = String(res.charName || "").trim().toLowerCase();
+        const ownerId = ownerByCharLower.get(key);
+        if (ownerId) updatedOwners.add(ownerId);
+      }
+    }
+    return updatedOwners;
+  }
+
   // The writes are already saved, so a failed re-read must not cost the
-  // receipt: it falls back to the roster read before the write.
-  async function loadReceiptAccounts(authorId, preWriteAccounts) {
+  // receipt: it falls back to the roster read before the write. When every
+  // updated owner handed back its saved document, patch the pre-write roster
+  // snapshot in memory instead of re-querying MongoDB.
+  async function loadReceiptAccounts(
+    authorId,
+    preWriteAccounts,
+    committedDocsByOwner = null,
+    updatedOwnerIds = null
+  ) {
+    if (
+      updatedOwnerIds
+      && (updatedOwnerIds.size === 0
+        || (committedDocsByOwner
+          && [...updatedOwnerIds].every((ownerId) => committedDocsByOwner.has(ownerId))))
+    ) {
+      return {
+        accounts: committedDocsByOwner?.size
+          ? patchCommittedAccounts(preWriteAccounts, committedDocsByOwner)
+          : preWriteAccounts,
+        afterWrite: true,
+      };
+    }
     try {
       return { accounts: await getAccessibleAccounts(authorId), afterWrite: true };
     } catch (err) {
@@ -280,11 +358,17 @@ function createRaidChannelMessageHandler({
       return;
     }
 
+    const committedDocsByOwner = new Map();
     const resultGroups = await applyRaidChannelUpdatePlans({
       plans: writeBatch.plans,
       updates,
       applyRaidSetForDiscordId,
       applyRaidSetBatchForDiscordId,
+      onCommittedDoc: (ownerDiscordId, savedDoc) => {
+        if (ownerDiscordId && savedDoc) {
+          committedDocsByOwner.set(String(ownerDiscordId), savedDoc);
+        }
+      },
       logger: console,
     });
     const resultSummary = summarizeRaidChannelResults(
@@ -299,7 +383,13 @@ function createRaidChannelMessageHandler({
     // reply, and the receipt builder needs at least one raid group.
     if (!resultSummary.hasProgress && !resultSummary.hasErrors) return;
 
-    const receipt = await loadReceiptAccounts(message.author.id, writeBatch.accessibleAccounts);
+    const updatedOwnerIds = collectUpdatedOwnerIds(writeBatch.plans, resultGroups);
+    const receipt = await loadReceiptAccounts(
+      message.author.id,
+      writeBatch.accessibleAccounts,
+      committedDocsByOwner,
+      updatedOwnerIds
+    );
     const receiptEmbed = buildRaidChannelReceiptEmbed({
       text: message.content,
       resultGroups,

@@ -43,7 +43,9 @@ function createRaidChannelMonitorService({
     getMonitorCacheHealth,
     getCachedMonitorChannelId,
     setCachedMonitorChannelId,
-  } = createMonitorChannelCache({ GuildConfig });
+    getCachedWhisperAckEnabled,
+    setCachedWhisperAckEnabled,
+  } = createMonitorChannelCache({ GuildConfig, getAnnouncementsConfig });
   const {
     isTextMonitorEnabled,
     getMissingBotChannelPermissions,
@@ -79,6 +81,8 @@ function createRaidChannelMonitorService({
     getAccessibleAccounts,
     getAnnouncementsConfig,
     getCachedMonitorChannelId,
+    getCachedWhisperAckEnabled,
+    setCachedWhisperAckEnabled,
     getGatesForRaid,
     getRaidLabel,
     getUserLanguage,
@@ -95,6 +99,8 @@ function createRaidChannelMonitorService({
     getMonitorCacheHealth,
     getCachedMonitorChannelId,
     setCachedMonitorChannelId,
+    getCachedWhisperAckEnabled,
+    setCachedWhisperAckEnabled,
     isTextMonitorEnabled,
     getMissingBotChannelPermissions,
     getMissingAnnouncementChannelPermissions,

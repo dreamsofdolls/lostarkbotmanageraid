@@ -63,6 +63,7 @@ async function loadVisibleRosterNames({ User, discordId, getAccessibleAccounts }
     const accessible = await getAccessibleAccounts(discordId, {
       models: { User },
       includeOwn: true,
+      userSelect: "discordId discordDisplayName discordGlobalName discordUsername accounts.accountName",
     });
     if (Array.isArray(accessible) && accessible.length > 0) {
       return accessible.map((entry) => entry.accountName).filter(Boolean);

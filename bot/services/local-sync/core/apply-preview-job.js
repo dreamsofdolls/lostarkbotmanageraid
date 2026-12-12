@@ -67,13 +67,14 @@ function announceOwnerApplied(discordId, jobId, publish = publishLocalSyncApplie
   publishRefreshEvent(publish, { discordId, jobId }, "owner");
 }
 
+const APPLY_USER_SELECT_FIELDS =
+  "autoManageEnabled localSyncEnabled lastLocalSyncToken lastLocalSyncTokenExpAt " +
+  "accounts.accountName accounts.characters.name accounts.characters.class " +
+  "accounts.characters.itemLevel accounts.characters.isGoldEarner accounts.characters.assignedRaids";
+
 async function loadApplyUser(discordId, UserModel) {
   return UserModel.findOne({ discordId })
-    .select(
-      "autoManageEnabled localSyncEnabled lastLocalSyncToken lastLocalSyncTokenExpAt " +
-      "accounts.accountName accounts.characters.name accounts.characters.class " +
-      "accounts.characters.itemLevel accounts.characters.isGoldEarner accounts.characters.assignedRaids"
-    )
+    .select(APPLY_USER_SELECT_FIELDS)
     .lean();
 }
 
@@ -389,7 +390,7 @@ async function applyPreviewJob(jobId, discordId, deps = {}) {
   let summary = null;
 
   try {
-    const userDoc = await loadApplyUser(discordId, UserModel);
+    const userDoc = deps.preloadedUserDoc || await loadApplyUser(discordId, UserModel);
     const disabledOutcome = await rejectDisabledCompanionScope({
       jobId,
       discordId,
@@ -438,18 +439,20 @@ async function applyPreviewJob(jobId, discordId, deps = {}) {
     });
     if (rejectedOutcome) return rejectedOutcome;
 
-    await recordPreviewSuccessBestEffort(discordId, UserModel, job.scope);
     // The Local Reader applies from the same page that holds the token, so a
     // web apply keeps the link alive for the next clear of the session.
-    const newExpSec = deps.shrinkSourceToken === false
-      ? null
-      : await shrinkPreviewTokenBestEffort({
-        UserModel,
-        userDoc,
-        job,
-        discordId,
-        summary,
-      });
+    const [, newExpSec] = await Promise.all([
+      recordPreviewSuccessBestEffort(discordId, UserModel, job.scope),
+      deps.shrinkSourceToken === false
+        ? Promise.resolve(null)
+        : shrinkPreviewTokenBestEffort({
+          UserModel,
+          userDoc,
+          job,
+          discordId,
+          summary,
+        }),
+    ]);
     // Awaited so a failure here reaches the catch below like every other step.
     const outcome = await finishAppliedPreview({
       jobId,
@@ -471,5 +474,6 @@ async function applyPreviewJob(jobId, discordId, deps = {}) {
 }
 
 module.exports = {
+  APPLY_USER_SELECT_FIELDS,
   applyPreviewJob,
 };

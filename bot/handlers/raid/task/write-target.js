@@ -10,14 +10,18 @@ function createRaidTaskWriteTargetResolver({
   getAccessibleAccounts,
   logger = console,
 }) {
-  return async function resolveTaskWriteTarget(executorId, rosterName) {
+  return async function resolveTaskWriteTarget(executorId, rosterName, options = null) {
     if (!rosterName) {
       return { discordId: executorId, viaShare: false };
     }
+    const onResolvedDoc = typeof options?.onResolvedDoc === "function"
+      ? options.onResolvedDoc
+      : null;
 
     try {
       const ownDoc = await loadUserForAutocomplete(executorId);
       if (findAccountInUser(ownDoc, rosterName)) {
+        if (onResolvedDoc) onResolvedDoc(ownDoc);
         return { discordId: executorId, viaShare: false };
       }
     } catch (err) {
@@ -32,7 +36,14 @@ function createRaidTaskWriteTargetResolver({
       return { discordId: executorId, viaShare: false };
     }
 
-    return resolveTaskWriteTargetFromAccessible(executorId, rosterName, accessible);
+    const target = resolveTaskWriteTargetFromAccessible(executorId, rosterName, accessible);
+    if (onResolvedDoc && target?.viaShare && Array.isArray(accessible)) {
+      const matched = accessible.find(
+        (entry) => entry?.ownerDiscordId === target.discordId && entry?.ownerDoc
+      );
+      if (matched?.ownerDoc) onResolvedDoc(matched.ownerDoc);
+    }
+    return target;
   };
 }
 

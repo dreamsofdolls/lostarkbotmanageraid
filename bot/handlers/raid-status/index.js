@@ -509,6 +509,25 @@ function createRaidStatusCommand(deps) {
       onEnd: () => liveApplyRefresh?.stop(),
     });
 
+    const getStatusStateSignature = () => {
+      const snapshot = statusState.currentView === "sync" ? statusState.localSyncSnapshot : null;
+      const syncSignature = snapshot
+        ? {
+            activeScope: snapshot.activeScope || null,
+            hasReaderUrl: Boolean(snapshot.readerUrl),
+            jobId: snapshot.job?.jobId || null,
+            status: snapshot.job?.status || null,
+            updatedAt: snapshot.job?.updatedAt || null,
+            summary: snapshot.summary || null,
+          }
+        : null;
+      return JSON.stringify({
+        accounts: statusState.accounts,
+        meta: statusUserMeta,
+        sync: syncSignature,
+      });
+    };
+
     liveApplyRefresh = createRaidStatusLiveApplyRefresh({
       viewerDiscordId: discordId,
       getAccounts: () => statusState.accounts,
@@ -521,6 +540,7 @@ function createRaidStatusCommand(deps) {
         statusState.localSyncSnapshot = snapshot;
       },
       redrawMessage,
+      getStateSignature: getStatusStateSignature,
     });
     liveApplyRefresh.start();
     const queueBackgroundRender = (label) => liveApplyRefresh.request(label);

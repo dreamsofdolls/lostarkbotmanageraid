@@ -17,6 +17,7 @@ async function handleToggleAnnouncement(ctx) {
     currentEntry,
     guildId,
     lang,
+    onWhisperAckToggled = null,
     replyAnnounceNotice,
   } = ctx;
   const { subdocKey, type, typeLabel } = currentEntry;
@@ -41,6 +42,9 @@ async function handleToggleAnnouncement(ctx) {
     { $set: { [`announcements.${subdocKey}.enabled`]: enabled } },
     { upsert: true, setDefaultsOnInsert: true }
   );
+  if (subdocKey === "whisperAck" && typeof onWhisperAckToggled === "function") {
+    onWhisperAckToggled(guildId, enabled);
+  }
   await replyAnnounceNotice({
     kind: NoticeKind.DONE,
     title: t("raid-announce.toggle.successTitle", lang),

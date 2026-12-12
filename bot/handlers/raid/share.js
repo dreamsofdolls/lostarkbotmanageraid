@@ -24,6 +24,14 @@ const {
   replyNotice,
 } = require("../../utils/raid/common/shared");
 
+function selectLean(query, fields) {
+  let next = query;
+  if (fields && next && typeof next.select === "function") {
+    next = next.select(fields);
+  }
+  return next && typeof next.lean === "function" ? next.lean() : next;
+}
+
 // A notice whose copy lives at `share.<stem>{Title,Description,Tip}`.
 function shareNotice(kind, stem, lang, vars) {
   return buildKeyedNotice({ kind, keyBase: `share.${stem}`, lang, vars });
@@ -78,30 +86,28 @@ function createRaidShareCommand(deps) {
 
     await deferEphemeralReply(interaction);
 
-    // Upsert: same (owner, grantee) pair always maps to one document.
-    // Re-running grant with a new permission level swaps it in place.
-    const existing = await RosterShare.findOne({
-      ownerDiscordId: interaction.user.id,
-      granteeDiscordId: target.id,
-    });
-    const previousLevel = existing?.accessLevel || null;
-
-    await RosterShare.updateOne(
-      {
-        ownerDiscordId: interaction.user.id,
-        granteeDiscordId: target.id,
-      },
-      {
-        $set: { accessLevel: permission },
-        $setOnInsert: {
+    // Upsert atomically and read the pre-update document so grant checks and
+    // updates the share in a single Mongo round trip.
+    const existing = await selectLean(
+      RosterShare.findOneAndUpdate(
+        {
           ownerDiscordId: interaction.user.id,
           granteeDiscordId: target.id,
-          createdAt: new Date(),
-          grantedBy: interaction.user.id,
         },
-      },
-      { upsert: true },
+        {
+          $set: { accessLevel: permission },
+          $setOnInsert: {
+            ownerDiscordId: interaction.user.id,
+            granteeDiscordId: target.id,
+            createdAt: new Date(),
+            grantedBy: interaction.user.id,
+          },
+        },
+        { upsert: true, returnDocument: "before" },
+      ),
+      "accessLevel"
     );
+    const previousLevel = existing?.accessLevel || null;
 
     const description = previousLevel
       ? t("share.grant.descriptionUpdate", lang, {
@@ -156,10 +162,16 @@ function createRaidShareCommand(deps) {
 
     const [outgoing, incoming] = await Promise.all([
       showOutgoing
-        ? RosterShare.find({ ownerDiscordId: interaction.user.id }).lean()
+        ? selectLean(
+            RosterShare.find({ ownerDiscordId: interaction.user.id }),
+            "granteeDiscordId accessLevel"
+          )
         : Promise.resolve([]),
       showIncoming
-        ? RosterShare.find({ granteeDiscordId: interaction.user.id }).lean()
+        ? selectLean(
+            RosterShare.find({ granteeDiscordId: interaction.user.id }),
+            "ownerDiscordId accessLevel"
+          )
         : Promise.resolve([]),
     ]);
 
@@ -167,7 +179,10 @@ function createRaidShareCommand(deps) {
     // `@AliceTheManager` instead of a raw discord ID.
     const incomingOwnerIds = incoming.map((s) => s.ownerDiscordId);
     const incomingOwnerDocs = incomingOwnerIds.length > 0
-      ? await User.find({ discordId: { $in: incomingOwnerIds } }).lean()
+      ? await selectLean(
+          User.find({ discordId: { $in: incomingOwnerIds } }),
+          "discordId discordDisplayName discordGlobalName discordUsername"
+        )
       : [];
     const incomingOwnerById = new Map(
       incomingOwnerDocs.map((u) => [u.discordId, u]),

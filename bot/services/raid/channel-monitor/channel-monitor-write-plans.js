@@ -176,6 +176,7 @@ async function applyRaidChannelUpdatePlans({
   updates,
   applyRaidSetForDiscordId,
   applyRaidSetBatchForDiscordId = null,
+  onCommittedDoc = null,
   logger = console,
 }) {
   const list = Array.isArray(plans) ? plans : [];
@@ -223,6 +224,12 @@ async function applyRaidChannelUpdatePlans({
     };
   };
 
+  const commitHookFor = (ownerDiscordId) => (
+    typeof onCommittedDoc === "function"
+      ? { onCommittedDoc: (doc) => onCommittedDoc(ownerDiscordId, doc) }
+      : {}
+  );
+
   const runSingle = async (operation) => {
     try {
       const result = await applyRaidSetForDiscordId({
@@ -233,6 +240,7 @@ async function applyRaidChannelUpdatePlans({
         raidMeta: operation.raidMeta,
         statusType: operation.statusType,
         effectiveGates: operation.effectiveGates,
+        ...commitHookFor(operation.discordId),
       });
       assignResult(operation, result);
     } catch (err) {
@@ -247,8 +255,9 @@ async function applyRaidChannelUpdatePlans({
       typeof applyRaidSetBatchForDiscordId === "function"
     ) {
       try {
+        const segmentDiscordId = segmentOperations[0].discordId;
         const batchResults = await applyRaidSetBatchForDiscordId({
-          discordId: segmentOperations[0].discordId,
+          discordId: segmentDiscordId,
           entries: segmentOperations.map((operation) => ({
             executorId: operation.executorId,
             characterName: operation.charName,
@@ -257,6 +266,7 @@ async function applyRaidChannelUpdatePlans({
             statusType: operation.statusType,
             effectiveGates: operation.effectiveGates,
           })),
+          ...commitHookFor(segmentDiscordId),
         });
         for (let i = 0; i < segmentOperations.length; i += 1) {
           assignResult(segmentOperations[i], batchResults?.[i] || {});

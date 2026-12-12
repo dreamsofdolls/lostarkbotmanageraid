@@ -21,10 +21,13 @@ async function resolveEditableTaskWriteAccess({
   commandName,
   resolveTaskWriteTarget,
   denyViewOnly,
+  onResolvedDoc = null,
   logKind = "share-write",
   logger = console.log,
 }) {
-  const writeTarget = await resolveTaskWriteTarget(executorId, rosterName);
+  const writeTarget = typeof onResolvedDoc === "function"
+    ? await resolveTaskWriteTarget(executorId, rosterName, { onResolvedDoc })
+    : await resolveTaskWriteTarget(executorId, rosterName);
   if (writeTarget.viaShare && !writeTarget.canEdit) {
     if (typeof denyViewOnly === "function") await denyViewOnly(writeTarget);
     return { ok: false, writeTarget, discordId: writeTarget.discordId };

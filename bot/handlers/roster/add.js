@@ -141,10 +141,18 @@ function createAddRosterCommand({
     // Self-add can reuse one full user read for language + duplicate checks.
     // Manager-target adds need two different users, so start those independent
     // reads together instead of paying their latency serially.
+    const existingUserSelect =
+      "language accounts.accountName accounts.characters.name accounts.characters.charName " +
+      "accounts.characters.class accounts.characters.className";
+    const loadExistingUser = (id) => {
+      let query = User.findOne({ discordId: id });
+      if (typeof query?.select === "function") query = query.select(existingUserSelect);
+      return typeof query?.lean === "function" ? query.lean() : query;
+    };
     let lang;
     let existingUser = null;
     if (!targetsAnotherUser) {
-      existingUser = await User.findOne({ discordId: callerId }).lean();
+      existingUser = await loadExistingUser(callerId);
       lang = await getUserLanguage(callerId, {
         UserModel: User,
         userDoc: existingUser,
@@ -152,7 +160,7 @@ function createAddRosterCommand({
     } else if (targetCanProceed) {
       [lang, existingUser] = await Promise.all([
         getUserLanguage(callerId, { UserModel: User }),
-        User.findOne({ discordId: requestedTarget.id }).lean(),
+        loadExistingUser(requestedTarget.id),
       ]);
     } else {
       lang = await getUserLanguage(callerId, { UserModel: User });

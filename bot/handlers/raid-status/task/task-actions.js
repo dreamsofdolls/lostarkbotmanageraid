@@ -60,23 +60,41 @@ async function mutateFreshAccount(options, mutateAccount) {
     discordId,
     targetAccountName,
     canWrite = null,
+    onSavedDoc = null,
   } = options;
   let denied = false;
+  let savedUserDoc = null;
   await saveWithRetry(async () => {
+    denied = false;
+    savedUserDoc = null;
     // Asked on every attempt: a retry follows another write, which can be
-    // the owner revoking the share this write relied on.
-    if (canWrite && !(await canWrite())) {
-      denied = true;
-      return;
+    // the owner revoking the share this write relied on. Overlap the share
+    // check with the owner read so shared clicks pay one round trip.
+    let userDocFresh;
+    if (canWrite) {
+      const [allowed, loadedDoc] = await Promise.all([
+        canWrite(),
+        User.findOne({ discordId }),
+      ]);
+      if (!allowed) {
+        denied = true;
+        return;
+      }
+      userDocFresh = loadedDoc;
+    } else {
+      userDocFresh = await User.findOne({ discordId });
     }
-    const userDocFresh = await User.findOne({ discordId });
     const account = findAccountByName(userDocFresh, targetAccountName, normalizeName);
     if (!account) return;
 
     const changed = await mutateAccount(account);
     if (!changed) return;
     await userDocFresh.save();
+    savedUserDoc = userDocFresh;
   });
+  if (savedUserDoc && typeof onSavedDoc === "function") {
+    onSavedDoc(savedUserDoc);
+  }
   return { denied };
 }
 
@@ -173,26 +191,28 @@ async function toggleSharedTask(options) {
 const TASK_TOGGLE_RUNNERS = Object.freeze({
   shared: {
     errorLabel: "[raid-status shared-task toggle] save failed:",
-    run: ({ User, saveWithRetry, discordId, targetAccountName, canWrite, parsed, now }) =>
+    run: ({ User, saveWithRetry, discordId, targetAccountName, canWrite, onSavedDoc, parsed, now }) =>
       toggleSharedTask({
         User,
         saveWithRetry,
         discordId,
         targetAccountName,
         canWrite,
+        onSavedDoc,
         taskId: parsed.taskId,
         now,
       }),
   },
   bulk: {
     errorLabel: "[raid-status side-task bulk-toggle] save failed:",
-    run: ({ User, saveWithRetry, discordId, targetAccountName, canWrite, parsed, now }) =>
+    run: ({ User, saveWithRetry, discordId, targetAccountName, canWrite, onSavedDoc, parsed, now }) =>
       toggleBulkSideTask({
         User,
         saveWithRetry,
         discordId,
         targetAccountName,
         canWrite,
+        onSavedDoc,
         targetReset: parsed.targetReset,
         targetNameLower: parsed.targetNameLower,
         now,
@@ -200,13 +220,14 @@ const TASK_TOGGLE_RUNNERS = Object.freeze({
   },
   single: {
     errorLabel: "[raid-status side-task toggle] save failed:",
-    run: ({ User, saveWithRetry, discordId, targetAccountName, canWrite, parsed, now }) =>
+    run: ({ User, saveWithRetry, discordId, targetAccountName, canWrite, onSavedDoc, parsed, now }) =>
       toggleSingleSideTask({
         User,
         saveWithRetry,
         discordId,
         targetAccountName,
         canWrite,
+        onSavedDoc,
         targetCharName: parsed.targetCharName,
         targetTaskId: parsed.targetTaskId,
         now,

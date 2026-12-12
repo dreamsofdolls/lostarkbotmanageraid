@@ -1,7 +1,10 @@
 "use strict";
 
 const User = require("../../../models/user");
+const { mapWithConcurrency } = require("../../../utils/async/bounded-concurrency");
 const { getRaidRequirementMap } = require("../../../domain/raid-catalog");
+
+const PARTY_PROPAGATION_CONCURRENCY = 4;
 const {
   getCharacterName,
   normalizeName,
@@ -109,23 +112,36 @@ async function propagatePartyDeltas(partyDeltas, deps = {}) {
   const result = emptyPropagationResult();
   const currentWeekStartMs = resolveCurrentWeekStartMs(deps.currentWeekStartMs);
 
+  const workItems = [];
   for (const userDoc of users) {
     const discordId = String(userDoc?.discordId || "").trim();
     if (!discordId) continue;
     const rosterByName = buildRosterCharacterMap(userDoc);
     const deltas = selectUserPartyDeltas(rosterByName, deltaIndex);
     if (deltas.length === 0) continue;
+    workItems.push({ userDoc, discordId, rosterByName, deltas });
+  }
 
-    const summary = await applyLocalSyncDeltas(discordId, deltas, {
-      applyRaidSetForDiscordId: deps.applyRaidSetForDiscordId,
-      applyRaidSetBatchForDiscordId: deps.applyRaidSetBatchForDiscordId || null,
-      getRaidRequirementMap: deps.getRaidRequirementMap || getRaidRequirementMap,
-      userDoc,
-      currentWeekStartMs,
-      requireRaidUntouched: true,
-      preserveStoredModePreference: false,
-    });
+  // Matched party owners have distinct discordIds, so independent roster saves
+  // can overlap with a small bound while preserving deterministic result order.
+  const perUserOutcomes = await mapWithConcurrency(
+    workItems,
+    PARTY_PROPAGATION_CONCURRENCY,
+    async ({ userDoc, discordId, rosterByName, deltas }) => {
+      const summary = await applyLocalSyncDeltas(discordId, deltas, {
+        applyRaidSetForDiscordId: deps.applyRaidSetForDiscordId,
+        applyRaidSetBatchForDiscordId: deps.applyRaidSetBatchForDiscordId || null,
+        getRaidRequirementMap: deps.getRaidRequirementMap || getRaidRequirementMap,
+        userDoc,
+        currentWeekStartMs,
+        requireRaidUntouched: true,
+        preserveStoredModePreference: false,
+      });
+      return { userDoc, discordId, rosterByName, summary };
+    }
+  );
 
+  for (const { userDoc, discordId, rosterByName, summary } of perUserOutcomes) {
     // The synced card lists these rows without reading other owners'
     // rosters again, so each carries the class, item level and owner name
     // it is shown with. The writer reloads the roster, so a character

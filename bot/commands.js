@@ -595,13 +595,14 @@ const {
  * @param {string} discordId - job owner, from the verified link token
  * @returns {Promise<object>} the applyPreviewJob outcome
  */
-function applyLocalSyncPreviewJob(jobId, discordId) {
+function applyLocalSyncPreviewJob(jobId, discordId, options = {}) {
   return applyPreviewJob(jobId, discordId, {
     UserModel: User,
     applyRaidSetForDiscordId,
     applyRaidSetBatchForDiscordId,
     acquireAutoManageSyncSlot,
     shrinkSourceToken: false,
+    ...(options?.preloadedUserDoc ? { preloadedUserDoc: options.preloadedUserDoc } : {}),
   });
 }
 
@@ -618,6 +619,7 @@ const {
   getMonitorCacheHealth,
   getCachedMonitorChannelId,
   setCachedMonitorChannelId,
+  setCachedWhisperAckEnabled,
   isTextMonitorEnabled,
   getMissingBotChannelPermissions,
   getMissingAnnouncementChannelPermissions,
@@ -807,6 +809,7 @@ const {
   buildMaintenancePreview,
   buildAnnouncementWhenItFiresText,
   getMissingAnnouncementChannelPermissions,
+  onWhisperAckToggled: setCachedWhisperAckEnabled,
 });
 
 const {
