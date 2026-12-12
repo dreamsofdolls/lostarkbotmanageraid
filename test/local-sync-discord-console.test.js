@@ -2010,8 +2010,9 @@ test("a viewer with no sync mode sees the grey disabled card with no controls", 
 });
 
 test("the DM card and the raid-status card differ only in their customId namespace", () => {
+  const job = makeJob();
   const build = (buttonPrefix) => buildLocalSyncConsolePayload({
-    job: makeJob(),
+    job,
     summary: makeSummaryFixture(),
     readerUrl: "https://example.test/sync?token=x",
     activeScope: "full",

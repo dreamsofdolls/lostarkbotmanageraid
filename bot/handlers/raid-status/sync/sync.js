@@ -57,6 +57,7 @@ function createRaidStatusSync(deps) {
     saveWithRetry,
     ensureFreshWeek,
     collectStaleAccountRefreshes,
+    hasStaleAccountRefreshes = null,
     applyStaleAccountRefreshes,
     waitWithBudget,
     acquireAutoManageSyncSlot,
@@ -108,15 +109,30 @@ function createRaidStatusSync(deps) {
 
   function prepareStatusUserDoc(discordId, seedDoc) {
     const userDoc = cloneRenderSnapshot(seedDoc);
-    ensureFreshWeek(userDoc);
+    const didFreshenSeedWeek = ensureFreshWeek(userDoc);
+    const hasRoster = hasRosterAccounts(seedDoc);
+    const needsAutoManage = Boolean(
+      seedDoc.autoManageEnabled
+      && hasRoster
+      && isAutoManageAttemptStale(seedDoc, {
+        staleMs: STATUS_AUTO_MANAGE_PIGGYBACK_STALE_MS,
+      })
+    );
+    const needsRosterRefresh = typeof hasStaleAccountRefreshes === "function"
+      ? hasStaleAccountRefreshes(seedDoc)
+      : true;
+    const needsBackgroundRefresh =
+      didFreshenSeedWeek || needsAutoManage || needsRosterRefresh;
 
     let backgroundRefreshPromise = null;
-    const startBackgroundRefresh = () => {
-      if (!backgroundRefreshPromise) {
-        backgroundRefreshPromise = loadStatusUserDoc(discordId, seedDoc);
-      }
-      return backgroundRefreshPromise;
-    };
+    const startBackgroundRefresh = needsBackgroundRefresh
+      ? () => {
+          if (!backgroundRefreshPromise) {
+            backgroundRefreshPromise = loadStatusUserDoc(discordId, seedDoc);
+          }
+          return backgroundRefreshPromise;
+        }
+      : null;
 
     return {
       userDoc,

@@ -595,7 +595,7 @@ function createRaidStatusCommand(deps) {
     // appear in this same message when the read finishes.
     if (statusUserMeta.localSyncEnabled) {
       const extrasStarted = Date.now();
-      void syncControls.hydrateLocalSyncResumeUrl(interaction.user)
+      void syncControls.hydrateLocalSyncResumeUrl(interaction.user, statusState.userDoc)
         .then(() => {
           console.log(`[raid-status] background extras ms=${Date.now() - extrasStarted}`);
           return queueBackgroundRender("extras");

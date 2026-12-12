@@ -393,3 +393,37 @@ test("raid-status fast within-budget piggyback invokes onAutoManageCollected onc
     { discordId: "user-1", weekResetStart: 999, collected },
   ]);
 });
+
+test("prepareStatusUserDoc skips background refresh when week, rosters, and auto-manage are already fresh", () => {
+  const seedDoc = {
+    discordId: "user-1",
+    accounts: [{ accountName: "Roster", characters: [] }],
+    autoManageEnabled: false,
+    lastAutoManageAttemptAt: Date.now(),
+  };
+  const freshSync = createSync({
+    ensureFreshWeek: () => false,
+    hasStaleAccountRefreshes: () => false,
+  });
+  const preparedFresh = freshSync.prepareStatusUserDoc("user-1", seedDoc);
+  assert.equal(preparedFresh.startBackgroundRefresh, null);
+
+  const staleRosterSync = createSync({
+    ensureFreshWeek: () => false,
+    hasStaleAccountRefreshes: () => true,
+  });
+  assert.equal(typeof staleRosterSync.prepareStatusUserDoc("user-1", seedDoc).startBackgroundRefresh, "function");
+
+  const weekRolloverSync = createSync({
+    ensureFreshWeek: () => true,
+    hasStaleAccountRefreshes: () => false,
+  });
+  assert.equal(typeof weekRolloverSync.prepareStatusUserDoc("user-1", seedDoc).startBackgroundRefresh, "function");
+
+  const dueAutoSync = createSync({
+    ensureFreshWeek: () => false,
+    hasStaleAccountRefreshes: () => false,
+  });
+  const autoSeed = { ...seedDoc, autoManageEnabled: true, lastAutoManageAttemptAt: 0 };
+  assert.equal(typeof dueAutoSync.prepareStatusUserDoc("user-1", autoSeed).startBackgroundRefresh, "function");
+});

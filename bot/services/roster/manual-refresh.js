@@ -57,7 +57,10 @@ function createManualRosterRefreshRunner({
    */
   async function runManualRosterRefresh(discordId, accountName, { canWrite = null } = {}) {
     const targetAccountName = String(accountName || "").trim();
-    const seedDoc = await User.findOne({ discordId });
+    const seedQuery = User.findOne({ discordId });
+    const seedDoc = await (typeof seedQuery?.select === "function"
+      ? seedQuery.select("discordId accounts").lean()
+      : seedQuery);
     if (!seedDoc) {
       return {
         status: "missing-user",
@@ -74,11 +77,14 @@ function createManualRosterRefreshRunner({
     let denied = false;
 
     await saveWithRetry(async () => {
-      if (canWrite && !(await canWrite())) {
+      const [allowed, fresh] = await Promise.all([
+        canWrite ? canWrite() : Promise.resolve(true),
+        User.findOne({ discordId }),
+      ]);
+      if (!allowed) {
         denied = true;
         return null;
       }
-      const fresh = await User.findOne({ discordId });
       if (!fresh) {
         savedDoc = null;
         return null;

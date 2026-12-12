@@ -509,6 +509,7 @@ const {
   getStatusRaidsForCharacter,
   buildPaginationRow,
   collectStaleAccountRefreshes,
+  hasStaleAccountRefreshes,
   applyStaleAccountRefreshes,
   runManualRosterRefresh,
   formatRosterRefreshCooldownRemaining,

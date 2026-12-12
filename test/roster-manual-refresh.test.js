@@ -141,3 +141,48 @@ test("a manager's roster is due for its automatic refresh after the manager cool
   assert.equal((await service.collectStaleAccountRefreshes(regularDoc)).length, 0);
   assert.deepEqual(fetched, ["Alpha"]);
 });
+
+test("runManualRosterRefresh projects seed lookup with lean and overlaps canWrite with fresh load", async () => {
+  const store = {
+    discordId: "u1",
+    accounts: [{
+      accountName: "Alpha",
+      lastRefreshedAt: 0,
+      characters: [{ id: "a", name: "Alpha", class: "Bard", itemLevel: 1700 }],
+    }],
+  };
+  const seedSelects = [];
+  let freshFindStarted = false;
+  let releaseCanWrite;
+  let findCalls = 0;
+  const User = {
+    findOne: () => {
+      findCalls += 1;
+      if (findCalls === 1) {
+        return {
+          select: (fields) => {
+            seedSelects.push(fields);
+            return { lean: async () => structuredClone(store) };
+          },
+        };
+      }
+      freshFindStarted = true;
+      const doc = structuredClone(store);
+      doc.save = async function save() {
+        const { save: _save, ...rest } = this;
+        Object.assign(store, structuredClone(rest));
+      };
+      return Promise.resolve(doc);
+    },
+  };
+  const { runManualRosterRefresh } = createRunner(User, async () => BIBLE_ROSTER);
+  const pending = runManualRosterRefresh("u1", "Alpha", {
+    canWrite: () => new Promise((resolve) => { releaseCanWrite = resolve; }),
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(freshFindStarted, true, "fresh User.findOne should overlap canWrite");
+  releaseCanWrite(true);
+  const result = await pending;
+  assert.equal(result.status, "updated");
+  assert.deepEqual(seedSelects, ["discordId accounts"]);
+});

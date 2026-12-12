@@ -39,20 +39,22 @@ function createRaidStatusSyncControls({
       : t("raid-status.sync.buttonReady", lang);
   };
 
-  async function hydrateLocalSyncResumeUrl(interactionUser) {
+  async function hydrateLocalSyncResumeUrl(interactionUser, userDoc = undefined) {
     if (!getStatusUserMeta().localSyncEnabled) return;
     // Discord link buttons are clickable by anyone who can see the message,
     // so a public reply must never hold the signed URL. localSyncEnabled
     // can flip mid-session after the privacy probe fixed the reply type.
     if (!isReplyPrivate()) return;
     try {
-      cachedLocalSyncResumeUrl = await issueLocalSyncAccessUrl({
+      const options = {
         discordId,
         lang,
         UserModel: User,
         discordUser: interactionUser,
         tokenProvider: getOrMintLocalSyncToken,
-      });
+      };
+      if (userDoc !== undefined) options.userDoc = userDoc;
+      cachedLocalSyncResumeUrl = await issueLocalSyncAccessUrl(options);
     } catch (err) {
       console.warn("[raid-status] local-sync token resolve failed:", err?.message || err);
     }
