@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { JSDOM } = require("jsdom");
 const { EmbedBuilder, AttachmentBuilder, MessageFlags } = require("discord.js");
-const { createRaidLogCapture, isAllowedRequest, inspectDamagePage, MAX_IMAGE_BYTES } = require("../bot/services/raid-log/capture");
+const { createRaidLogCapture, isAllowedRequest, inspectDamagePage, inspectTimeoutPage, MAX_IMAGE_BYTES } = require("../bot/services/raid-log/capture");
 const { readPartyMetrics } = require("../bot/services/raid-log/metrics");
 const { parsePublicLogUrl } = require("../bot/services/raid-log/source");
 const { RaidLogError } = require("../bot/services/raid-log/errors");
@@ -1393,5 +1393,64 @@ test("a deadline that passes while the browser launches still closes the browser
   for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
   assert.equal(fake.state.launches, 1);
   assert.equal(fake.state.closed, 1, "the browser launched across the deadline must be closed, not left running");
+  await capture.close();
+});
+
+test("navigation TimeoutError logs timeout_diag with substage, timings, and visible page snapshot", async () => {
+  const warnings = [];
+  const base = fakeBrowser({
+    onClick: async (name) => {
+      if (name === "Damage") {
+        throw Object.assign(new Error("locator.click: Timeout 12000ms exceeded."), { name: "TimeoutError" });
+      }
+    },
+  });
+  const launchBrowser = async (options) => {
+    const browser = await base.launchBrowser(options);
+    const origNewContext = browser.newContext.bind(browser);
+    browser.newContext = async (ctxOpts) => {
+      const ctx = await origNewContext(ctxOpts);
+      const origNewPage = ctx.newPage.bind(ctx);
+      ctx.newPage = async () => {
+        const page = await origNewPage();
+        const origEval = page.evaluate.bind(page);
+        page.evaluate = async (fn, ...args) => (
+          fn === inspectTimeoutPage
+            ? {
+                url: URL,
+                pageTitle: "Just a moment...",
+                heading: "Checking your browser",
+                readyState: "complete",
+                tableCount: 0,
+                buttons: ["Verify"],
+              }
+            : origEval(fn, ...args)
+        );
+        return page;
+      };
+      return ctx;
+    };
+    return browser;
+  };
+  const capture = createRaidLogCapture({
+    launchBrowser,
+    log: { warn: msg => warnings.push(msg), info() {} },
+  });
+
+  await assert.rejects(capture(URL), err => err.code === "timeout" && err.stage === "navigation");
+  const line = warnings.find(msg => msg.startsWith("[raid-log] timeout_diag "));
+  assert.ok(line, `expected timeout_diag log, got: ${warnings.join("\n")}`);
+  const payload = JSON.parse(line.slice("[raid-log] timeout_diag ".length));
+  assert.equal(payload.id, "S9NbBTM");
+  assert.equal(payload.stage, "navigation");
+  assert.equal(payload.substage, "damage-click");
+  assert.equal(payload.expired, false);
+  assert.equal(payload.gotoStatus, 200);
+  assert.equal(typeof payload.gotoMs, "number");
+  assert.equal(typeof payload.networkIdleMs, "number");
+  assert.equal(payload.pageTitle, "Just a moment...");
+  assert.equal(payload.heading, "Checking your browser");
+  assert.deepEqual(payload.buttons, ["Verify"]);
+  assert.match(payload.cause, /Timeout 12000ms exceeded/);
   await capture.close();
 });

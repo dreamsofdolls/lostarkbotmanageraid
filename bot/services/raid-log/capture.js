@@ -17,6 +17,29 @@ const { captureFocusedSupportParty } = require("./support-party-crop");
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_CONTEXT_NAVIGATIONS = 4;
+const TIMEOUT_DIAG_SNAPSHOT_MS = 500;
+
+/**
+ * Runs in the page on a Playwright TimeoutError to summarize what Bible
+ * actually rendered without exposing raw page HTML.
+ * @returns {{ url: string, pageTitle: string, heading: string, readyState: string, tableCount: number, buttons: string[] }}
+ */
+function inspectTimeoutPage() {
+  const trim = (value, max = 120) => String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
+  const buttons = Array.from(document.querySelectorAll('button, [role="button"]'))
+    .filter(el => el.getBoundingClientRect().height > 0)
+    .map(el => trim(el.innerText || el.getAttribute("aria-label") || "", 40))
+    .filter(Boolean)
+    .slice(0, 8);
+  return {
+    url: trim(location.href, 160),
+    pageTitle: trim(document.title, 120),
+    heading: trim(document.querySelector("h1")?.innerText || document.querySelector("h2")?.innerText || "", 120),
+    readyState: trim(document.readyState, 24),
+    tableCount: document.querySelectorAll("table").length,
+    buttons,
+  };
+}
 
 /**
  * Rejects an image Discord would refuse as an attachment.
@@ -196,9 +219,32 @@ function createRaidLogCapture({
     }
   }
 
+  async function readTimeoutPageSnapshot(resource, expired) {
+    const page = resource?.page;
+    if (expired || !page || resource.crashed || resource.closing || typeof page.evaluate !== "function") {
+      return null;
+    }
+    let timer;
+    try {
+      const evalPromise = Promise.resolve()
+        .then(() => page.evaluate(inspectTimeoutPage))
+        .catch(() => null);
+      const snapshot = await Promise.race([
+        evalPromise,
+        new Promise(resolve => {
+          timer = setTimeout(() => resolve(null), TIMEOUT_DIAG_SNAPSHOT_MS);
+          timer.unref?.();
+        }),
+      ]);
+      return snapshot && typeof snapshot === "object" && !Array.isArray(snapshot) ? snapshot : null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /**
    * Maps a capture failure to the error capturePage throws. Every result carries
-   * the stage the capture stopped in; a browser crash is logged with its diagnostics.
+   * the stage the capture stopped in; a browser crash or timeout is logged with its diagnostics.
    * @param {Error} error the failure caught in capturePage
    * @param {{ generation: number, expired: boolean, resource: object|null, request: object, diag: object, readMemoryBeforeDeadline: () => Promise<object> }} context
    * @returns {Promise<Error>} the error to throw
@@ -208,7 +254,24 @@ function createRaidLogCapture({
     // Order is behaviour: a capture closed by shutdown may also time out or crash,
     // and it still reports unavailable.
     if (generation !== closeGeneration) return typed("unavailable");
-    if (expired || error.name === "TimeoutError") return typed("timeout");
+    if (expired || error.name === "TimeoutError") {
+      const { log, view, tab } = request;
+      const pageSnapshot = await readTimeoutPageSnapshot(resource, expired);
+      logger.warn(`[raid-log] timeout_diag ${JSON.stringify({
+        id: log.id,
+        view,
+        tab,
+        stage: diag.stage,
+        substage: diag.substage || null,
+        expired,
+        gotoStatus: diag.gotoStatus ?? null,
+        gotoMs: diag.gotoMs ?? null,
+        networkIdleMs: diag.networkIdleMs ?? null,
+        ...(pageSnapshot || {}),
+        cause: error.cause?.message?.split("\n")[0] || error.message?.split("\n")[0] || "",
+      })}`);
+      return typed("timeout");
+    }
     if ((resource?.crashed && !resource.closing) || /(?:Target|Page) crashed/i.test(`${error.message} ${error.cause?.message || ""}`)) {
       const { log, view, tab, bracketed, player, supportName } = request;
       logger.warn(`[raid-log] browser_crashed ${JSON.stringify({
@@ -327,7 +390,11 @@ function createRaidLogCapture({
       run.resource.player = null;
       run.resource.navigations++;
       diag.stage = "navigation";
+      diag.substage = "goto";
+      const gotoStarted = Date.now();
       const response = await run.resource.page.goto(log.url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      diag.gotoMs = Date.now() - gotoStarted;
+      diag.gotoStatus = response?.status?.() ?? null;
       if (!response?.ok()) {
         if (response?.status() === 429) {
           throw createBibleHttpError("LostArk Bible HTTP 429", {
@@ -408,14 +475,22 @@ function createRaidLogCapture({
       if (needsNavigation) {
         // SSR controls can exist before hydration binds their events. Let
         // the initial modules and percentile requests settle before clicking.
+        diag.substage = "networkidle";
+        const idleStarted = Date.now();
         await page.waitForLoadState("networkidle", { timeout: 12_000 });
+        diag.networkIdleMs = Date.now() - idleStarted;
+        diag.substage = "damage-click";
         await bibleButton(page, "Damage").click();
+        diag.substage = "party-tables";
         await waitForPartyTables(page);
+        diag.substage = "assets";
         await page.waitForFunction(captureAssetsReady, false);
+        diag.substage = "baseline";
         run.resource.baseline = await readEvidence(inspectDamagePage);
         if (run.resource.baseline.error) throw new RaidLogError(run.resource.baseline.error);
         if (needsTeamMetrics) {
           diag.stage = "team-metrics";
+          diag.substage = null;
           run.resource.baseline.players = await collectTeamMetrics(page, run.resource.baseline.players, {
             logId: log.id, summary: run.resource.baseline.summary, log: logger, bracketed,
           });
@@ -424,6 +499,7 @@ function createRaidLogCapture({
         } else {
           run.resource.hasTeamMetrics = false;
         }
+        diag.substage = null;
       }
       // Detail builds thousands of chart/skill nodes. Reclaim the previous
       // view's temporary allocations before starting another render.
@@ -585,4 +661,4 @@ function createRaidLogCapture({
   return captureRaidLog;
 }
 
-module.exports = { createRaidLogCapture, isAllowedRequest, inspectDamagePage, MAX_IMAGE_BYTES };
+module.exports = { createRaidLogCapture, isAllowedRequest, inspectDamagePage, inspectTimeoutPage, MAX_IMAGE_BYTES };
