@@ -83,6 +83,8 @@ test("a failed character is a card in its own roster, and two rosters get header
 
   assert.equal(embed.color, UI.colors.progress);
   assert.ok(embed.title.startsWith(UI.icons.warn));
+  assert.match(embed.description, new RegExp(UI.icons.warn));
+  assert.match(embed.description, /\*\*3\*\*/);
   assert.deepEqual(names.filter((name) => name.startsWith(UI.icons.folder)),
     [`${UI.icons.folder} Clauseduk (1)`, `${UI.icons.folder} Ainslinn (2)`]);
   assert.equal(kanna.value, `${UI.icons.warn} _${label("publicLogOff")}_`);

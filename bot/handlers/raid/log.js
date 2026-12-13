@@ -167,14 +167,18 @@ function createRaidLogCommand({
     }
   }
 
-  async function selectCharacter(interaction, state, action) {
-    if (action === "search") return interaction.showModal(buildLogSearchModal(state));
-    if (action === "recent_open") {
+  const pickerActions = {
+    search: (interaction, state) => interaction.showModal(buildLogSearchModal(state)),
+    recent_open: (interaction, state) => {
       // The button is on the picker only when there are saved characters.
       if (!state.choices.length) throw new RaidLogError("invalid_selection");
       return showRecent(interaction, state, false);
-    }
-    if (action === "submit") return openLog(interaction, state, interaction.fields.getTextInputValue("character"));
+    },
+    submit: (interaction, state) => openLog(interaction, state, interaction.fields.getTextInputValue("character")),
+  };
+
+  async function selectCharacter(interaction, state, action) {
+    if (Object.hasOwn(pickerActions, action)) return pickerActions[action](interaction, state);
     const value = interaction.values?.[0];
     requireOption(pickerOptions(state), value);
     const step = PAGE_STEPS.get(value);

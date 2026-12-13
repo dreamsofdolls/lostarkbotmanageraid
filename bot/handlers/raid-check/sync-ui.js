@@ -78,6 +78,24 @@ function syncReportOutcome({ syncedCount, failedCount, skippedCount }) {
  *   handleRaidCheckSyncClick: Function,
  * }}
  */
+const SYNC_STATUS_BUCKET = Object.freeze({
+  "synced-with-delta": "synced",
+  "synced-no-delta": "synced",
+  "local-sync-active": "skipped",
+  "missing-roster": "skipped",
+  "missing-user": "skipped",
+});
+
+function resolveCommitSyncBucket(committed, hasOnlyPrivateLogErrors) {
+  const status = committed?.status;
+  if (status === "all-chars-failed") {
+    return hasOnlyPrivateLogErrors(committed.report) ? "skipped" : "failed";
+  }
+  return status && Object.hasOwn(SYNC_STATUS_BUCKET, status)
+    ? SYNC_STATUS_BUCKET[status]
+    : "attemptedOnly";
+}
+
 function createSyncUi({
   EmbedBuilder,
   MessageFlags,
@@ -191,6 +209,12 @@ function createSyncUi({
     let attemptedOnlyCount = 0;
     let skippedCount = 0;
     let failedCount = 0;
+    const bumpSyncCounter = {
+      synced: () => { syncedCount += 1; },
+      skipped: () => { skippedCount += 1; },
+      failed: () => { failedCount += 1; },
+      attemptedOnly: () => { attemptedOnlyCount += 1; },
+    };
     const reportsWithNewGates = new Map();
 
     const syncStarted = Date.now();
@@ -230,26 +254,7 @@ function createSyncUi({
               collected,
               { requireRoster: true }
             );
-            switch (committed?.status) {
-              case "synced-with-delta":
-              case "synced-no-delta":
-                syncedCount += 1;
-                break;
-              case "all-chars-failed":
-                if (hasOnlyPrivateLogErrors(committed.report)) {
-                  skippedCount += 1;
-                } else {
-                  failedCount += 1;
-                }
-                break;
-              case "local-sync-active":
-              case "missing-roster":
-              case "missing-user":
-                skippedCount += 1;
-                break;
-              default:
-                attemptedOnlyCount += 1;
-            }
+            bumpSyncCounter[resolveCommitSyncBucket(committed, hasOnlyPrivateLogErrors)]();
 
             if (getAppliedAutoManageEntries(committed?.report).length > 0) {
               reportsWithNewGates.set(discordId, { report: committed.report, userDoc: committed.snapshot });

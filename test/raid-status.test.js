@@ -594,6 +594,55 @@ test("buildAccountPageEmbed: a long roster keeps a field for the sync outcome li
   assert.ok(fields.at(-1).value.startsWith(UI.icons.warn));
 });
 
+test("buildAccountPageEmbed renders every piggyback outcome icon and roster progress icon", () => {
+  const account = { accountName: "Alpha", characters: [{ name: "Hero", class: "Bard", itemLevel: 1700 }], lastRefreshedAt: 0 };
+  const progressCases = [
+    [[], UI.icons.lock],
+    [[{ isCompleted: true, completedGateKeys: ["G1", "G2"], gateKeys: ["G1", "G2"] }], UI.icons.done],
+    [
+      [
+        { isCompleted: true, completedGateKeys: ["G1", "G2"], gateKeys: ["G1", "G2"] },
+        { isCompleted: false, completedGateKeys: [], gateKeys: ["G1", "G2"] },
+      ],
+      UI.icons.partial,
+    ],
+    [[{ isCompleted: false, completedGateKeys: ["G1"], gateKeys: ["G1", "G2"] }], UI.icons.partial],
+    [[{ isCompleted: false, completedGateKeys: [], gateKeys: ["G1", "G2"] }], UI.icons.pending],
+  ];
+  for (const [raids, icon] of progressCases) {
+    const embed = buildAccountPageEmbed(
+      account, 0, 1, { progress: { completed: 0, partial: 0, total: raids.length }, characters: 1 },
+      () => raids
+    );
+    assert.equal(embed.toJSON().title, `${icon} Alpha`);
+  }
+
+  const outcomePrefixes = [
+    [{ outcome: "applied", newGatesApplied: 2 }, UI.icons.reset],
+    [{ outcome: "synced-no-new" }, UI.icons.done],
+    [{ outcome: "timeout" }, "⏳"],
+    [{ outcome: "failed" }, UI.icons.warn],
+  ];
+  for (const [piggybackOutcome, prefix] of outcomePrefixes) {
+    const embed = buildAccountPageEmbed(
+      account, 0, 1, { progress: { completed: 0, partial: 0, total: 1 }, characters: 1 }, NOOP_GET_RAIDS_FOR,
+      { piggybackOutcome }
+    );
+    const values = (embed.toJSON().fields || []).map((field) => field.value);
+    assert.ok(values.some((v) => v.startsWith(prefix)), `expected field starting with ${prefix} for ${piggybackOutcome.outcome}`);
+  }
+  const baseFields = (buildAccountPageEmbed(
+    account, 0, 1, { progress: { completed: 0, partial: 0, total: 1 }, characters: 1 }, NOOP_GET_RAIDS_FOR
+  ).toJSON().fields || []).length;
+  for (const silentOutcome of ["cooldown", "not-applicable", "constructor"]) {
+    const embed = buildAccountPageEmbed(
+      account, 0, 1, { progress: { completed: 0, partial: 0, total: 1 }, characters: 1 }, NOOP_GET_RAIDS_FOR,
+      { piggybackOutcome: { outcome: silentOutcome } }
+    );
+    assert.equal((embed.toJSON().fields || []).length, baseFields, `expected no outcome field for ${silentOutcome}`);
+  }
+});
+
 test("buildAccountPageEmbed: title keeps one progress icon for Manager and regular rosters", () => {
   const account = { accountName: "Alpha", characters: [], lastRefreshedAt: 0 };
   for (const discordId of ["test-manager", "regular-user"]) {

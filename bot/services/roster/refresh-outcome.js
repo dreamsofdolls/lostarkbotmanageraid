@@ -10,10 +10,17 @@ const { tPick } = require("../i18n");
  * @param {{status?: string}|null} result - runManualRosterRefresh's result
  * @returns {"updated"|"noUpdate"|"missing"}
  */
+const REFRESH_OUTCOME_BY_STATUS = Object.freeze({
+  updated: "updated",
+  attempted: "noUpdate",
+  skipped: "noUpdate",
+});
+
 function rosterRefreshOutcome(result) {
-  if (result?.status === "updated") return "updated";
-  if (result?.status === "attempted" || result?.status === "skipped") return "noUpdate";
-  return "missing";
+  const status = result?.status;
+  return status && Object.hasOwn(REFRESH_OUTCOME_BY_STATUS, status)
+    ? REFRESH_OUTCOME_BY_STATUS[status]
+    : "missing";
 }
 
 /**

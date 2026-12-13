@@ -207,31 +207,27 @@ function createRaidStatusView(deps) {
   //
   // Public wording is owned by the locale packs. This function only maps
   // sync outcomes to translation keys.
+  const PIGGYBACK_OUTCOME_LINES = Object.freeze({
+    applied: (piggybackOutcome, lang) => `${UI.icons.reset} ${tPick("raid-status.piggyback.applied", lang, { n: piggybackOutcome.newGatesApplied || 0 })}`,
+    "synced-no-new": (_piggybackOutcome, lang) => `${UI.icons.done} ${tPick("raid-status.piggyback.syncedNoNew", lang)}`,
+    timeout: (_piggybackOutcome, lang) => `⏳ ${t("raid-status.piggyback.timeout", lang)}`,
+    failed: (_piggybackOutcome, lang) => `${UI.icons.warn} ${t("raid-status.piggyback.failed", lang)}`,
+  });
+
   function buildPiggybackOutcomeLine(piggybackOutcome, lang) {
-    if (!piggybackOutcome) return null;
-    switch (piggybackOutcome.outcome) {
-      case "applied": {
-        const n = piggybackOutcome.newGatesApplied || 0;
-        return `${UI.icons.reset} ${tPick("raid-status.piggyback.applied", lang, { n })}`;
-      }
-      case "synced-no-new":
-        return `${UI.icons.done} ${tPick("raid-status.piggyback.syncedNoNew", lang)}`;
-      case "timeout":
-        return `⏳ ${t("raid-status.piggyback.timeout", lang)}`;
-      case "failed":
-        return `${UI.icons.warn} ${t("raid-status.piggyback.failed", lang)}`;
-      case "cooldown":
-      case "not-applicable":
-      default:
-        return null;
-    }
+    const outcome = piggybackOutcome?.outcome;
+    if (!outcome || !Object.hasOwn(PIGGYBACK_OUTCOME_LINES, outcome)) return null;
+    return PIGGYBACK_OUTCOME_LINES[outcome](piggybackOutcome, lang);
   }
 
+  const PROGRESS_ICON_RULES = Object.freeze([
+    { matches: (progress) => progress.total === 0, icon: UI.icons.lock },
+    { matches: (progress) => progress.completed === progress.total, icon: UI.icons.done },
+    { matches: (progress) => progress.completed + progress.partial > 0, icon: UI.icons.partial },
+  ]);
+
   function resolveProgressIcon(progress) {
-    if (progress.total === 0) return UI.icons.lock;
-    if (progress.completed === progress.total) return UI.icons.done;
-    if (progress.completed + progress.partial > 0) return UI.icons.partial;
-    return UI.icons.pending;
+    return PROGRESS_ICON_RULES.find((rule) => rule.matches(progress))?.icon || UI.icons.pending;
   }
 
   function summarizeAccountProgress(characters, getProgressRaidsFor) {

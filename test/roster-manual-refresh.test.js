@@ -186,3 +186,18 @@ test("runManualRosterRefresh projects seed lookup with lean and overlaps canWrit
   assert.equal(result.status, "updated");
   assert.deepEqual(seedSelects, ["discordId accounts"]);
 });
+
+test("buildRosterRefreshNotice maps every refresh status to its notice bucket safely", () => {
+  const { buildRosterRefreshNotice } = require("../bot/services/roster/refresh-outcome");
+  const notices = {
+    updated: { kind: "done", title: "raid-status.embed.title", description: "raid-status.embed.title" },
+    noUpdate: { kind: "empty", title: "raid-status.embed.title", description: "raid-status.embed.title" },
+    missing: { kind: "input", title: "raid-status.embed.title", description: "raid-status.embed.title" },
+  };
+  assert.equal(buildRosterRefreshNotice({ status: "updated" }, "en", notices).kind, "done");
+  assert.equal(buildRosterRefreshNotice({ status: "attempted" }, "en", notices).kind, "empty");
+  assert.equal(buildRosterRefreshNotice({ status: "skipped" }, "en", notices).kind, "empty");
+  assert.equal(buildRosterRefreshNotice({ status: "missing-roster" }, "en", notices).kind, "input");
+  assert.equal(buildRosterRefreshNotice({ status: "constructor" }, "en", notices).kind, "input");
+  assert.equal(buildRosterRefreshNotice(null, "en", notices).kind, "input");
+});

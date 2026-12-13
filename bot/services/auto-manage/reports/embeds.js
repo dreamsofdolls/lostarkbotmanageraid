@@ -129,29 +129,33 @@ function createAutoManageReportEmbeds({
     return { key: "noNew", icon: UI.icons.info, color: UI.colors.neutral, failed };
   }
 
+  const OUTCOME_DESCRIPTIONS = Object.freeze({
+    applied: (_outcome, _perChar, appliedTotal, lang) => (
+      t("raid-auto-manage.syncReport.descriptionApplied", lang, { n: appliedTotal })
+    ),
+    appliedWithFails: (outcome, _perChar, appliedTotal, lang) => [
+      t("raid-auto-manage.syncReport.descriptionApplied", lang, { n: appliedTotal }),
+      t("raid-auto-manage.syncReport.descriptionAppliedFailsTail", lang, {
+        warnIcon: UI.icons.warn,
+        n: outcome.failed,
+      }),
+    ].join("\n"),
+    noNewWithFails: (outcome, perChar, _appliedTotal, lang) => (
+      t("raid-auto-manage.syncReport.descriptionNoNewWithFails", lang, {
+        warnIcon: UI.icons.warn,
+        failed: outcome.failed,
+        total: perChar.length,
+      })
+    ),
+    allFailed: (outcome, _perChar, _appliedTotal, lang) => (
+      t("raid-auto-manage.syncReport.descriptionAllFailed", lang, { n: outcome.failed })
+    ),
+  });
+
   function describeOutcome(outcome, perChar, appliedTotal, lang) {
-    switch (outcome.key) {
-      case "applied":
-        return t("raid-auto-manage.syncReport.descriptionApplied", lang, { n: appliedTotal });
-      case "appliedWithFails":
-        return [
-          t("raid-auto-manage.syncReport.descriptionApplied", lang, { n: appliedTotal }),
-          t("raid-auto-manage.syncReport.descriptionAppliedFailsTail", lang, {
-            warnIcon: UI.icons.warn,
-            n: outcome.failed,
-          }),
-        ].join("\n");
-      case "noNewWithFails":
-        return t("raid-auto-manage.syncReport.descriptionNoNewWithFails", lang, {
-          warnIcon: UI.icons.warn,
-          failed: outcome.failed,
-          total: perChar.length,
-        });
-      case "allFailed":
-        return t("raid-auto-manage.syncReport.descriptionAllFailed", lang, { n: outcome.failed });
-      default:
-        return t("raid-auto-manage.syncReport.descriptionNoNew", lang);
-    }
+    return Object.hasOwn(OUTCOME_DESCRIPTIONS, outcome.key)
+      ? OUTCOME_DESCRIPTIONS[outcome.key](outcome, perChar, appliedTotal, lang)
+      : t("raid-auto-manage.syncReport.descriptionNoNew", lang);
   }
 
   function formatFailureRow(failure) {

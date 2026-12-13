@@ -343,7 +343,10 @@ test("sync report adds a counter field only when that outcome happened", async (
           status: "all-chars-failed",
           report: { perChar: [{ error: failedCharErrors[discordId], applied: [] }] },
         }
-      : { status: "synced-no-delta", report: { perChar: [] } },
+      : {
+          status: discordId === "synced-a" ? "synced-with-delta" : "synced-no-delta",
+          report: { perChar: [] },
+        },
     isPublicLogDisabledError: error => /logs\s*not\s*enabled/i.test(String(error)),
     raidCheckSyncLimiter: { run: fn => fn() }, discordUserLimiter: { run: fn => fn() },
   });
