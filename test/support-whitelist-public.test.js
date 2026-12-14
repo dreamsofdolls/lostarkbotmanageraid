@@ -1244,4 +1244,55 @@ test("review follow-ups: 35d stored expiresAt, maxPages=5 cap, weekly cursor ski
   assert.equal(bibleRequests.length, 1);
   assert.equal(bibleRequests[0].className, "Paladin", "reads character.class before stale className");
   assert.equal(wiredModels.LookbackCursorModel._docs.has("wired-member"), false, "default fetcher 429 aborts without stamping cursor");
+
+  // 5. In-loop encounter rate_limited abort inside lookback loop must NOT stamp weekly cursor (pins :339 guard).
+  const loopModels = createInMemoryMongoModels();
+  const loopStore = createPublicSupportStateStore({ ...loopModels, nowFn: () => nowMs });
+  let loopLookbackCalls = 0;
+  let encounterRateLimited = true;
+  const loopRunner = createPublicSupportWhitelistRunner({
+    forwarder: {
+      isConfigured: () => true,
+      fetchConfigEnabled: async () => true,
+      forwardCandidates: async () => ({
+        forwarded: true, enabled: true, proposedCount: 0, passProposedCount: 0, nearProposedCount: 0, totalProposedCount: 0, results: [],
+      }),
+    },
+    encounterClient: {
+      fetchEncounterInfo: async (id) => (encounterRateLimited
+        ? { ok: false, kind: "rate_limited", message: "HTTP 429" }
+        : { ok: true, encounterId: id, encounterInfo: makeBardEncounterInfo(), bytes: 100 }),
+    },
+    stateStore: loopStore,
+    resolveRaidGate: getRaidGateForBoss,
+    fetchLookbackLogs: async () => {
+      loopLookbackCalls += 1;
+      return [{
+        logs: [{ id: "inLoopEnc", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: prevWeekMs, isBus: false }],
+      }];
+    },
+    encounterSpacingMs: 0,
+    waitFn: async () => {},
+    nowFn: () => nowMs,
+    log: { log: () => {}, warn: () => {} },
+  });
+
+  const inLoopAborted = await loopRunner.handleAutoManageCollected({
+    discordId: "loop-member",
+    weekResetStart: weekResetMs,
+    collected: [{ logs: [] }],
+  });
+  assert.equal(inLoopAborted.abortedReason, "rate_limited");
+  assert.equal(loopLookbackCalls, 1);
+  assert.equal(await loopStore.hasCompletedLookbackForWeek("loop-member", "2026-12-09"), false, "in-loop 429 abort must not stamp weekly cursor");
+
+  // Next sync retries lookback cleanly and stamps the cursor once it succeeds.
+  encounterRateLimited = false;
+  await loopRunner.handleAutoManageCollected({
+    discordId: "loop-member",
+    weekResetStart: weekResetMs,
+    collected: [{ logs: [] }],
+  });
+  assert.equal(loopLookbackCalls, 2);
+  assert.equal(await loopStore.hasCompletedLookbackForWeek("loop-member", "2026-12-09"), true);
 });
