@@ -5,10 +5,10 @@
  *
  * Enforces all Spec Section 13.5 guards:
  *   1. Cached LoaLogs `/config` enabled check (zero Bible fetches when OFF)
- *   2. Guild-wide MongoDB seen-encounter dedupe (14-day TTL, terminal only)
+ *   2. Guild-wide MongoDB seen-encounter dedupe (35-day TTL, terminal only)
  *   3. Single-flight per process + max 12 encounters/pass + 1500ms spacing
  *   4. Immediate pass abort on HTTP 429 or HTTP 403/Cloudflare challenge
- *   5. Separate MongoDB-persisted global VN-day cap (24 proposals/day)
+ *   5. Separate MongoDB-persisted global VN-day pass cap (24/day) and monthly lookback cap (2/month)
  */
 
 "use strict";
@@ -524,6 +524,7 @@ function createDefaultLookbackLogFetcher({
   User,
   bibleLimiter,
   fetchImpl = fetch,
+  requestGapMs = DEFAULT_ENCOUNTER_SPACING_MS,
   waitFn = sleep,
   log = console,
 }) {
@@ -546,9 +547,10 @@ function createDefaultLookbackLogFetcher({
             serial,
             cid,
             rid,
-            className: character?.className || character?.class || "",
+            className: character?.class || character?.className || "",
             sinceMs,
             maxPages,
+            requestGapMs,
             waitFn,
           });
           if (Array.isArray(logs) && logs.length > 0) {
@@ -634,7 +636,7 @@ function createPublicSupportWhitelistWiring({
     : null;
   const resolvedFetchLookbackLogs = fetchLookbackLogs !== undefined
     ? fetchLookbackLogs
-    : createDefaultLookbackLogFetcher({ User, bibleLimiter, fetchImpl, waitFn, log });
+    : createDefaultLookbackLogFetcher({ User, bibleLimiter, fetchImpl, requestGapMs: encounterSpacingMs, waitFn, log });
   return createPublicSupportWhitelistRunner({
     forwarder,
     encounterClient,

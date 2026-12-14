@@ -151,7 +151,8 @@ test("rejects plaintext http for remote hosts and enforces per-user daily propos
   assert.equal(first.forwarded, true);
   assert.equal(first.passProposedCount, 2);
   assert.equal(first.nearProposedCount, 0);
-  assert.equal(first.capReached, true);
+  assert.equal(first.passCapReached, true);
+  assert.equal(first.capReached, false, "R2: chunking continues while near-miss budget may remain");
   assert.equal(fetchCalls, 1);
 
   // R2: once 2/2 passes are used, still forward with maxProposals: 0 so near-misses keep their own budget.
@@ -160,7 +161,8 @@ test("rejects plaintext http for remote hosts and enforces per-user daily propos
     candidates: [{ support: { name: "SupC" } }],
   });
   assert.equal(atCap.forwarded, true);
-  assert.equal(atCap.capReached, true);
+  assert.equal(atCap.passCapReached, true);
+  assert.equal(atCap.capReached, false);
   assert.equal(atCap.passProposedCount, 0);
   assert.equal(atCap.nearProposedCount, 1);
   assert.equal(fetchCalls, 2);
@@ -177,7 +179,59 @@ test("rejects plaintext http for remote hosts and enforces per-user daily propos
   assert.equal(sentBodies[2].maxProposals, 2);
   assert.equal(nextDay.passProposedCount, 0);
   assert.equal(nextDay.nearProposedCount, 1);
-  assert.equal(nextDay.capReached, false, "near-miss proposals must never consume the per-user pass cap");
+  assert.equal(nextDay.passCapReached, false, "near-miss proposals must never consume the per-user pass cap");
+  assert.equal(nextDay.capReached, false);
+});
+
+test("forwarder keeps capReached false past pass cap until near-miss budget exhausts, and two near proposals never touch pass cap of 1", async () => {
+  const sentBodies = [];
+  let callIndex = 0;
+  const forwarder = createSupportWhitelistForwarder({
+    User: fakeUserModel([]),
+    baseUrl: "https://loalogs.example",
+    secret: "shared-secret-value-1234567890",
+    maxPerUserPerDay: 1,
+    fetchImpl: async (_url, opts) => {
+      callIndex += 1;
+      sentBodies.push(JSON.parse(opts.body));
+      const payloads = [
+        // Call 1: 2 near-miss proposals must NOT decrement maxPerUserPerDay=1!
+        { ok: true, enabled: true, passProposedCount: 0, nearProposedCount: 2, results: [{ status: "proposed", tier: "near" }, { status: "proposed", tier: "near" }] },
+        // Call 2: 1 pass exhausts pass cap, near budget still open -> capReached stays false.
+        { ok: true, enabled: true, passProposedCount: 1, nearProposedCount: 0, results: [{ status: "proposed", tier: "pass" }] },
+        // Call 3: pass cap exhausted AND near_miss_budget_exhausted -> capReached becomes true!
+        { ok: true, enabled: true, passProposedCount: 0, nearProposedCount: 0, results: [{ status: "deferred", reason: "near_miss_budget_exhausted" }] },
+      ];
+      return new Response(JSON.stringify(payloads[callIndex - 1]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  });
+
+  const nearOnly = await forwarder.forwardCandidates({
+    reportedByDiscordId: "u-1",
+    candidates: [{ support: { name: "N1" } }, { support: { name: "N2" } }],
+  });
+  assert.equal(sentBodies[0].maxProposals, 1);
+  assert.equal(nearOnly.passCapReached, false);
+  assert.equal(nearOnly.capReached, false);
+
+  const hitPassCap = await forwarder.forwardCandidates({
+    reportedByDiscordId: "u-1",
+    candidates: [{ support: { name: "P1" } }],
+  });
+  assert.equal(sentBodies[1].maxProposals, 1, "two prior near-miss proposals must leave pass cap at 1");
+  assert.equal(hitPassCap.passCapReached, true);
+  assert.equal(hitPassCap.capReached, false, "chunk loop keeps forwarding while near-miss slots may remain");
+
+  const bothExhausted = await forwarder.forwardCandidates({
+    reportedByDiscordId: "u-1",
+    candidates: [{ support: { name: "N3" } }],
+  });
+  assert.equal(sentBodies[2].maxProposals, 0);
+  assert.equal(bothExhausted.passCapReached, true);
+  assert.equal(bothExhausted.capReached, true, "both pass and near-miss caps exhausted stops chunking");
 });
 
 test("forwarder forwards isHistorical and maxHistoricalProposals and separates pass vs near counts (G5/R2)", async () => {
@@ -216,7 +270,7 @@ test("forwarder forwards isHistorical and maxHistoricalProposals and separates p
   assert.equal(out.totalProposedCount, 2);
   assert.equal(sentBodies[0].isHistorical, true);
   assert.equal(sentBodies[0].maxHistoricalProposals, 2);
-  assert.equal(sentBodies[0].maxProposals, undefined);
+  assert.equal(sentBodies[0].maxProposals, 0);
 });
 
 test("forwarder sends remaining daily budget as maxProposals to LoaLogs", async () => {
@@ -487,7 +541,8 @@ test("forwarder and public state store roll daily caps at Vietnam midnight (17:0
     candidates: [{ support: { name: "SupB" } }],
   });
   assert.equal(atCap.forwarded, true);
-  assert.equal(atCap.capReached, true);
+  assert.equal(atCap.passCapReached, true);
+  assert.equal(atCap.capReached, false);
   assert.equal(sentBodies[1].maxProposals, 0);
 
   // 17:01 UTC is still 2026-12-06 UTC, but 00:01 Vietnam time on 2026-12-07.

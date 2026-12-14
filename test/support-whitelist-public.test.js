@@ -1058,3 +1058,190 @@ test("G5/G7/R2/R3: near-miss skips 24/day pass cap, deferred stays unseen, and w
   });
   assert.equal(lookbackFetches, 1, "R3: monthly remaining 0 checked BEFORE any Bible paging");
 });
+
+test("review follow-ups: 35d stored expiresAt, maxPages=5 cap, weekly cursor skips repeat, 429 aborts without stamping cursor, mixed pass+near counts 1 pass, and default fetcher reads User.class", async () => {
+  const weekResetMs = Date.UTC(2026, 11, 9, 10, 0, 0);
+  const nowMs = Date.UTC(2026, 11, 14, 12, 0, 0);
+  const prevWeekMs = Date.UTC(2026, 11, 5, 12, 0, 0);
+  const models = createInMemoryMongoModels();
+  const stateStore = createPublicSupportStateStore({ ...models, nowFn: () => nowMs });
+
+  // 1. Stored seen-encounter expiresAt is 35 days from nowMs.
+  await stateStore.markEncounterSeen("ttlCheck", "forwarded");
+  assert.equal(
+    models.SeenEncounterModel._docs.get("ttlCheck").expiresAt.getTime(),
+    nowMs + 35 * 24 * 60 * 60 * 1000,
+  );
+
+  // 2. fetchBibleLogsSince stops strictly at maxPages=5 even when all pages stay within sinceMs.
+  const maxPagesFetched = [];
+  const capClient = createBibleClient({
+    bibleLimiter: new BibleRequestLimiter(2),
+    fetchImpl: async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      maxPagesFetched.push(body.page);
+      const logs = Array.from({ length: 25 }, (_, i) => ({
+        id: `mp-${body.page}-${i}`,
+        timestamp: nowMs - ((body.page - 1) * 25 + i) * 60_000,
+      }));
+      return new Response(JSON.stringify(logs), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  });
+  await capClient.fetchBibleLogsSince({
+    serial: "sn1",
+    cid: "1",
+    rid: "2",
+    className: "Paladin",
+    sinceMs: nowMs - 30 * 24 * 60 * 60 * 1000,
+    maxPages: 5,
+  });
+  assert.deepEqual(maxPagesFetched, [1, 2, 3, 4, 5]);
+
+  // 3. Weekly cursor skips repeat same-week lookback while monthly budget > 0; 429 abort does NOT stamp cursor;
+  //    mixed pass+near current-week result increments daily public budget by 1 pass only.
+  const lookbackArgs = [];
+  let shouldThrow429 = true;
+  const runner = createPublicSupportWhitelistRunner({
+    forwarder: {
+      isConfigured: () => true,
+      fetchConfigEnabled: async () => true,
+      forwardCandidates: async () => ({
+        forwarded: true,
+        enabled: true,
+        proposedCount: 1,
+        passProposedCount: 1,
+        nearProposedCount: 1,
+        totalProposedCount: 2,
+        results: [
+          { status: "proposed", tier: "pass" },
+          { status: "proposed", tier: "near" },
+        ],
+      }),
+    },
+    encounterClient: {
+      fetchEncounterInfo: async (id) => ({ ok: true, encounterId: id, encounterInfo: makeBardEncounterInfo(), bytes: 100 }),
+    },
+    stateStore,
+    resolveRaidGate: getRaidGateForBoss,
+    fetchLookbackLogs: async (args) => {
+      lookbackArgs.push(args);
+      if (shouldThrow429) {
+        const err = new Error("Bible logs API returned HTTP 429");
+        err.status = 429;
+        throw err;
+      }
+      return [{ logs: [] }];
+    },
+    encounterSpacingMs: 0,
+    waitFn: async () => {},
+    nowFn: () => nowMs,
+    log: { log: () => {}, warn: () => {} },
+  });
+
+  // First sync: mixed pass+near current-week encounter + 429 on lookback -> daily budget +1 only, cursor NOT stamped.
+  await runner.handleAutoManageCollected({
+    discordId: "member-cursor",
+    weekResetStart: weekResetMs,
+    collected: [{
+      logs: [{ id: "mixedEnc", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: nowMs, isBus: false }],
+    }],
+  });
+  assert.equal((await stateStore.getPublicDailyBudget()).used, 1, "mixed pass+near counts only 1 pass into 24/day cap");
+  assert.equal(lookbackArgs.length, 1);
+  assert.equal(lookbackArgs[0].maxPages, 5);
+  assert.equal(lookbackArgs[0].sinceMs, nowMs - 30 * 24 * 60 * 60 * 1000);
+  assert.equal(await stateStore.hasCompletedLookbackForWeek("member-cursor", "2026-12-09"), false, "429 abort must not stamp weekly cursor");
+
+  // Second sync: 429 cleared -> lookback retries and stamps cursor.
+  shouldThrow429 = false;
+  await runner.handleAutoManageCollected({
+    discordId: "member-cursor",
+    weekResetStart: weekResetMs,
+    collected: [{ logs: [] }],
+  });
+  assert.equal(lookbackArgs.length, 2);
+  assert.equal(await stateStore.hasCompletedLookbackForWeek("member-cursor", "2026-12-09"), true);
+
+  // Third sync in same week (monthly budget still 2/2 remaining) -> ZERO lookback fetches!
+  await runner.handleAutoManageCollected({
+    discordId: "member-cursor",
+    weekResetStart: weekResetMs,
+    collected: [{ logs: [] }],
+  });
+  assert.equal(lookbackArgs.length, 2, "weekly cursor suppresses repeat same-week lookback");
+
+  // 4. Default lookback fetcher in createPublicSupportWhitelistWiring reads User.class first, sends maxPages=5, and rethrows 429.
+  const bibleRequests = [];
+  let failWith429 = false;
+  const FakeUser = {
+    find: () => ({ select: () => ({ lean: async () => [] }) }),
+    findOne: () => ({
+      select: () => ({
+        lean: async () => ({
+          accounts: [{
+            characters: [{
+              bibleSerial: "sn-user",
+              bibleCid: 42,
+              bibleRid: 99,
+              class: "Paladin",
+              className: "StaleClass",
+            }],
+          }],
+        }),
+      }),
+    }),
+  };
+  const wiredModels = createInMemoryMongoModels();
+  const wiredRunner = createPublicSupportWhitelistWiring({
+    User: FakeUser,
+    bibleLimiter: new BibleRequestLimiter(2),
+    resolveRaidGate: getRaidGateForBoss,
+    env: {
+      LOALOGS_AUTO_WHITELIST_URL: "https://loalogs.example",
+      INTERNAL_API_SECRET: "shared-secret-value-1234567890",
+    },
+    fetchImpl: async (url, opts) => {
+      if (String(url).includes("/config")) {
+        return new Response(JSON.stringify({ ok: true, enabled: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (String(url).includes("/api/character/logs")) {
+        bibleRequests.push(JSON.parse(opts.body));
+        if (failWith429) {
+          return new Response("rate limited", { status: 429 });
+        }
+        return new Response(JSON.stringify([
+          { id: "oldFromDefault", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: prevWeekMs, isBus: false },
+        ]), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ ok: true, enabled: true, results: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    SeenEncounterModel: wiredModels.SeenEncounterModel,
+    DailyBudgetModel: wiredModels.DailyBudgetModel,
+    MonthlyLookbackBudgetModel: wiredModels.MonthlyLookbackBudgetModel,
+    LookbackCursorModel: wiredModels.LookbackCursorModel,
+    encounterSpacingMs: 0,
+    waitFn: async () => {},
+    nowFn: () => nowMs,
+    log: { log: () => {}, warn: () => {} },
+  });
+
+  failWith429 = true;
+  const abortedRun = await wiredRunner.handleAutoManageCollected({
+    discordId: "wired-member",
+    weekResetStart: weekResetMs,
+    collected: [{ logs: [] }],
+  });
+  assert.equal(abortedRun.abortedReason, "rate_limited");
+  assert.equal(bibleRequests.length, 1);
+  assert.equal(bibleRequests[0].className, "Paladin", "reads character.class before stale className");
+  assert.equal(wiredModels.LookbackCursorModel._docs.has("wired-member"), false, "default fetcher 429 aborts without stamping cursor");
+});

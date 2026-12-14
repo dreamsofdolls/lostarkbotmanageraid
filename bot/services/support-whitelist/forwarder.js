@@ -235,6 +235,7 @@ function createSupportWhitelistForwarder({
     // still submit both G1 and G2 of one raid clear.
     const batch = kept.slice(0, 64);
     const hasHistoricalCap = Number.isInteger(maxHistoricalProposals) && maxHistoricalProposals >= 0;
+    const hasIntegerPassBudget = Number.isInteger(budget) && budget >= 0;
 
     try {
       const res = await fetchImpl(`${resolvedBaseUrl}/internal/whitelist-sup-auto/evaluate`, {
@@ -247,9 +248,9 @@ function createSupportWhitelistForwarder({
           source: source === "public" ? "public" : "local",
           weekKey: String(weekKey || ""),
           reportedByDiscordId: reporterId,
-          ...(useHistorical ? { isHistorical: true } : {}),
+          ...(useHistorical ? { isHistorical: true, maxProposals: 0 } : {}),
           ...(hasHistoricalCap ? { maxHistoricalProposals } : {}),
-          ...(!useHistorical && Number.isFinite(budget) ? { maxProposals: budget } : {}),
+          ...(!useHistorical && hasIntegerPassBudget ? { maxProposals: budget } : {}),
           candidates: batch,
         }),
         signal: AbortSignal.timeout(timeoutMs),
@@ -282,6 +283,12 @@ function createSupportWhitelistForwarder({
       if (!useOverride && !useHistorical) {
         recordDailyUsage(reporterId, dayKey, passProposedCount);
       }
+      const passCapReached = useHistorical
+        ? (hasHistoricalCap && totalProposedCount >= maxHistoricalProposals)
+        : (useOverride
+            ? passProposedCount >= budget
+            : remainingDailyBudget(reporterId, dayKey) <= 0);
+      const nearMissBudgetExhausted = results.some((entry) => entry?.reason === "near_miss_budget_exhausted");
       return {
         forwarded: true,
         skippedGuildMembers,
@@ -290,11 +297,10 @@ function createSupportWhitelistForwarder({
         passProposedCount,
         nearProposedCount,
         totalProposedCount,
-        capReached: useHistorical
-          ? (hasHistoricalCap && totalProposedCount >= maxHistoricalProposals)
-          : (useOverride
-              ? passProposedCount >= budget
-              : remainingDailyBudget(reporterId, dayKey) <= 0),
+        passCapReached,
+        // Stop Local Reader chunking only when LoaLogs is off or neither pass nor near-miss budget can accept more.
+        capReached: data?.enabled === false
+          || (useHistorical ? passCapReached : (passCapReached && nearMissBudgetExhausted)),
         results,
       };
     } catch (err) {

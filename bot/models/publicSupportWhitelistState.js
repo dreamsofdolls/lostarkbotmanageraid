@@ -1,8 +1,10 @@
 /**
  * models/publicSupportWhitelistState.js
  * Persistent state for Phase 2 public Bible support auto-whitelist:
- *   - PublicSupportSeenEncounter: guild-wide per-encounter dedupe (14-day TTL)
- *   - PublicSupportDailyBudget: global VN-day proposal counter (survives restarts)
+ *   - PublicSupportSeenEncounter: guild-wide per-encounter dedupe (35-day TTL)
+ *   - PublicSupportDailyBudget: global VN-day pass proposal counter (survives restarts)
+ *   - PublicSupportMonthlyLookbackBudget: global VN-month out-of-week cap (2/month)
+ *   - PublicSupportLookbackCursor: per-member once-per-raid-week lookback cursor
  */
 
 "use strict";
