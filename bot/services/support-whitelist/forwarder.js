@@ -14,6 +14,9 @@ const { getTargetVNDayKey } = require("../../utils/raid/schedule/artist-clock");
 const { resolveLoaLogsBridgeConfig } = require("../loalogs-bridge");
 
 const DEFAULT_TIMEOUT_MS = 8_000;
+// Matches LoaLogs' DEFAULT_REQUEST_TIMEOUT_MS so multi-proposal batches delivering
+// approver DMs finish instead of aborting early and losing proposal accounting.
+const DEFAULT_EVALUATE_TIMEOUT_MS = 25_000;
 const DEFAULT_MAX_PER_USER_PER_DAY = 8;
 const MAX_TRACKED_RATE_ENTRIES = 1024;
 const DEFAULT_ROSTER_CACHE_TTL_MS = 2 * 60 * 1000;
@@ -66,10 +69,11 @@ function filterOutGuildRosterSupports(candidates, registeredKeys) {
  * @param {string} [deps.baseUrl] - LoaLogs internal API base URL
  * @param {string} [deps.secret] - Shared Bearer secret (min 16 chars)
  * @param {Function} [deps.fetchImpl] - Fetch implementation
- * @param {number} [deps.timeoutMs]
+ * @param {number} [deps.timeoutMs] - timeout for GET /config
+ * @param {number} [deps.evaluateTimeoutMs] - timeout for POST /evaluate
  * @param {number} [deps.rosterCacheTtlMs] - TTL for in-process registered-character cache
  * @param {Console} [deps.log]
- * @returns {{ isConfigured: () => boolean, fetchConfigEnabled: () => Promise<boolean|null>, forwardCandidates: Function, uploadProposalEvidence: Function, invalidateRosterCache: () => void }}
+ * @returns {{ isConfigured: () => boolean, fetchConfigEnabled: () => Promise<boolean|null>, forwardCandidates: Function, invalidateRosterCache: () => void }}
  */
 function createSupportWhitelistForwarder({
   User,
@@ -77,6 +81,7 @@ function createSupportWhitelistForwarder({
   secret = "",
   fetchImpl = fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  evaluateTimeoutMs = DEFAULT_EVALUATE_TIMEOUT_MS,
   maxPerUserPerDay = DEFAULT_MAX_PER_USER_PER_DAY,
   rosterCacheTtlMs = DEFAULT_ROSTER_CACHE_TTL_MS,
   nowFn = () => Date.now(),
@@ -253,7 +258,7 @@ function createSupportWhitelistForwarder({
           ...(!useHistorical && hasIntegerPassBudget ? { maxProposals: budget } : {}),
           candidates: batch,
         }),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(evaluateTimeoutMs),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
@@ -313,64 +318,16 @@ function createSupportWhitelistForwarder({
     }
   }
 
-  /**
-   * Upload a stitched Party Buffs PNG screenshot for a pending auto-whitelist
-   * proposal. Always fails soft so an upload error never blocks Auto Sync.
-   * @param {{ requestId: string, buffer: Buffer, uploadTimeoutMs?: number }} input
-   * @returns {Promise<{ uploaded: boolean, status?: string, reason?: string }>}
-   */
-  async function uploadProposalEvidence({
-    requestId,
-    buffer,
-    uploadTimeoutMs = 20_000,
-  } = {}) {
-    if (!configured) return { uploaded: false, reason: "not_configured" };
-    const trimmedId = String(requestId || "").trim();
-    if (!trimmedId || !Buffer.isBuffer(buffer) || buffer.length === 0) {
-      return { uploaded: false, reason: "invalid_input" };
-    }
-    try {
-      const res = await fetchImpl(
-        `${resolvedBaseUrl}/internal/whitelist-sup-auto/proposals/${encodeURIComponent(trimmedId)}/evidence`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "image/png",
-            Authorization: `Bearer ${resolvedSecret}`,
-          },
-          body: buffer,
-          signal: AbortSignal.timeout(uploadTimeoutMs),
-        }
-      );
-      const data = await res.json().catch((err) => {
-        log.warn("[support-whitelist-forwarder] evidence response JSON parse failed:", err?.message || err);
-        return null;
-      });
-      if (!res.ok) {
-        log.warn(
-          `[support-whitelist-forwarder] evidence upload HTTP ${res.status}: ${data?.error || data?.status || "failed"}`
-        );
-        return { uploaded: false, reason: `http_${res.status}` };
-      }
-      return {
-        uploaded: data?.ok === true,
-        status: String(data?.status || "attached"),
-      };
-    } catch (err) {
-      log.warn("[support-whitelist-forwarder] evidence upload failed:", err?.message || err);
-      return { uploaded: false, reason: "network_error" };
-    }
-  }
-
   return {
     isConfigured: () => configured,
     fetchConfigEnabled,
     forwardCandidates,
-    uploadProposalEvidence,
     invalidateRosterCache,
   };
 }
 
 module.exports = {
+  DEFAULT_TIMEOUT_MS,
+  DEFAULT_EVALUATE_TIMEOUT_MS,
   createSupportWhitelistForwarder,
 };

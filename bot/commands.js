@@ -265,7 +265,6 @@ const publicSupportWhitelistRunner = createPublicSupportWhitelistWiring({
   User,
   bibleLimiter,
   resolveRaidGate: getRaidGateForBoss,
-  captureRaidLog,
 });
 
 function onAutoManageCollected(payload) {

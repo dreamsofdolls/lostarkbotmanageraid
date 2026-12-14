@@ -4,6 +4,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
+  DEFAULT_TIMEOUT_MS,
+  DEFAULT_EVALUATE_TIMEOUT_MS,
   createSupportWhitelistForwarder,
 } = require("../bot/services/support-whitelist/forwarder");
 
@@ -554,4 +556,43 @@ test("forwarder and public state store roll daily caps at Vietnam midnight (17:0
   });
   assert.equal(afterMidnightVn.forwarded, true);
   assert.equal(sentBodies[2].maxProposals, 1);
+});
+
+test("evaluate uses its own 25s default timeout separate from the 8s /config timeout", async () => {
+  assert.equal(DEFAULT_TIMEOUT_MS, 8_000);
+  assert.equal(DEFAULT_EVALUATE_TIMEOUT_MS, 25_000);
+
+  const delayedFetch = (delayMs, body) => (_url, opts) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      resolve(new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } }));
+    }, delayMs);
+    opts?.signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(opts.signal.reason || new Error("aborted"));
+    }, { once: true });
+  });
+
+  const forwarder = createSupportWhitelistForwarder({
+    User: fakeUserModel([]),
+    baseUrl: "https://loalogs.example",
+    secret: "shared-secret-value-1234567890",
+    timeoutMs: 30,
+    evaluateTimeoutMs: 250,
+    log: { warn: () => {} },
+    fetchImpl: async (url, opts) => (
+      url.endsWith("/config")
+        ? delayedFetch(100, { ok: true, enabled: true })(url, opts)
+        : delayedFetch(100, { ok: true, enabled: true, results: [{ status: "proposed", tier: "pass" }] })(url, opts)
+    ),
+  });
+
+  assert.equal(await forwarder.fetchConfigEnabled(), null, "/config aborts at its shorter timeoutMs");
+  const evalRes = await forwarder.forwardCandidates({
+    source: "public",
+    weekKey: "2026-12-09",
+    reportedByDiscordId: "u1",
+    candidates: [{ support: { name: "SlowSup" } }],
+  });
+  assert.equal(evalRes.forwarded, true, "/evaluate succeeds under its longer evaluateTimeoutMs");
+  assert.equal(evalRes.passProposedCount, 1);
 });

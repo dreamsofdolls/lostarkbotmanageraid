@@ -11,6 +11,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 - Public support auto-whitelist candidates now include each public log's timestamp (`clearedAtMs`) so LoaLogs approval cards can show the log date beside the gate links.
 
 ### Changed
+- Support auto-whitelist: removed automatic background buff-photo capture (which did not fit reliably in a 512 MB container alongside high public-log volume) and raised the `/evaluate` bridge timeout from 8s to 25s (kept separate from the 8s `/config` timeout) so multi-proposal batches do not abort before LoaLogs finishes sending approver DMs.
 - Support auto-whitelist forwarding now separates full-pass proposals from near-miss proposals so near-miss cards never consume the 24/day public pass budget or 8/member/day Local Reader pass cap (members at their daily pass cap still forward with `maxProposals: 0`), and deferred encounters remain unseen for later passes.
 - `/raid-status` Gold view: a 100% bound raid such as Horizon now says why it holds no gold slot (bound gold, tick it in) on the card and in both gold menus, and the view explains that raids without gold stay off `/raid-check`; the `/raid-check` help notes that a cleared bound raid stays hidden until it is ticked into a gold slot.
 

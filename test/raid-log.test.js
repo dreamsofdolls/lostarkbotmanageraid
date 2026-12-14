@@ -638,63 +638,6 @@ test("team view captures pass fullPage: true for document-coordinate clips", asy
   } finally { await capture.close(); }
 });
 
-test("focused support-buff captures skip team-metrics collection, and a later /raid-log capture collects them", async () => {
-  const players = [{ id: "1-0", party: 1, row: 0, label: "1750 Aurelia", className: "Paladin" }];
-  const fake = fakeBrowser({
-    players,
-    metrics: [{ ...players[0], dps: 1234, badges: ["sup"] }],
-  });
-  let metricReads = 0;
-  const origEvaluate = fake.page.evaluate;
-  fake.page.evaluate = async (fn, ...args) => {
-    if (fn === readPartyMetrics) metricReads += 1;
-    if (fn?.name === "markSupportPartyTable") return null;
-    return origEvaluate(fn, ...args);
-  };
-  const capture = createRaidLogCapture({ ...fake, idleMs: 45_000 });
-  try {
-    await capture(URL, { view: "team", tab: "party_buffs", supportName: "Aurelia" });
-    assert.equal(metricReads, 0);
-    assert.equal(fake.state.navigations, 1);
-
-    // A regular /raid-log capture on the same warm URL must collect team metrics.
-    const regular = await capture(URL, { view: "full", tab: "damage" });
-    assert.ok(metricReads > 0);
-    assert.equal(regular.players[0].dps, 1234);
-    assert.equal(fake.state.navigations, 2);
-  } finally { await capture.close(); }
-});
-
-test("a focused support capture keeps its own crop: one -support image, no framing, and too_large over 8 MiB", async () => {
-  const supportClip = { x: 20, y: 40, width: 640, height: 150 };
-  const run = async buffer => {
-    const fake = fakeBrowser();
-    const origEvaluate = fake.page.evaluate;
-    // className "" makes the crop skip tooltip hovering and keep every header column.
-    fake.page.evaluate = async (fn, ...args) => {
-      if (fn?.name === "markSupportPartyTable") return { className: "", thCount: 5 };
-      if (fn?.name === "applySupportPartyCrop") return supportClip;
-      if (fn?.name === "restoreSupportPartyCrop") return undefined;
-      return origEvaluate(fn, ...args);
-    };
-    const shots = [];
-    fake.page.screenshot = async options => { shots.push(options.clip); return buffer; };
-    let framed = 0;
-    const capture = createRaidLogCapture({ ...fake, frameImage: async image => { framed++; return image; } });
-    try {
-      return { result: await capture(URL, { view: "team", tab: "party_buffs", supportName: "Aurelia" }), shots, framed };
-    } finally { await capture.close(); }
-  };
-
-  const { result, shots, framed } = await run(Buffer.from("support-png"));
-  assert.deepEqual(result.images.map(image => image.filename), ["raid-log-S9NbBTM-team-party_buffs-bracketed-support.png"]);
-  assert.equal(result.images[0].buffer.toString(), "support-png");
-  assert.deepEqual(shots, [supportClip]);
-  assert.equal(framed, 0);
-
-  await assert.rejects(run(Buffer.alloc(MAX_IMAGE_BYTES + 1)), { code: "too_large" });
-});
-
 test("an ordinary screenshot over 8 MiB is rejected as too_large", async () => {
   const fake = fakeBrowser();
   fake.page.screenshot = async () => Buffer.alloc(MAX_IMAGE_BYTES + 1);

@@ -30,7 +30,6 @@ function assertMatchingProfile(profile, expectedName) {
 /**
  * Split a Bible row label ("1750.83 Name") into its item level and character name.
  * Anonymous labels without an item-level prefix ("Slayer #1") return an empty itemLevel.
- * Keep support-party-crop.js's in-page strip regex in step with this pattern.
  * @param {string} label
  * @returns {{ itemLevel: string, name: string }}
  */

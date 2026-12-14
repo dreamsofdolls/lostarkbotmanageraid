@@ -13,7 +13,6 @@ const { selectCaptureTab, fitCaptureTables, waitForCharts, returnToOverview, bib
 const { collectTeamMetrics } = require("./team-metrics");
 const { captureAssetsReady } = require("./assets");
 const { createRenderQueue } = require("./render-queue");
-const { captureFocusedSupportParty } = require("./support-party-crop");
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_CONTEXT_NAVIGATIONS = 4;
@@ -137,29 +136,17 @@ function inspectDamagePage({ expectedPlayers, expectedParties } = {}) {
 }
 
 /**
- * Takes the capture's screenshots: the support's own party crop when one is asked for
- * and found, otherwise one image per evidence region (two halves for a player detail).
+ * Takes the capture's screenshots: one image per evidence region (two halves for a player detail).
  * Records the clip and memory reading in `diag` before each shot for the crash diagnostic.
  * @param {object} page Playwright page showing the selected view and tab
- * @param {{ log: object, view: string, tab: string, bracketed: boolean, player: object|null, supportName: string, focusedSupport: boolean }} request
+ * @param {{ log: object, view: string, tab: string, bracketed: boolean, player: object|null }} request
  * @param {object} evidence page evidence: `clips` for a player detail, or the view's region
  * @param {object} diag per-call diagnostics the capture's catch reads
  * @param {{ signal: AbortSignal, readMemoryBeforeDeadline: () => Promise<object> }} run
- * @returns {Promise<{ images: object[], skipFrame: boolean }>} the images, and whether they skip framing (a support crop does)
+ * @returns {Promise<object[]>} captured image descriptors
  */
-async function takeScreenshots(page, { log, view, tab, bracketed, player, supportName, focusedSupport }, evidence, diag, { signal, readMemoryBeforeDeadline }) {
+async function takeScreenshots(page, { log, view, tab, bracketed, player }, evidence, diag, { signal, readMemoryBeforeDeadline }) {
   const filenameBase = `raid-log-${log.id}-${view}-${tab}-${bracketed ? "bracketed" : "normalized"}${player ? `-player-${player.id}` : ""}`;
-  if (focusedSupport) {
-    diag.memoryAtScreenshot = await readMemoryBeforeDeadline();
-    signal.throwIfAborted();
-    const focused = await captureFocusedSupportParty(page, supportName, { signal });
-    signal.throwIfAborted();
-    if (focused) {
-      diag.clip = focused.clip;
-      assertImageSize(focused.buffer);
-      return { images: [{ buffer: focused.buffer, filename: `${filenameBase}-support.png`, clip: focused.clip }], skipFrame: true };
-    }
-  }
   const images = [];
   for (const [index, region] of (player ? evidence.clips : [evidence[view]]).entries()) {
     diag.clip = region;
@@ -173,7 +160,7 @@ async function takeScreenshots(page, { log, view, tab, bracketed, player, suppor
     assertImageSize(screenshot);
     images.push({ buffer: screenshot, filename: `${filenameBase}${player ? `-${index === 0 ? "top" : "bottom"}` : ""}.png`, clip: region });
   }
-  return { images, skipFrame: false };
+  return images;
 }
 
 /**
@@ -308,9 +295,9 @@ function createRaidLogCapture({
       return typed("timeout");
     }
     if ((resource?.crashed && !resource.closing) || /(?:Target|Page) crashed/i.test(`${error.message} ${error.cause?.message || ""}`)) {
-      const { log, view, tab, bracketed, player, supportName } = request;
+      const { log, view, tab, bracketed, player } = request;
       logger.warn(`[raid-log] browser_crashed ${JSON.stringify({
-        id: log.id, view, tab, bracketed, player: player?.label || supportName || "team", stage: diag.stage, clip: diag.clip, deviceScaleFactor: 1,
+        id: log.id, view, tab, bracketed, player: player?.label || "team", stage: diag.stage, clip: diag.clip, deviceScaleFactor: 1,
         browserMode: "headless-shell", memoryBefore: diag.memoryBefore, memoryAtScreenshot: diag.memoryAtScreenshot,
         memoryAfter: await readMemoryBeforeDeadline().catch(() => ({})), cause: error.cause?.message || error.message,
       })}`);
@@ -443,7 +430,7 @@ function createRaidLogCapture({
     await (bibleLimiter ? bibleLimiter.run(navigate, { signal }) : navigate());
   }
 
-  async function capturePage(log, { view, tab, bracketed, player, supportName = "", refresh }, deadline) {
+  async function capturePage(log, { view, tab, bracketed, player, refresh }, deadline) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) throw new RaidLogError("timeout");
     const generation = closeGeneration;
@@ -486,13 +473,10 @@ function createRaidLogCapture({
         if (activeResource === stale) activeResource = null;
         await closeResource(stale);
       }
-      const focusedSupportCapture = Boolean(supportName && tab === "party_buffs" && !player);
-      const needsTeamMetrics = !focusedSupportCapture;
       const needsNavigation = refresh
         || !run.resource
         || run.resource.url !== log.url
-        || !run.resource.baseline
-        || (needsTeamMetrics && !run.resource.hasTeamMetrics);
+        || !run.resource.baseline;
       if (needsNavigation) await openLog(run, log, diag, { deadline, generation, signal: controller.signal });
       else await preparePage(run, { log, deadline, generation, needsNavigation: false, signal: controller.signal });
       const page = run.resource.page;
@@ -523,17 +507,12 @@ function createRaidLogCapture({
         diag.substage = "baseline";
         run.resource.baseline = await readEvidence(inspectDamagePage);
         if (run.resource.baseline.error) throw new RaidLogError(run.resource.baseline.error);
-        if (needsTeamMetrics) {
-          diag.stage = "team-metrics";
-          diag.substage = null;
-          run.resource.baseline.players = await collectTeamMetrics(page, run.resource.baseline.players, {
-            logId: log.id, summary: run.resource.baseline.summary, log: logger, bracketed,
-          });
-          run.resource.hasTeamMetrics = true;
-          diag.stage = "navigation";
-        } else {
-          run.resource.hasTeamMetrics = false;
-        }
+        diag.stage = "team-metrics";
+        diag.substage = null;
+        run.resource.baseline.players = await collectTeamMetrics(page, run.resource.baseline.players, {
+          logId: log.id, summary: run.resource.baseline.summary, log: logger, bracketed,
+        });
+        diag.stage = "navigation";
         diag.substage = null;
       }
       // Detail builds thousands of chart/skill nodes. Reclaim the previous
@@ -573,8 +552,8 @@ function createRaidLogCapture({
         : await readEvidence(inspectDamagePage, { expectedPlayers: run.resource.baseline.playerCount, expectedParties: run.resource.baseline.partyCount });
       if (evidence.error) throw new RaidLogError(evidence.error);
       diag.stage = "screenshot";
-      const { images, skipFrame } = await takeScreenshots(page,
-        { log, view, tab, bracketed, player, supportName, focusedSupport: focusedSupportCapture }, evidence, diag,
+      const images = await takeScreenshots(page,
+        { log, view, tab, bracketed, player }, evidence, diag,
         { signal: controller.signal, readMemoryBeforeDeadline });
       // Capture both detail halves before disposing of the page. Reclaim
       // Chromium under pressure before streaming the PNG frames.
@@ -583,10 +562,8 @@ function createRaidLogCapture({
         if (idleMs > 0) logger.info?.(`[raid-log] releasing browser before PNG framing id=${log.id} max=${beforeFraming.max} current=${beforeFraming.current}`);
         await closeResource(run.resource);
       }
-      if (!skipFrame) {
-        diag.stage = "image-frame";
-        await frameImages(images, controller.signal);
-      }
+      diag.stage = "image-frame";
+      await frameImages(images, controller.signal);
       if (!run.resource.closing && shouldReleaseBrowser(await readMemoryBeforeDeadline())) await closeResource(run.resource);
       if (generation !== closeGeneration) throw new RaidLogError("unavailable");
       controller.signal.throwIfAborted();
@@ -595,7 +572,7 @@ function createRaidLogCapture({
       return { ...log, view, tab, bracketed, ...evidence, players: run.resource.baseline.players, images };
     } catch (error) {
       throw await classifyCaptureError(error, {
-        generation, expired: run.expired, resource: run.resource, request: { log, view, tab, bracketed, player, supportName }, diag, readMemoryBeforeDeadline,
+        generation, expired: run.expired, resource: run.resource, request: { log, view, tab, bracketed, player }, diag, readMemoryBeforeDeadline,
       });
     } finally {
       clearTimeout(timer);
@@ -606,15 +583,12 @@ function createRaidLogCapture({
     }
   }
 
-  async function captureRaidLog(input, { view = "full", tab = "damage", bracketed = true, player = null, supportName = "", useCache = false, refresh = false, timeoutMs: requestTimeoutMs } = {}) {
+  async function captureRaidLog(input, { view = "full", tab = "damage", bracketed = true, player = null, useCache = false, refresh = false, timeoutMs: requestTimeoutMs } = {}) {
     const log = parsePublicLogUrl(input);
     if (!["team", "full"].includes(view)) throw new RaidLogError("invalid_view");
-    if (!Object.hasOwn(tabsForPlayer(player), tab) || typeof bracketed !== "boolean" || typeof supportName !== "string"
+    if (!Object.hasOwn(tabsForPlayer(player), tab) || typeof bracketed !== "boolean"
       || (player && (view !== "full" || !/^\d+-\d+$/.test(player.id) || typeof player.label !== "string"))) throw new RaidLogError("invalid_selection");
-    const focusedSupport = supportName.trim();
-    let scopeKey = "team";
-    if (player) scopeKey = JSON.stringify([player.id, player.label]);
-    else if (focusedSupport) scopeKey = `support:${focusedSupport.normalize("NFC").toLowerCase()}`;
+    const scopeKey = player ? JSON.stringify([player.id, player.label]) : "team";
     const key = `${log.id}:${view}:${tab}:${bracketed}:${scopeKey}`;
     const prefix = `${log.id}:`;
     const fromCache = () => {
@@ -644,7 +618,7 @@ function createRaidLogCapture({
       if (refresh) cache.invalidateLog(log.id);
       const attempt = () => {
         const run = capturePage(log, {
-          view, tab, bracketed, player, supportName: focusedSupport, refresh,
+          view, tab, bracketed, player, refresh,
         }, deadline);
         // Observe rejection on the shutdown barrier; callers await `run` directly.
         activeRun = run.catch(() => {});

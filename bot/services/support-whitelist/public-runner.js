@@ -26,34 +26,13 @@ const { createPublicSupportStateStore } = require("./public-state-store");
 const {
   createSupportWhitelistForwarder,
 } = require("./forwarder");
-const { createProposalEvidenceCapturer } = require("./evidence-capture");
 const { sleep } = require("../../utils/async/sleep");
 
 const DEFAULT_CONFIG_CACHE_TTL_MS = 60_000;
 // Raised from 5 to an even 12 (chosen) so a daily pass scans up to 6 G1+G2 pairs without splitting gates.
 const DEFAULT_MAX_ENCOUNTERS_PER_PASS = 12;
 const DEFAULT_ENCOUNTER_SPACING_MS = 1_500;
-const DEFAULT_MAX_EVIDENCE_CAPTURES_PER_PASS = 2;
 const DEFAULT_LOOKBACK_MAX_PAGES = 5;
-
-async function runPendingEvidenceCaptures({
-  jobs,
-  captureProposalEvidence,
-  maxCaptures,
-  log,
-}) {
-  if (typeof captureProposalEvidence !== "function" || jobs.length === 0) return;
-  for (const job of jobs.slice(0, maxCaptures)) {
-    try {
-      const outcome = await captureProposalEvidence(job);
-      if (outcome?.reason === "rate_limited" || outcome?.reason === "low_memory") break;
-    } catch (err) {
-      log?.warn?.(
-        `[support-whitelist-public] evidence capture failed for ${job.requestId} (non-fatal): ${err?.message || err}`
-      );
-    }
-  }
-}
 
 const TERMINAL_FETCH_KINDS = new Set([
   "invalid_id",
@@ -103,8 +82,6 @@ function createPublicSupportWhitelistRunner(deps) {
     configCacheTtlMs = DEFAULT_CONFIG_CACHE_TTL_MS,
     maxEncountersPerPass = DEFAULT_MAX_ENCOUNTERS_PER_PASS,
     encounterSpacingMs = DEFAULT_ENCOUNTER_SPACING_MS,
-    captureProposalEvidence = null,
-    maxEvidenceCapturesPerPass = DEFAULT_MAX_EVIDENCE_CAPTURES_PER_PASS,
     fetchLookbackLogs = null,
     lookbackWindowMs = DEFAULT_LOOKBACK_WINDOW_MS,
     lookbackMaxPages = DEFAULT_LOOKBACK_MAX_PAGES,
@@ -246,17 +223,13 @@ function createPublicSupportWhitelistRunner(deps) {
       await stateStore.markEncounterSeen(encounterId, "forwarded");
     }
 
-    const evidenceJobs = results
-      .filter((entry) => entry?.status === "proposed" && entry?.evidenceCapture?.requestId)
-      .map((entry) => entry.evidenceCapture);
-    return { outcome: "forwarded", proposed, skippedGuildMembers, abortReason: "", evidenceJobs };
+    return { outcome: "forwarded", proposed, skippedGuildMembers, abortReason: "" };
   }
 
   async function runHistoricalLookbackPass({
     discordId,
     weekResetStart,
     currentWeekKey,
-    pendingEvidenceJobs,
   }) {
     if (
       !discordId
@@ -329,9 +302,6 @@ function createPublicSupportWhitelistRunner(deps) {
         proposed += step.proposed;
         monthlyRemaining = Math.max(0, monthlyRemaining - step.proposed);
       }
-      if (Array.isArray(step.evidenceJobs) && step.evidenceJobs.length > 0) {
-        pendingEvidenceJobs.push(...step.evidenceJobs);
-      }
       if (step.abortReason) {
         abortedReason = step.abortReason;
         break;
@@ -363,7 +333,6 @@ function createPublicSupportWhitelistRunner(deps) {
     const unseenIds = encounterIds.length > 0
       ? await stateStore.filterUnseenEncounterIds(encounterIds)
       : [];
-    const pendingEvidenceJobs = [];
 
     if (unseenIds.length === 0) {
       if (encounterIds.length > 0) {
@@ -381,16 +350,7 @@ function createPublicSupportWhitelistRunner(deps) {
         discordId,
         weekResetStart,
         currentWeekKey: weekKey,
-        pendingEvidenceJobs,
       });
-      if (!lookback.abortedReason) {
-        await runPendingEvidenceCaptures({
-          jobs: pendingEvidenceJobs,
-          captureProposalEvidence,
-          maxCaptures: maxEvidenceCapturesPerPass,
-          log,
-        });
-      }
       return {
         ran: lookback.ran,
         reason: lookback.ran ? "lookback_only" : (encounterIds.length > 0 ? "all_seen" : "no_eligible_logs"),
@@ -425,9 +385,6 @@ function createPublicSupportWhitelistRunner(deps) {
       });
       proposed += step.proposed;
       skippedGuildMembers += step.skippedGuildMembers || 0;
-      if (Array.isArray(step.evidenceJobs) && step.evidenceJobs.length > 0) {
-        pendingEvidenceJobs.push(...step.evidenceJobs);
-      }
       if (Object.hasOwn(outcomeCounts, step.outcome)) {
         outcomeCounts[step.outcome] += 1;
       }
@@ -442,19 +399,9 @@ function createPublicSupportWhitelistRunner(deps) {
         discordId,
         weekResetStart,
         currentWeekKey: weekKey,
-        pendingEvidenceJobs,
       });
       proposed += lookback.proposed;
       if (lookback.abortedReason) abortedReason = lookback.abortedReason;
-    }
-
-    if (!abortedReason) {
-      await runPendingEvidenceCaptures({
-        jobs: pendingEvidenceJobs,
-        captureProposalEvidence,
-        maxCaptures: maxEvidenceCapturesPerPass,
-        log,
-      });
     }
 
     logPassSummary({
@@ -586,7 +533,6 @@ function createPublicSupportWhitelistWiring({
   User,
   bibleLimiter,
   resolveRaidGate,
-  captureRaidLog = null,
   env = process.env,
   fetchImpl = fetch,
   waitFn = sleep,
@@ -632,14 +578,6 @@ function createPublicSupportWhitelistWiring({
     ...(seenTtlDays !== undefined ? { seenTtlDays } : {}),
     nowFn,
   });
-  const captureProposalEvidence = typeof captureRaidLog === "function"
-    ? createProposalEvidenceCapturer({
-        captureRaidLog,
-        uploadProposalEvidence: forwarder.uploadProposalEvidence,
-        nowFn,
-        log,
-      })
-    : null;
   const resolvedFetchLookbackLogs = fetchLookbackLogs !== undefined
     ? fetchLookbackLogs
     : createDefaultLookbackLogFetcher({ User, bibleLimiter, fetchImpl, requestGapMs: encounterSpacingMs, waitFn, log });
@@ -648,7 +586,6 @@ function createPublicSupportWhitelistWiring({
     encounterClient,
     stateStore,
     resolveRaidGate,
-    captureProposalEvidence,
     fetchLookbackLogs: resolvedFetchLookbackLogs,
     lookbackWindowMs,
     lookbackMaxPages,
