@@ -1296,3 +1296,80 @@ test("review follow-ups: 35d stored expiresAt, maxPages=5 cap, weekly cursor ski
   assert.equal(loopLookbackCalls, 2);
   assert.equal(await loopStore.hasCompletedLookbackForWeek("loop-member", "2026-12-09"), true);
 });
+
+test("public selector, extractor, and runner forward clearedAtMs for current-week and lookback logs", async () => {
+  const weekResetMs = Date.UTC(2026, 11, 9, 10, 0, 0);
+  const currentClearMs = Date.UTC(2026, 11, 14, 15, 30, 0);
+  const lookbackClearMs = Date.UTC(2026, 11, 5, 11, 15, 0);
+
+  const selectedCurr = selectEligiblePublicEncounterIds(
+    [{ logs: [{ id: "currEnc", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: currentClearMs, isBus: false }] }],
+    { weekResetStartMs: weekResetMs, resolveRaidGate: getRaidGateForBoss }
+  );
+  assert.equal(selectedCurr.encounterTimestamps.currEnc, currentClearMs);
+
+  const selectedHist = selectHistoricalPublicEncounters(
+    [{ logs: [{ id: "histEnc", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: lookbackClearMs, isBus: false }] }],
+    { weekResetStartMs: weekResetMs, nowMs: currentClearMs, resolveRaidGate: getRaidGateForBoss }
+  );
+  assert.equal(selectedHist.encounterTimestamps.histEnc, lookbackClearMs);
+
+  const fromOption = extractPublicSupportCandidates(makeBardEncounterInfo(), {
+    encounterId: "currEnc",
+    resolveRaidGate: getRaidGateForBoss,
+    clearedAtMs: currentClearMs,
+  });
+  assert.equal(fromOption.candidates[0].clearedAtMs, currentClearMs);
+
+  const fallbackCreatedAt = new Date(lookbackClearMs);
+  const fromEncounterInfo = extractPublicSupportCandidates(
+    makeBardEncounterInfo({ createdAt: fallbackCreatedAt }),
+    { encounterId: "histEnc", resolveRaidGate: getRaidGateForBoss }
+  );
+  assert.equal(fromEncounterInfo.candidates[0].clearedAtMs, lookbackClearMs);
+
+  const forwardedBatches = [];
+  const models = createInMemoryMongoModels();
+  const stateStore = createPublicSupportStateStore({ ...models, nowFn: () => currentClearMs });
+  const runner = createPublicSupportWhitelistRunner({
+    forwarder: {
+      isConfigured: () => true,
+      fetchConfigEnabled: async () => true,
+      forwardCandidates: async (payload) => {
+        forwardedBatches.push(payload);
+        return {
+          forwarded: true, enabled: true, proposedCount: 0, passProposedCount: 0, nearProposedCount: 0, totalProposedCount: 0, results: [],
+        };
+      },
+    },
+    encounterClient: {
+      fetchEncounterInfo: async (id) => ({
+        ok: true,
+        encounterId: id,
+        encounterInfo: makeBardEncounterInfo(),
+        bytes: 100,
+      }),
+    },
+    stateStore,
+    resolveRaidGate: getRaidGateForBoss,
+    fetchLookbackLogs: async () => [{
+      logs: [{ id: "histEnc", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: lookbackClearMs, isBus: false }],
+    }],
+    encounterSpacingMs: 0,
+    waitFn: async () => {},
+    nowFn: () => currentClearMs,
+    log: { log: () => {}, warn: () => {} },
+  });
+
+  await runner.handleAutoManageCollected({
+    discordId: "date-member",
+    weekResetStart: weekResetMs,
+    collected: [{
+      logs: [{ id: "currEnc", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: currentClearMs, isBus: false }],
+    }],
+  });
+
+  assert.equal(forwardedBatches.length, 2);
+  assert.equal(forwardedBatches[0].candidates[0].clearedAtMs, currentClearMs);
+  assert.equal(forwardedBatches[1].candidates[0].clearedAtMs, lookbackClearMs);
+});

@@ -196,22 +196,26 @@ function buildDpsRowFromEntity(entity, { includeBardZ }) {
 }
 
 function parseLogTimestampMs(rawTimestamp) {
+  if (rawTimestamp instanceof Date) {
+    const ms = rawTimestamp.getTime();
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  }
   if (typeof rawTimestamp === "number") {
-    if (!Number.isFinite(rawTimestamp)) return null;
+    if (!Number.isFinite(rawTimestamp) || rawTimestamp <= 0) return null;
     return rawTimestamp > 1e12 ? rawTimestamp : rawTimestamp * 1000;
   }
   if (typeof rawTimestamp !== "string") return null;
   const trimmed = rawTimestamp.trim();
   if (!trimmed) return null;
   const asNum = Number(trimmed);
-  if (Number.isFinite(asNum)) {
+  if (Number.isFinite(asNum) && asNum > 0) {
     return asNum > 1e12 ? asNum : asNum * 1000;
   }
   const parsed = Date.parse(trimmed);
-  return Number.isFinite(parsed) ? parsed : null;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-function extractCandidateFromParty(memberNames, entityByName, { raidKey, difficulty, gate, logsUrl }) {
+function extractCandidateFromParty(memberNames, entityByName, { raidKey, difficulty, gate, logsUrl, clearedAtMs }) {
   if (!Array.isArray(memberNames) || memberNames.length !== 4) return null;
   const partyEntities = memberNames
     .map((name) => entityByName.get(String(name || "").trim()))
@@ -245,6 +249,7 @@ function extractCandidateFromParty(memberNames, entityByName, { raidKey, difficu
     gate,
     isBus: false,
     logsUrl,
+    ...(clearedAtMs ? { clearedAtMs } : {}),
     support: {
       name: supportName,
       className: canonicalClass,
@@ -260,16 +265,17 @@ function extractCandidateFromParty(memberNames, entityByName, { raidKey, difficu
  * `POST /api/character/logs` rows before making any `__data.json` requests.
  * @param {Array<{ logs?: object[] }>} collected
  * @param {{ weekResetStartMs: number, resolveRaidGate: Function }} options
- * @returns {{ weekKey: string, encounterIds: string[] }}
+ * @returns {{ weekKey: string, encounterIds: string[], encounterTimestamps: Record<string, number> }}
  */
 function selectEligiblePublicEncounterIds(collected, { weekResetStartMs, resolveRaidGate }) {
   const weekKey = computeRaidWeekKey(weekResetStartMs);
   if (!weekKey || !Array.isArray(collected) || typeof resolveRaidGate !== "function") {
-    return { weekKey, encounterIds: [] };
+    return { weekKey, encounterIds: [], encounterTimestamps: {} };
   }
 
   const seen = new Set();
   const encounterIds = [];
+  const encounterTimestamps = {};
   for (const entry of collected) {
     for (const log of entry?.logs || []) {
       const id = String(log?.id || "").trim();
@@ -281,9 +287,10 @@ function selectEligiblePublicEncounterIds(collected, { weekResetStartMs, resolve
 
       seen.add(id);
       encounterIds.push(id);
+      encounterTimestamps[id] = tsMs;
     }
   }
-  return { weekKey, encounterIds };
+  return { weekKey, encounterIds, encounterTimestamps };
 }
 
 const DEFAULT_LOOKBACK_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -294,7 +301,7 @@ const DEFAULT_LOOKBACK_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
  * its own raid week key so LoaLogs groups historical gates by their clear week.
  * @param {Array<{ logs?: object[] }>} collected
  * @param {{ weekResetStartMs: number, lookbackWindowMs?: number, nowMs?: number, resolveRaidGate: Function }} options
- * @returns {{ currentWeekKey: string, encounters: Array<{ encounterId: string, weekKey: string }> }}
+ * @returns {{ currentWeekKey: string, encounters: Array<{ encounterId: string, weekKey: string }>, encounterTimestamps: Record<string, number> }}
  */
 function selectHistoricalPublicEncounters(
   collected,
@@ -307,12 +314,13 @@ function selectHistoricalPublicEncounters(
 ) {
   const currentWeekKey = computeRaidWeekKey(weekResetStartMs);
   if (!currentWeekKey || !Array.isArray(collected) || typeof resolveRaidGate !== "function") {
-    return { currentWeekKey, encounters: [] };
+    return { currentWeekKey, encounters: [], encounterTimestamps: {} };
   }
 
   const cutoffMs = nowMs - lookbackWindowMs;
   const seen = new Set();
   const encounters = [];
+  const encounterTimestamps = {};
   for (const entry of collected) {
     for (const log of entry?.logs || []) {
       const id = String(log?.id || "").trim();
@@ -326,9 +334,10 @@ function selectHistoricalPublicEncounters(
 
       seen.add(id);
       encounters.push({ encounterId: id, weekKey: logWeekKey });
+      encounterTimestamps[id] = tsMs;
     }
   }
-  return { currentWeekKey, encounters };
+  return { currentWeekKey, encounters, encounterTimestamps };
 }
 
 /**
@@ -336,12 +345,12 @@ function selectHistoricalPublicEncounters(
  * `encounterInfo` object. Fails closed on non-clears, bus/duplicate/weird
  * flags, invalid party shapes, ambiguous support specs, or invalid support names.
  * @param {object} encounterInfo
- * @param {{ encounterId: string, resolveRaidGate: Function, origin?: string }} options
+ * @param {{ encounterId: string, resolveRaidGate: Function, origin?: string, clearedAtMs?: number|null }} options
  * @returns {{ eligible: boolean, reason?: string, candidates: object[] }}
  */
 function extractPublicSupportCandidates(
   encounterInfo,
-  { encounterId, resolveRaidGate, origin = BIBLE_ORIGIN } = {}
+  { encounterId, resolveRaidGate, origin = BIBLE_ORIGIN, clearedAtMs = null } = {}
 ) {
   const rejection = ENCOUNTER_REJECTION_RULES.find((rule) => rule.fails(encounterInfo));
   if (rejection) {
@@ -372,11 +381,16 @@ function extractPublicSupportCandidates(
   }
 
   const id = String(encounterId || "").trim();
+  const resolvedClearedAtMs = parseLogTimestampMs(clearedAtMs)
+    ?? parseLogTimestampMs(encounter?.lastCombatPacket)
+    ?? parseLogTimestampMs(encounter?.fightStart)
+    ?? parseLogTimestampMs(encounterInfo?.createdAt);
   const meta = {
     raidKey: raidGate.raidKey,
     difficulty: raidGate.difficulty,
     gate: raidGate.gate,
     logsUrl: id ? `${origin}/logs/${encodeURIComponent(id)}` : "",
+    clearedAtMs: resolvedClearedAtMs,
   };
   const candidates = Object.values(partyInfo)
     .map((memberNames) => extractCandidateFromParty(memberNames, entityByName, meta))

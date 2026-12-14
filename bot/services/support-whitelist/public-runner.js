@@ -166,7 +166,7 @@ function createPublicSupportWhitelistRunner(deps) {
 
   async function processSingleEncounter(
     encounterId,
-    { weekKey, discordId, isHistorical = false, maxHistoricalProposals = null }
+    { weekKey, discordId, clearedAtMs = null, isHistorical = false, maxHistoricalProposals = null }
   ) {
     const fetchOutcome = await encounterClient.fetchEncounterInfo(encounterId);
     if (!fetchOutcome.ok) {
@@ -185,6 +185,7 @@ function createPublicSupportWhitelistRunner(deps) {
     const extracted = extractPublicSupportCandidates(fetchOutcome.encounterInfo, {
       encounterId,
       resolveRaidGate,
+      clearedAtMs,
     });
     if (!extracted.eligible || extracted.candidates.length === 0) {
       await stateStore.markEncounterSeen(
@@ -295,7 +296,7 @@ function createPublicSupportWhitelistRunner(deps) {
       log?.warn?.("[support-whitelist-public] lookback fetch failed (non-fatal):", err?.message || err);
       return { ran: false, proposed: 0, abortedReason: "" };
     }
-    const { encounters } = selectHistoricalPublicEncounters(historicalCollected, {
+    const { encounters, encounterTimestamps } = selectHistoricalPublicEncounters(historicalCollected, {
       weekResetStartMs: weekResetStart,
       lookbackWindowMs,
       nowMs,
@@ -319,6 +320,7 @@ function createPublicSupportWhitelistRunner(deps) {
       const step = await processSingleEncounter(batch[i].encounterId, {
         weekKey: batch[i].weekKey,
         discordId,
+        clearedAtMs: encounterTimestamps?.[batch[i].encounterId] ?? null,
         isHistorical: true,
         maxHistoricalProposals: monthlyRemaining,
       });
@@ -343,7 +345,7 @@ function createPublicSupportWhitelistRunner(deps) {
   }
 
   async function executePass({ discordId, weekResetStart, collected }) {
-    const { weekKey, encounterIds } = selectEligiblePublicEncounterIds(collected, {
+    const { weekKey, encounterIds, encounterTimestamps } = selectEligiblePublicEncounterIds(collected, {
       weekResetStartMs: weekResetStart,
       resolveRaidGate,
     });
@@ -416,7 +418,11 @@ function createPublicSupportWhitelistRunner(deps) {
         await waitFn(encounterSpacingMs);
       }
       fetched += 1;
-      const step = await processSingleEncounter(batchIds[i], { weekKey, discordId });
+      const step = await processSingleEncounter(batchIds[i], {
+        weekKey,
+        discordId,
+        clearedAtMs: encounterTimestamps?.[batchIds[i]] ?? null,
+      });
       proposed += step.proposed;
       skippedGuildMembers += step.skippedGuildMembers || 0;
       if (Array.isArray(step.evidenceJobs) && step.evidenceJobs.length > 0) {

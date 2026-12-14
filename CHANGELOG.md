@@ -8,6 +8,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ### Added
 - Support auto-whitelist monthly public lookback: RaidManage now runs a separate once-per-member-per-raid-week lookback over eligible public `lostark.bible` logs from the last 30 days (up to 5 pages per character, 35-day seen-encounter TTL, capped at 2 out-of-week proposals per calendar month server-wide and checked before any Bible paging).
+- Public support auto-whitelist candidates now include each public log's timestamp (`clearedAtMs`) so LoaLogs approval cards can show the log date beside the gate links.
 
 ### Changed
 - Support auto-whitelist forwarding now separates full-pass proposals from near-miss proposals so near-miss cards never consume the 24/day public pass budget or 8/member/day Local Reader pass cap (members at their daily pass cap still forward with `maxProposals: 0`), and deferred encounters remain unseen for later passes.
