@@ -20,6 +20,7 @@ const { createRaidStatusGoldUi } = require("../bot/handlers/raid-status/gold/gol
 const { createRaidStatusComponentLayout } = require("../bot/handlers/raid-status/components/component-layout");
 const { getStatusRaidsForCharacter, summarizeCharacterGold } = require("../bot/utils/raid/common/character");
 const { UI, formatGold, truncateText } = require("../bot/utils/raid/common/shared");
+const { t } = require("../bot/services/i18n");
 
 const cleared = { difficulty: "Normal", completedDate: 1 };
 
@@ -190,6 +191,21 @@ for (const selected of [["Soulrano"], ["Soulrano", "Nailaduk", "Priscilladuk"]])
 test("the gold set row allows at most three raids", () => {
   const select = goldUiFor(["Soulrano"]).buildGoldReceiveRow(false).toJSON().components[0];
   assert.equal(select.max_values, 3);
+});
+
+// Auto slots skip a 100% bound raid, so the multi-character menu has to say
+// why Horizon reads 0/n before a player ticks it in.
+test("the multi-character gold set row marks a 100% bound raid and only that raid", () => {
+  const tailKey = "raid-status.goldView.receiveOptionBoundTail";
+  const tail = t(tailKey, "vi");
+  assert.notEqual(tail, tailKey, "the bound tail has a vi string");
+  const select = goldUiFor(["Soulrano", "Nailaduk", "Priscilladuk"])
+    .buildGoldReceiveRow(false).toJSON().components[0];
+  const byValue = Object.fromEntries(select.options.map((option) => [option.value, option]));
+  assert.ok(byValue.horizon.description.includes(tail), byValue.horizon.description);
+  for (const raidKey of ["armoche", "kazeros", "serca", "belgardin"]) {
+    assert.ok(!byValue[raidKey].description.includes(tail), `${raidKey}: ${byValue[raidKey].description}`);
+  }
 });
 
 test("character options keep only the name in the label; item level and gold sit in the description", () => {

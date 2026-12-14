@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-14
+
+### Changed
+- `/raid-status` Gold view: a 100% bound raid such as Horizon now says why it holds no gold slot (bound gold, tick it in) on the card and in both gold menus, and the view explains that raids without gold stay off `/raid-check`; the `/raid-check` help notes that a cleared bound raid stays hidden until it is ticked into a gold slot.
+
 ## 2026-12-12
 
 ### Fixed

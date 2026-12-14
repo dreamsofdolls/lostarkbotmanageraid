@@ -169,8 +169,9 @@ function computeBulkGoldModeOptions(entries) {
  * raids they share describe no single character, and the handler reads a
  * submit equal to the pre-ticked set as an unchanged close.
  * @param {Array<{raids: object[]}>} entries - selected characters
- * @returns {Array<{raidKey: string|null, value: string, isAuto: boolean, receiving: number, has: number, total: number, default: boolean, raid: object|null}>}
- *   raid is the status raid when exactly one character is selected
+ * @returns {Array<{raidKey: string|null, value: string, isAuto: boolean, receiving: number, has: number, total: number, bound: boolean, default: boolean, raid: object|null}>}
+ *   raid is the status raid when exactly one character is selected; bound
+ *   marks a raid whose gold is 100% roster-bound for every character that has it
  */
 function computeGoldReceiveOptions(entries) {
   const list = Array.isArray(entries) ? entries : [];
@@ -192,6 +193,7 @@ function computeGoldReceiveOptions(entries) {
       receiving,
       has: raids.length,
       total,
+      bound: raids.every((raid) => raid.goldBound === true),
       default: sameSet && receiving === total,
       raid: total === 1 ? raids[0] : null,
     });
@@ -203,6 +205,7 @@ function computeGoldReceiveOptions(entries) {
     receiving: 0,
     has: 0,
     total,
+    bound: false,
     default: false,
     raid: null,
   });

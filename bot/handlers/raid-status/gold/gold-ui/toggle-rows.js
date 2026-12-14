@@ -193,11 +193,13 @@ function createGoldToggleRows({
     const hasTail = option.has < option.total
       ? t("raid-status.goldView.receiveOptionHasTail", lang, { has: option.has, total: option.total })
       : "";
+    // Auto slots skip a 100% bound raid, so say why it reads 0/n.
+    const boundTail = option.bound ? t("raid-status.goldView.receiveOptionBoundTail", lang) : "";
     return {
       emoji: { name: option.receiving === option.total ? GOLD_RECEIVE_ICON : UI.icons.pending },
       label: truncateText(getRaidLabel(option.raidKey, lang) || option.raidKey, 100),
       description: truncateText(
-        `${t("raid-status.goldView.receiveOptionMany", lang, { receiving: option.receiving, total: option.total })}${hasTail}`,
+        `${t("raid-status.goldView.receiveOptionMany", lang, { receiving: option.receiving, total: option.total })}${boundTail}${hasTail}`,
         100
       ),
       value: option.value,

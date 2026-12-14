@@ -79,6 +79,7 @@ const {
 const { getAutoManageCooldownMs, getRosterRefreshCooldownMs } = require("../bot/services/access/manager");
 const { ROSTER_REFRESH_COOLDOWN_MS } = require("../bot/services/roster/refresh");
 const { CLASS_EMOJI_MAP } = require("../bot/models/Class");
+const { t: translate } = require("../bot/services/i18n");
 
 function makeFactory() {
   return createRaidStatusCommand({
@@ -2099,7 +2100,10 @@ test("raid-status gold view renders auto-bound status and setup dropdowns", () =
   assert.match(goldField.value, /Act 4 Hard - 38,000G/);
   assert.doesNotMatch(goldField.value, /0G\s*\/\s*\d/);
   assert.doesNotMatch(goldField.value, /38,000G\s*\/\s*38,000G/);
-  assert.match(goldField.value, /Horizon Level 2 - locked/);
+  assert.ok(
+    goldField.value.includes(`Horizon Level 2 - ${translate("raid-status.goldView.autoBound", "vi")}`),
+    goldField.value,
+  );
   assert.doesNotMatch(goldField.value, /gold bound/);
   assert.doesNotMatch(goldField.value, /auto bỏ qua vì/i);
 
@@ -2113,7 +2117,8 @@ test("raid-status gold view renders auto-bound status and setup dropdowns", () =
   );
   const receiveOptions = rows[1].toJSON().components[0].options;
   assert.equal(receiveOptions.length, 5, "four raids plus the auto option");
-  assert.ok(receiveOptions.some((option) => /auto bỏ qua locked/.test(option.description)));
+  const autoBoundStatus = translate("raid-status.goldView.toggleAutoBound", "vi");
+  assert.ok(receiveOptions.some((option) => option.description.startsWith(`${autoBoundStatus} · `)));
 });
 
 test("raid-status gold view renders forced bound gold as a normal gold line with a lock before the amount", () => {
