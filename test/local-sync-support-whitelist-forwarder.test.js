@@ -122,6 +122,7 @@ test("rejects plaintext http for remote hosts and enforces per-user daily propos
   }
 
   let fetchCalls = 0;
+  const sentBodies = [];
   let nowMs = Date.parse("2026-12-06T06:00:00Z");
   const capped = createSupportWhitelistForwarder({
     User: fakeUserModel([]),
@@ -129,12 +130,16 @@ test("rejects plaintext http for remote hosts and enforces per-user daily propos
     secret: "shared-secret-value-1234567890",
     maxPerUserPerDay: 2,
     nowFn: () => nowMs,
-    fetchImpl: async () => {
+    fetchImpl: async (_url, opts) => {
       fetchCalls += 1;
+      sentBodies.push(JSON.parse(opts.body));
+      const results = fetchCalls === 1
+        ? [{ status: "proposed", tier: "pass" }, { status: "proposed", tier: "pass" }]
+        : [{ status: "proposed", tier: "near" }];
       return new Response(JSON.stringify({
         ok: true,
         enabled: true,
-        results: [{ status: "proposed" }, { status: "proposed" }],
+        results,
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     },
   });
@@ -144,23 +149,74 @@ test("rejects plaintext http for remote hosts and enforces per-user daily propos
     candidates: [{ support: { name: "SupA" } }, { support: { name: "SupB" } }],
   });
   assert.equal(first.forwarded, true);
+  assert.equal(first.passProposedCount, 2);
+  assert.equal(first.nearProposedCount, 0);
+  assert.equal(first.capReached, true);
   assert.equal(fetchCalls, 1);
 
-  const blocked = await capped.forwardCandidates({
+  // R2: once 2/2 passes are used, still forward with maxProposals: 0 so near-misses keep their own budget.
+  const atCap = await capped.forwardCandidates({
     reportedByDiscordId: "123456789012345678",
     candidates: [{ support: { name: "SupC" } }],
   });
-  assert.deepEqual(blocked, { forwarded: false, reason: "daily_user_cap", skippedGuildMembers: 0 });
-  assert.equal(fetchCalls, 1);
+  assert.equal(atCap.forwarded, true);
+  assert.equal(atCap.capReached, true);
+  assert.equal(atCap.passProposedCount, 0);
+  assert.equal(atCap.nearProposedCount, 1);
+  assert.equal(fetchCalls, 2);
+  assert.equal(sentBodies[1].maxProposals, 0);
 
-  // Next VN calendar day resets the cap.
+  // Next VN calendar day resets the pass cap back to 2.
   nowMs = Date.parse("2026-12-07T06:00:00Z");
   const nextDay = await capped.forwardCandidates({
     reportedByDiscordId: "123456789012345678",
-    candidates: [{ support: { name: "SupC" } }],
+    candidates: [{ support: { name: "SupD" } }],
   });
   assert.equal(nextDay.forwarded, true);
-  assert.equal(fetchCalls, 2);
+  assert.equal(fetchCalls, 3);
+  assert.equal(sentBodies[2].maxProposals, 2);
+  assert.equal(nextDay.passProposedCount, 0);
+  assert.equal(nextDay.nearProposedCount, 1);
+  assert.equal(nextDay.capReached, false, "near-miss proposals must never consume the per-user pass cap");
+});
+
+test("forwarder forwards isHistorical and maxHistoricalProposals and separates pass vs near counts (G5/R2)", async () => {
+  const sentBodies = [];
+  const forwarder = createSupportWhitelistForwarder({
+    User: fakeUserModel([]),
+    baseUrl: "https://loalogs.example",
+    secret: "shared-secret-value-1234567890",
+    fetchImpl: async (_url, opts) => {
+      sentBodies.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({
+        ok: true,
+        enabled: true,
+        passProposedCount: 1,
+        nearProposedCount: 1,
+        results: [
+          { status: "proposed", tier: "pass" },
+          { status: "proposed", tier: "near" },
+        ],
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  });
+
+  const out = await forwarder.forwardCandidates({
+    source: "public",
+    weekKey: "2026-11-25",
+    reportedByDiscordId: "123456789012345678",
+    isHistorical: true,
+    maxHistoricalProposals: 2,
+    skipLocalDailyCap: true,
+    candidates: [{ support: { name: "OldSupA" } }, { support: { name: "OldSupB" } }],
+  });
+  assert.equal(out.forwarded, true);
+  assert.equal(out.passProposedCount, 1);
+  assert.equal(out.nearProposedCount, 1);
+  assert.equal(out.totalProposedCount, 2);
+  assert.equal(sentBodies[0].isHistorical, true);
+  assert.equal(sentBodies[0].maxHistoricalProposals, 2);
+  assert.equal(sentBodies[0].maxProposals, undefined);
 });
 
 test("forwarder sends remaining daily budget as maxProposals to LoaLogs", async () => {
@@ -383,19 +439,20 @@ test("forwarder caches registered guild character keys within TTL, dedupes concu
 test("forwarder and public state store roll daily caps at Vietnam midnight (17:00 UTC)", async () => {
   const { createPublicSupportStateStore } = require("../bot/services/support-whitelist/public-state-store");
   let nowMs = Date.parse("2026-12-06T16:59:00Z");
-  let fetchCalls = 0;
+  const sentBodies = [];
   const forwarder = createSupportWhitelistForwarder({
     User: fakeUserModel([]),
     baseUrl: "https://loalogs.example",
     secret: "shared-secret-value-1234567890",
     maxPerUserPerDay: 1,
     nowFn: () => nowMs,
-    fetchImpl: async () => {
-      fetchCalls += 1;
+    fetchImpl: async (_url, opts) => {
+      sentBodies.push(JSON.parse(opts.body));
+      const allowPass = sentBodies.at(-1).maxProposals > 0;
       return new Response(JSON.stringify({
         ok: true,
         enabled: true,
-        results: [{ status: "proposed" }],
+        results: [{ status: allowPass ? "proposed" : "deferred", ...(allowPass ? { tier: "pass" } : {}) }],
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     },
   });
@@ -423,12 +480,15 @@ test("forwarder and public state store roll daily caps at Vietnam midnight (17:0
     candidates: [{ support: { name: "SupA" } }],
   });
   assert.equal(first.forwarded, true);
+  assert.equal(sentBodies[0].maxProposals, 1);
   assert.equal((await stateStore.getPublicDailyBudget()).dayKey, "2026-12-06");
-  const blocked = await forwarder.forwardCandidates({
+  const atCap = await forwarder.forwardCandidates({
     reportedByDiscordId: "999",
     candidates: [{ support: { name: "SupB" } }],
   });
-  assert.equal(blocked.reason, "daily_user_cap");
+  assert.equal(atCap.forwarded, true);
+  assert.equal(atCap.capReached, true);
+  assert.equal(sentBodies[1].maxProposals, 0);
 
   // 17:01 UTC is still 2026-12-06 UTC, but 00:01 Vietnam time on 2026-12-07.
   nowMs = Date.parse("2026-12-06T17:01:00Z");
@@ -438,5 +498,5 @@ test("forwarder and public state store roll daily caps at Vietnam midnight (17:0
     candidates: [{ support: { name: "SupB" } }],
   });
   assert.equal(afterMidnightVn.forwarded, true);
-  assert.equal(fetchCalls, 2);
+  assert.equal(sentBodies[2].maxProposals, 1);
 });

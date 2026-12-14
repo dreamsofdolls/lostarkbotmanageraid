@@ -6,7 +6,11 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ## 2026-12-14
 
+### Added
+- Support auto-whitelist monthly public lookback: RaidManage now runs a separate once-per-member-per-raid-week lookback over eligible public `lostark.bible` logs from the last 30 days (up to 5 pages per character, 35-day seen-encounter TTL, capped at 2 out-of-week proposals per calendar month server-wide and checked before any Bible paging).
+
 ### Changed
+- Support auto-whitelist forwarding now separates full-pass proposals from near-miss proposals so near-miss cards never consume the 24/day public pass budget or 8/member/day Local Reader pass cap (members at their daily pass cap still forward with `maxProposals: 0`), and deferred encounters remain unseen for later passes.
 - `/raid-status` Gold view: a 100% bound raid such as Horizon now says why it holds no gold slot (bound gold, tick it in) on the card and in both gold menus, and the view explains that raids without gold stay off `/raid-check`; the `/raid-check` help notes that a cleared bound raid stays hidden until it is ticked into a gold slot.
 
 ## 2026-12-12

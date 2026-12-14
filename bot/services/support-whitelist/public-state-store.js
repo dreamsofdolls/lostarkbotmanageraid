@@ -1,7 +1,8 @@
 /**
  * services/support-whitelist/public-state-store.js
  * MongoDB-backed persistence for Phase 2 guild-wide encounter deduplication
- * (14-day TTL) and global Vietnam-day public proposal budget (24/day).
+ * (35-day TTL), global Vietnam-day public pass budget (24/day), monthly
+ * historical lookback cap (2/month), and per-member weekly lookback cursor.
  */
 
 "use strict";
@@ -9,30 +10,42 @@
 const {
   PublicSupportSeenEncounter,
   PublicSupportDailyBudget,
+  PublicSupportMonthlyLookbackBudget,
+  PublicSupportLookbackCursor,
 } = require("../../models/publicSupportWhitelistState");
 // Vietnam calendar day, shared with Artist's clock.
 const { getTargetVNDayKey } = require("../../utils/raid/schedule/artist-clock");
 
-const DEFAULT_SEEN_ENCOUNTER_TTL_DAYS = 14;
+const DEFAULT_SEEN_ENCOUNTER_TTL_DAYS = 35;
 const DEFAULT_PUBLIC_DAILY_CAP = 24;
+const DEFAULT_MONTHLY_LOOKBACK_CAP = 2;
 const DAILY_BUDGET_TTL_DAYS = 7;
+const MONTHLY_BUDGET_TTL_DAYS = 65;
+const LOOKBACK_CURSOR_TTL_DAYS = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Build the MongoDB store for Phase 2 seen encounters and daily public cap.
+ * Build the MongoDB store for Phase 2 seen encounters, daily public pass cap,
+ * monthly historical lookback cap, and per-member weekly lookback cursor.
  * @param {object} [deps]
  * @param {object} [deps.SeenEncounterModel]
  * @param {object} [deps.DailyBudgetModel]
+ * @param {object} [deps.MonthlyLookbackBudgetModel]
+ * @param {object} [deps.LookbackCursorModel]
  * @param {number} [deps.seenTtlDays]
  * @param {number} [deps.dailyCap]
+ * @param {number} [deps.monthlyLookbackCap]
  * @param {() => number} [deps.nowFn]
  * @returns {object}
  */
 function createPublicSupportStateStore({
   SeenEncounterModel = PublicSupportSeenEncounter,
   DailyBudgetModel = PublicSupportDailyBudget,
+  MonthlyLookbackBudgetModel = PublicSupportMonthlyLookbackBudget,
+  LookbackCursorModel = PublicSupportLookbackCursor,
   seenTtlDays = DEFAULT_SEEN_ENCOUNTER_TTL_DAYS,
   dailyCap = DEFAULT_PUBLIC_DAILY_CAP,
+  monthlyLookbackCap = DEFAULT_MONTHLY_LOOKBACK_CAP,
   nowFn = () => Date.now(),
 } = {}) {
   /**
@@ -118,14 +131,98 @@ function createPublicSupportStateStore({
     return { dayKey, used, remaining: Math.max(0, dailyCap - used), cap: dailyCap };
   }
 
+  /**
+   * Remaining global out-of-week historical proposal budget for this VN month.
+   * @returns {Promise<{ monthKey: string, used: number, remaining: number, cap: number }>}
+   */
+  async function getMonthlyLookbackBudget() {
+    const monthKey = getTargetVNDayKey(new Date(nowFn())).slice(0, 7);
+    const doc = await MonthlyLookbackBudgetModel.findOne({ monthKey })
+      .select("proposedCount")
+      .lean();
+    const used = Math.max(0, Number(doc?.proposedCount) || 0);
+    const remaining = Math.max(0, monthlyLookbackCap - used);
+    return { monthKey, used, remaining, cap: monthlyLookbackCap };
+  }
+
+  /**
+   * Atomically increment this month's out-of-week proposal count (pass + near combined).
+   * @param {number} count
+   * @param {string} [monthKeyOverride]
+   * @returns {Promise<{ monthKey: string, used: number, remaining: number, cap: number }>}
+   */
+  async function recordMonthlyLookbackProposals(count, monthKeyOverride = "") {
+    const delta = Math.max(0, Math.trunc(Number(count) || 0));
+    const monthKey = String(monthKeyOverride || "").trim()
+      || getTargetVNDayKey(new Date(nowFn())).slice(0, 7);
+    if (delta === 0) {
+      return getMonthlyLookbackBudget();
+    }
+    const expiresAt = new Date(nowFn() + MONTHLY_BUDGET_TTL_DAYS * DAY_MS);
+    const updated = await MonthlyLookbackBudgetModel.findOneAndUpdate(
+      { monthKey },
+      {
+        $inc: { proposedCount: delta },
+        $set: { expiresAt },
+        $setOnInsert: { monthKey },
+      },
+      { upsert: true, returnDocument: "after" }
+    ).lean();
+    const used = Math.max(0, Number(updated?.proposedCount) || 0);
+    return { monthKey, used, remaining: Math.max(0, monthlyLookbackCap - used), cap: monthlyLookbackCap };
+  }
+
+  /**
+   * Check whether a member already completed the 30-day lookback pass during `weekKey`.
+   * @param {string} discordId
+   * @param {string} weekKey
+   * @returns {Promise<boolean>}
+   */
+  async function hasCompletedLookbackForWeek(discordId, weekKey) {
+    const id = String(discordId || "").trim();
+    const wk = String(weekKey || "").trim();
+    if (!id || !wk) return true;
+    const doc = await LookbackCursorModel.findOne({ discordId: id })
+      .select("lastPublicLookbackWeekKey")
+      .lean();
+    return String(doc?.lastPublicLookbackWeekKey || "") === wk;
+  }
+
+  /**
+   * Record that a member completed their once-per-week 30-day lookback pass.
+   * @param {string} discordId
+   * @param {string} weekKey
+   * @returns {Promise<void>}
+   */
+  async function markLookbackCompletedForWeek(discordId, weekKey) {
+    const id = String(discordId || "").trim();
+    const wk = String(weekKey || "").trim();
+    if (!id || !wk) return;
+    const expiresAt = new Date(nowFn() + LOOKBACK_CURSOR_TTL_DAYS * DAY_MS);
+    await LookbackCursorModel.updateOne(
+      { discordId: id },
+      {
+        $set: { lastPublicLookbackWeekKey: wk, expiresAt },
+        $setOnInsert: { discordId: id },
+      },
+      { upsert: true }
+    );
+  }
+
   return {
     filterUnseenEncounterIds,
     markEncounterSeen,
     getPublicDailyBudget,
     recordPublicDailyProposals,
+    getMonthlyLookbackBudget,
+    recordMonthlyLookbackProposals,
+    hasCompletedLookbackForWeek,
+    markLookbackCompletedForWeek,
   };
 }
 
 module.exports = {
+  DEFAULT_SEEN_ENCOUNTER_TTL_DAYS,
+  DEFAULT_MONTHLY_LOOKBACK_CAP,
   createPublicSupportStateStore,
 };

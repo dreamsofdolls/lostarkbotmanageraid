@@ -286,6 +286,51 @@ function selectEligiblePublicEncounterIds(collected, { weekResetStartMs, resolve
   return { weekKey, encounterIds };
 }
 
+const DEFAULT_LOOKBACK_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Select eligible public encounters strictly older than the current raid week
+ * and within the rolling 30-day lookback window, tagging each encounter with
+ * its own raid week key so LoaLogs groups historical gates by their clear week.
+ * @param {Array<{ logs?: object[] }>} collected
+ * @param {{ weekResetStartMs: number, lookbackWindowMs?: number, nowMs?: number, resolveRaidGate: Function }} options
+ * @returns {{ currentWeekKey: string, encounters: Array<{ encounterId: string, weekKey: string }> }}
+ */
+function selectHistoricalPublicEncounters(
+  collected,
+  {
+    weekResetStartMs,
+    lookbackWindowMs = DEFAULT_LOOKBACK_WINDOW_MS,
+    nowMs = Date.now(),
+    resolveRaidGate,
+  }
+) {
+  const currentWeekKey = computeRaidWeekKey(weekResetStartMs);
+  if (!currentWeekKey || !Array.isArray(collected) || typeof resolveRaidGate !== "function") {
+    return { currentWeekKey, encounters: [] };
+  }
+
+  const cutoffMs = nowMs - lookbackWindowMs;
+  const seen = new Set();
+  const encounters = [];
+  for (const entry of collected) {
+    for (const log of entry?.logs || []) {
+      const id = String(log?.id || "").trim();
+      if (!id || seen.has(id) || log?.isBus === true) continue;
+      if (!resolveEligibleRaidGate(log?.boss, log?.difficulty, resolveRaidGate).ok) continue;
+
+      const tsMs = parseLogTimestampMs(log?.timestamp);
+      if (tsMs === null || tsMs >= weekResetStartMs || tsMs < cutoffMs) continue;
+      const logWeekKey = computeRaidWeekKey(tsMs);
+      if (!logWeekKey || logWeekKey === currentWeekKey) continue;
+
+      seen.add(id);
+      encounters.push({ encounterId: id, weekKey: logWeekKey });
+    }
+  }
+  return { currentWeekKey, encounters };
+}
+
 /**
  * Extract Phase 2 support auto-whitelist candidates from a hydrated Bible
  * `encounterInfo` object. Fails closed on non-clears, bus/duplicate/weird
@@ -341,8 +386,10 @@ function extractPublicSupportCandidates(
 }
 
 module.exports = {
+  DEFAULT_LOOKBACK_WINDOW_MS,
   computeRaidWeekKey,
   validatePublicSupportName,
   selectEligiblePublicEncounterIds,
+  selectHistoricalPublicEncounters,
   extractPublicSupportCandidates,
 };

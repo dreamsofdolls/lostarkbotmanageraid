@@ -220,17 +220,17 @@ function createBibleClient({ bibleLimiter, fetchImpl = defaultFetch }) {
   }
 
   /**
-   * Paginate Bible's logs API until an entry is older than `weekResetStart`,
+   * Paginate Bible's logs API until an entry is older than `sinceMs`,
    * a page is empty, or `maxPages` is reached. Bible returns
-   * newest-first with 25 entries per page, so one pre-reset entry in a
+   * newest-first with 25 entries per page, so one entry before `sinceMs` in a
    * page means every deeper page is irrelevant.
    */
-  async function fetchBibleLogsSinceWeekReset({
+  async function fetchBibleLogsSince({
     serial,
     cid,
     rid,
     className,
-    weekResetStart,
+    sinceMs,
     maxPages = DEFAULT_MAX_LOG_PAGES,
     requestGapMs = 0,
     waitFn = sleep,
@@ -245,19 +245,30 @@ function createBibleClient({ bibleLimiter, fetchImpl = defaultFetch }) {
       const freshLogs = freshUniqueLogs(logs, seenLogIds);
       if (freshLogs.length === 0) break;
       all.push(...freshLogs);
-      // If any log in this page is before the reset boundary, deeper pages
+      // If any log in this page is before the cutoff boundary, deeper pages
       // only contain older entries - stop early.
-      const hasPreReset = freshLogs.some((log) => Number(log?.timestamp) < weekResetStart);
-      if (hasPreReset) break;
+      const hasPreCutoff = freshLogs.some((log) => Number(log?.timestamp) < sinceMs);
+      if (hasPreCutoff) break;
       // Partial page = last page bible has.
       if (logs.length < 25) break;
     }
     return all;
   }
 
+  /**
+   * Paginate Bible's logs API back to `weekResetStart`.
+   */
+  async function fetchBibleLogsSinceWeekReset(args) {
+    return fetchBibleLogsSince({
+      ...args,
+      sinceMs: args.weekResetStart,
+    });
+  }
+
   return {
     fetchBibleCharacterMetaWithLimiter,
     fetchBibleCharacterProfileWithLimiter,
+    fetchBibleLogsSince,
     fetchBibleLogsSinceWeekReset,
     fetchBibleLogsWithLimiter,
   };

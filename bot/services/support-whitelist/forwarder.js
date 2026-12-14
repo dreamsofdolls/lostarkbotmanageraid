@@ -199,6 +199,8 @@ function createSupportWhitelistForwarder({
     candidates = [],
     maxProposalsOverride = null,
     skipLocalDailyCap = false,
+    isHistorical = false,
+    maxHistoricalProposals = null,
   } = {}) {
     if (!configured) {
       return { forwarded: false, reason: "not_configured", skippedGuildMembers: 0 };
@@ -209,15 +211,13 @@ function createSupportWhitelistForwarder({
 
     const reporterId = String(reportedByDiscordId || "").trim();
     const dayKey = getTargetVNDayKey(new Date(nowFn()));
+    const useHistorical = isHistorical === true;
     const useOverride = skipLocalDailyCap === true
       && Number.isInteger(maxProposalsOverride)
       && maxProposalsOverride >= 0;
     const budget = useOverride
       ? maxProposalsOverride
       : remainingDailyBudget(reporterId, dayKey);
-    if (!useOverride && budget <= 0) {
-      return { forwarded: false, reason: "daily_user_cap", skippedGuildMembers: 0 };
-    }
 
     let registeredKeys;
     try {
@@ -234,6 +234,7 @@ function createSupportWhitelistForwarder({
     // Cap raw request batch size while letting a user with 1 proposal remaining
     // still submit both G1 and G2 of one raid clear.
     const batch = kept.slice(0, 64);
+    const hasHistoricalCap = Number.isInteger(maxHistoricalProposals) && maxHistoricalProposals >= 0;
 
     try {
       const res = await fetchImpl(`${resolvedBaseUrl}/internal/whitelist-sup-auto/evaluate`, {
@@ -246,7 +247,9 @@ function createSupportWhitelistForwarder({
           source: source === "public" ? "public" : "local",
           weekKey: String(weekKey || ""),
           reportedByDiscordId: reporterId,
-          ...(Number.isFinite(budget) ? { maxProposals: budget } : {}),
+          ...(useHistorical ? { isHistorical: true } : {}),
+          ...(hasHistoricalCap ? { maxHistoricalProposals } : {}),
+          ...(!useHistorical && Number.isFinite(budget) ? { maxProposals: budget } : {}),
           candidates: batch,
         }),
         signal: AbortSignal.timeout(timeoutMs),
@@ -269,18 +272,29 @@ function createSupportWhitelistForwarder({
         };
       }
       const results = Array.isArray(data?.results) ? data.results : [];
-      const proposedCount = results.filter((entry) => entry?.status === "proposed").length;
-      if (!useOverride) {
-        recordDailyUsage(reporterId, dayKey, proposedCount);
+      const passProposedCount = Number.isInteger(data?.passProposedCount)
+        ? data.passProposedCount
+        : results.filter((entry) => entry?.status === "proposed" && entry?.tier !== "near").length;
+      const nearProposedCount = Number.isInteger(data?.nearProposedCount)
+        ? data.nearProposedCount
+        : results.filter((entry) => entry?.status === "proposed" && entry?.tier === "near").length;
+      const totalProposedCount = passProposedCount + nearProposedCount;
+      if (!useOverride && !useHistorical) {
+        recordDailyUsage(reporterId, dayKey, passProposedCount);
       }
       return {
         forwarded: true,
         skippedGuildMembers,
         enabled: data?.enabled === true,
-        proposedCount,
-        capReached: useOverride
-          ? proposedCount >= budget
-          : remainingDailyBudget(reporterId, dayKey) <= 0,
+        proposedCount: passProposedCount,
+        passProposedCount,
+        nearProposedCount,
+        totalProposedCount,
+        capReached: useHistorical
+          ? (hasHistoricalCap && totalProposedCount >= maxHistoricalProposals)
+          : (useOverride
+              ? passProposedCount >= budget
+              : remainingDailyBudget(reporterId, dayKey) <= 0),
         results,
       };
     } catch (err) {

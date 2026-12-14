@@ -14,8 +14,12 @@
 "use strict";
 
 const { createPublicEncounterClient } = require("./public-encounter-client");
+const { createBibleClient } = require("../auto-manage/bible/client");
+const { BIBLE_ERROR_KIND, classifyBibleError } = require("../auto-manage/bible/error-kinds");
 const {
+  DEFAULT_LOOKBACK_WINDOW_MS,
   selectEligiblePublicEncounterIds,
+  selectHistoricalPublicEncounters,
   extractPublicSupportCandidates,
 } = require("./public-support-extractor");
 const { createPublicSupportStateStore } = require("./public-state-store");
@@ -30,6 +34,7 @@ const DEFAULT_CONFIG_CACHE_TTL_MS = 60_000;
 const DEFAULT_MAX_ENCOUNTERS_PER_PASS = 12;
 const DEFAULT_ENCOUNTER_SPACING_MS = 1_500;
 const DEFAULT_MAX_EVIDENCE_CAPTURES_PER_PASS = 2;
+const DEFAULT_LOOKBACK_MAX_PAGES = 5;
 
 async function runPendingEvidenceCaptures({
   jobs,
@@ -100,6 +105,9 @@ function createPublicSupportWhitelistRunner(deps) {
     encounterSpacingMs = DEFAULT_ENCOUNTER_SPACING_MS,
     captureProposalEvidence = null,
     maxEvidenceCapturesPerPass = DEFAULT_MAX_EVIDENCE_CAPTURES_PER_PASS,
+    fetchLookbackLogs = null,
+    lookbackWindowMs = DEFAULT_LOOKBACK_WINDOW_MS,
+    lookbackMaxPages = DEFAULT_LOOKBACK_MAX_PAGES,
     waitFn = sleep,
     nowFn = () => Date.now(),
     log = console,
@@ -156,7 +164,10 @@ function createPublicSupportWhitelistRunner(deps) {
     log?.log?.(parts.join(" "));
   }
 
-  async function processSingleEncounter(encounterId, { weekKey, discordId }) {
+  async function processSingleEncounter(
+    encounterId,
+    { weekKey, discordId, isHistorical = false, maxHistoricalProposals = null }
+  ) {
     const fetchOutcome = await encounterClient.fetchEncounterInfo(encounterId);
     if (!fetchOutcome.ok) {
       if (ABORT_PASS_FETCH_KINDS.has(fetchOutcome.kind)) {
@@ -183,14 +194,15 @@ function createPublicSupportWhitelistRunner(deps) {
       return { outcome: "no_candidates", proposed: 0, skippedGuildMembers: 0, abortReason: "" };
     }
 
-    const budget = await stateStore.getPublicDailyBudget();
+    const budget = isHistorical ? null : await stateStore.getPublicDailyBudget();
     const forwarded = await forwarder.forwardCandidates({
       source: "public",
       weekKey,
       reportedByDiscordId: String(discordId || ""),
       candidates: extracted.candidates,
-      maxProposalsOverride: budget.remaining,
-      skipLocalDailyCap: true,
+      ...(isHistorical
+        ? { isHistorical: true, maxHistoricalProposals, skipLocalDailyCap: true }
+        : { maxProposalsOverride: budget.remaining, skipLocalDailyCap: true }),
     });
     const skippedGuildMembers = Number(forwarded.skippedGuildMembers || 0);
 
@@ -209,16 +221,125 @@ function createPublicSupportWhitelistRunner(deps) {
       return { outcome: "feature_disabled", proposed: 0, skippedGuildMembers, abortReason: "feature_disabled" };
     }
 
+    const results = Array.isArray(forwarded.results) ? forwarded.results : [];
+    const passProposed = Number.isInteger(forwarded.passProposedCount)
+      ? forwarded.passProposedCount
+      : Number(forwarded.proposedCount || 0);
+    const totalProposed = Number.isInteger(forwarded.totalProposedCount)
+      ? forwarded.totalProposedCount
+      : passProposed + Number(forwarded.nearProposedCount || 0);
+
     let proposed = 0;
-    if (forwarded.proposedCount > 0) {
-      await stateStore.recordPublicDailyProposals(forwarded.proposedCount, budget.dayKey);
-      proposed = forwarded.proposedCount;
+    if (!isHistorical) {
+      if (passProposed > 0) {
+        await stateStore.recordPublicDailyProposals(passProposed, budget.dayKey);
+      }
+      proposed = passProposed;
+    } else {
+      proposed = totalProposed;
     }
-    await stateStore.markEncounterSeen(encounterId, "forwarded");
-    const evidenceJobs = (Array.isArray(forwarded.results) ? forwarded.results : [])
+
+    // Leave deferred encounters unseen so a later pass can re-evaluate them once budget opens.
+    const hasDeferred = results.some((entry) => entry?.status === "deferred");
+    if (!hasDeferred) {
+      await stateStore.markEncounterSeen(encounterId, "forwarded");
+    }
+
+    const evidenceJobs = results
       .filter((entry) => entry?.status === "proposed" && entry?.evidenceCapture?.requestId)
       .map((entry) => entry.evidenceCapture);
     return { outcome: "forwarded", proposed, skippedGuildMembers, abortReason: "", evidenceJobs };
+  }
+
+  async function runHistoricalLookbackPass({
+    discordId,
+    weekResetStart,
+    currentWeekKey,
+    pendingEvidenceJobs,
+  }) {
+    if (
+      !discordId
+      || !currentWeekKey
+      || typeof fetchLookbackLogs !== "function"
+      || typeof stateStore.getMonthlyLookbackBudget !== "function"
+      || typeof stateStore.hasCompletedLookbackForWeek !== "function"
+    ) {
+      return { ran: false, proposed: 0, abortedReason: "" };
+    }
+
+    // Check monthly cap and weekly per-member cursor BEFORE any Bible paging.
+    const monthly = await stateStore.getMonthlyLookbackBudget();
+    if (monthly.remaining <= 0) {
+      return { ran: false, reason: "monthly_budget_exhausted", proposed: 0, abortedReason: "" };
+    }
+    if (await stateStore.hasCompletedLookbackForWeek(discordId, currentWeekKey)) {
+      return { ran: false, reason: "lookback_already_done", proposed: 0, abortedReason: "" };
+    }
+
+    const nowMs = nowFn();
+    const sinceMs = nowMs - lookbackWindowMs;
+    let historicalCollected;
+    try {
+      historicalCollected = await fetchLookbackLogs({
+        discordId,
+        sinceMs,
+        maxPages: lookbackMaxPages,
+      });
+    } catch (err) {
+      const kind = classifyBibleError(err);
+      if (kind === BIBLE_ERROR_KIND.rateLimit || kind === BIBLE_ERROR_KIND.blocked) {
+        const abortReason = kind === BIBLE_ERROR_KIND.rateLimit ? "rate_limited" : "blocked_or_non_json";
+        log?.warn?.(`[support-whitelist-public] aborting lookback on ${abortReason}: ${err?.message || err}`);
+        return { ran: true, proposed: 0, abortedReason: abortReason };
+      }
+      log?.warn?.("[support-whitelist-public] lookback fetch failed (non-fatal):", err?.message || err);
+      return { ran: false, proposed: 0, abortedReason: "" };
+    }
+    const { encounters } = selectHistoricalPublicEncounters(historicalCollected, {
+      weekResetStartMs: weekResetStart,
+      lookbackWindowMs,
+      nowMs,
+      resolveRaidGate,
+    });
+
+    const unseenSet = new Set(
+      await stateStore.filterUnseenEncounterIds(encounters.map((entry) => entry.encounterId))
+    );
+    const batch = encounters.filter((entry) => unseenSet.has(entry.encounterId)).slice(0, maxEncountersPerPass);
+
+    let monthlyRemaining = monthly.remaining;
+    let proposed = 0;
+    let abortedReason = "";
+
+    for (let i = 0; i < batch.length; i += 1) {
+      if (monthlyRemaining <= 0) break;
+      if (i > 0 && encounterSpacingMs > 0) {
+        await waitFn(encounterSpacingMs);
+      }
+      const step = await processSingleEncounter(batch[i].encounterId, {
+        weekKey: batch[i].weekKey,
+        discordId,
+        isHistorical: true,
+        maxHistoricalProposals: monthlyRemaining,
+      });
+      if (step.proposed > 0) {
+        await stateStore.recordMonthlyLookbackProposals(step.proposed, monthly.monthKey);
+        proposed += step.proposed;
+        monthlyRemaining = Math.max(0, monthlyRemaining - step.proposed);
+      }
+      if (Array.isArray(step.evidenceJobs) && step.evidenceJobs.length > 0) {
+        pendingEvidenceJobs.push(...step.evidenceJobs);
+      }
+      if (step.abortReason) {
+        abortedReason = step.abortReason;
+        break;
+      }
+    }
+
+    if (!abortedReason) {
+      await stateStore.markLookbackCompletedForWeek(discordId, currentWeekKey);
+    }
+    return { ran: true, proposed, abortedReason };
   }
 
   async function executePass({ discordId, weekResetStart, collected }) {
@@ -226,18 +347,55 @@ function createPublicSupportWhitelistRunner(deps) {
       weekResetStartMs: weekResetStart,
       resolveRaidGate,
     });
-    if (encounterIds.length === 0) {
+    const hasLookback = typeof fetchLookbackLogs === "function";
+    if (encounterIds.length === 0 && !hasLookback) {
       return { ran: false, reason: "no_eligible_logs", fetched: 0, proposed: 0 };
     }
     if (!(await isFeatureEnabled())) {
-      logPassSummary({ outcome: "feature_disabled", eligible: encounterIds.length, unseen: 0, batch: 0 });
+      if (encounterIds.length > 0) {
+        logPassSummary({ outcome: "feature_disabled", eligible: encounterIds.length, unseen: 0, batch: 0 });
+      }
       return { ran: false, reason: "feature_disabled", fetched: 0, proposed: 0 };
     }
 
-    const unseenIds = await stateStore.filterUnseenEncounterIds(encounterIds);
+    const unseenIds = encounterIds.length > 0
+      ? await stateStore.filterUnseenEncounterIds(encounterIds)
+      : [];
+    const pendingEvidenceJobs = [];
+
     if (unseenIds.length === 0) {
-      logPassSummary({ outcome: "all_seen", eligible: encounterIds.length, unseen: 0, batch: 0 });
-      return { ran: false, reason: "all_seen", fetched: 0, proposed: 0 };
+      if (encounterIds.length > 0) {
+        logPassSummary({ outcome: "all_seen", eligible: encounterIds.length, unseen: 0, batch: 0 });
+      }
+      if (!hasLookback) {
+        return {
+          ran: false,
+          reason: encounterIds.length > 0 ? "all_seen" : "no_eligible_logs",
+          fetched: 0,
+          proposed: 0,
+        };
+      }
+      const lookback = await runHistoricalLookbackPass({
+        discordId,
+        weekResetStart,
+        currentWeekKey: weekKey,
+        pendingEvidenceJobs,
+      });
+      if (!lookback.abortedReason) {
+        await runPendingEvidenceCaptures({
+          jobs: pendingEvidenceJobs,
+          captureProposalEvidence,
+          maxCaptures: maxEvidenceCapturesPerPass,
+          log,
+        });
+      }
+      return {
+        ran: lookback.ran,
+        reason: lookback.ran ? "lookback_only" : (encounterIds.length > 0 ? "all_seen" : "no_eligible_logs"),
+        fetched: 0,
+        proposed: lookback.proposed,
+        ...(lookback.abortedReason ? { abortedReason: lookback.abortedReason } : {}),
+      };
     }
 
     const batchIds = unseenIds.slice(0, maxEncountersPerPass);
@@ -252,7 +410,6 @@ function createPublicSupportWhitelistRunner(deps) {
       forward_error: 0,
     };
     let abortedReason = "";
-    const pendingEvidenceJobs = [];
 
     for (let i = 0; i < batchIds.length; i += 1) {
       if (i > 0 && encounterSpacingMs > 0) {
@@ -272,6 +429,17 @@ function createPublicSupportWhitelistRunner(deps) {
         abortedReason = step.abortReason;
         break;
       }
+    }
+
+    if (!abortedReason && hasLookback) {
+      const lookback = await runHistoricalLookbackPass({
+        discordId,
+        weekResetStart,
+        currentWeekKey: weekKey,
+        pendingEvidenceJobs,
+      });
+      proposed += lookback.proposed;
+      if (lookback.abortedReason) abortedReason = lookback.abortedReason;
     }
 
     if (!abortedReason) {
@@ -352,6 +520,53 @@ function createPublicSupportWhitelistRunner(deps) {
   };
 }
 
+function createDefaultLookbackLogFetcher({
+  User,
+  bibleLimiter,
+  fetchImpl = fetch,
+  waitFn = sleep,
+  log = console,
+}) {
+  if (typeof User?.findOne !== "function" || !bibleLimiter) return null;
+  const { fetchBibleLogsSince } = createBibleClient({ bibleLimiter, fetchImpl });
+
+  return async function fetchLookbackLogs({ discordId, sinceMs, maxPages = DEFAULT_LOOKBACK_MAX_PAGES }) {
+    const doc = await User.findOne({ discordId })
+      .select("accounts.characters.bibleSerial accounts.characters.bibleCid accounts.characters.bibleRid accounts.characters.class accounts.characters.className")
+      .lean();
+    const collected = [];
+    for (const account of doc?.accounts || []) {
+      for (const character of account?.characters || []) {
+        const serial = character?.bibleSerial;
+        const cid = character?.bibleCid;
+        const rid = character?.bibleRid;
+        if (!serial || !cid || !rid) continue;
+        try {
+          const logs = await fetchBibleLogsSince({
+            serial,
+            cid,
+            rid,
+            className: character?.className || character?.class || "",
+            sinceMs,
+            maxPages,
+            waitFn,
+          });
+          if (Array.isArray(logs) && logs.length > 0) {
+            collected.push({ logs });
+          }
+        } catch (err) {
+          const kind = classifyBibleError(err);
+          if (kind === BIBLE_ERROR_KIND.rateLimit || kind === BIBLE_ERROR_KIND.blocked) {
+            throw err;
+          }
+          log?.warn?.("[support-whitelist-public] lookback log fetch failed (non-fatal):", err?.message || err);
+        }
+      }
+    }
+    return collected;
+  };
+}
+
 /**
  * Production composition root for Phase 2 public support auto-whitelist.
  * Wires the real forwarder, encounter client, MongoDB state store, and
@@ -371,11 +586,17 @@ function createPublicSupportWhitelistWiring({
   log = console,
   SeenEncounterModel,
   DailyBudgetModel,
+  MonthlyLookbackBudgetModel,
+  LookbackCursorModel,
+  fetchLookbackLogs,
   configCacheTtlMs = DEFAULT_CONFIG_CACHE_TTL_MS,
   maxEncountersPerPass = DEFAULT_MAX_ENCOUNTERS_PER_PASS,
   encounterSpacingMs = DEFAULT_ENCOUNTER_SPACING_MS,
+  lookbackWindowMs = DEFAULT_LOOKBACK_WINDOW_MS,
+  lookbackMaxPages = DEFAULT_LOOKBACK_MAX_PAGES,
   maxBytes,
   dailyCap,
+  monthlyLookbackCap,
   seenTtlDays,
   bibleOrigin,
 }) {
@@ -396,7 +617,10 @@ function createPublicSupportWhitelistWiring({
   const stateStore = createPublicSupportStateStore({
     ...(SeenEncounterModel ? { SeenEncounterModel } : {}),
     ...(DailyBudgetModel ? { DailyBudgetModel } : {}),
+    ...(MonthlyLookbackBudgetModel ? { MonthlyLookbackBudgetModel } : {}),
+    ...(LookbackCursorModel ? { LookbackCursorModel } : {}),
     ...(dailyCap !== undefined ? { dailyCap } : {}),
+    ...(monthlyLookbackCap !== undefined ? { monthlyLookbackCap } : {}),
     ...(seenTtlDays !== undefined ? { seenTtlDays } : {}),
     nowFn,
   });
@@ -408,12 +632,18 @@ function createPublicSupportWhitelistWiring({
         log,
       })
     : null;
+  const resolvedFetchLookbackLogs = fetchLookbackLogs !== undefined
+    ? fetchLookbackLogs
+    : createDefaultLookbackLogFetcher({ User, bibleLimiter, fetchImpl, waitFn, log });
   return createPublicSupportWhitelistRunner({
     forwarder,
     encounterClient,
     stateStore,
     resolveRaidGate,
     captureProposalEvidence,
+    fetchLookbackLogs: resolvedFetchLookbackLogs,
+    lookbackWindowMs,
+    lookbackMaxPages,
     configCacheTtlMs,
     maxEncountersPerPass,
     encounterSpacingMs,

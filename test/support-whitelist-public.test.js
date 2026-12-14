@@ -15,11 +15,16 @@ const {
   computeRaidWeekKey,
   validatePublicSupportName,
   selectEligiblePublicEncounterIds,
+  selectHistoricalPublicEncounters,
   extractPublicSupportCandidates,
 } = require("../bot/services/support-whitelist/public-support-extractor");
 const {
   createPublicSupportStateStore,
+  DEFAULT_SEEN_ENCOUNTER_TTL_DAYS,
 } = require("../bot/services/support-whitelist/public-state-store");
+const {
+  createBibleClient,
+} = require("../bot/services/auto-manage/bible/client");
 const {
   createPublicSupportWhitelistRunner,
   createPublicSupportWhitelistWiring,
@@ -122,6 +127,8 @@ function makeBardEncounterInfo(overrides = {}) {
 function createInMemoryMongoModels() {
   const seenDocs = new Map();
   const budgetDocs = new Map();
+  const monthlyBudgetDocs = new Map();
+  const lookbackCursorDocs = new Map();
 
   const SeenEncounterModel = {
     _docs: seenDocs,
@@ -164,7 +171,41 @@ function createInMemoryMongoModels() {
     },
   };
 
-  return { SeenEncounterModel, DailyBudgetModel };
+  const MonthlyLookbackBudgetModel = {
+    _docs: monthlyBudgetDocs,
+    findOne(query) {
+      const doc = monthlyBudgetDocs.get(query.monthKey) || null;
+      return { select: () => ({ lean: async () => (doc ? { proposedCount: doc.proposedCount } : null) }) };
+    },
+    findOneAndUpdate(filter, update) {
+      const monthKey = filter.monthKey;
+      const prev = monthlyBudgetDocs.get(monthKey) || { monthKey, proposedCount: 0, expiresAt: update.$set.expiresAt };
+      const next = {
+        monthKey,
+        proposedCount: prev.proposedCount + (update.$inc?.proposedCount || 0),
+        expiresAt: update.$set.expiresAt,
+      };
+      monthlyBudgetDocs.set(monthKey, next);
+      return { lean: async () => ({ ...next }) };
+    },
+  };
+
+  const LookbackCursorModel = {
+    _docs: lookbackCursorDocs,
+    findOne(query) {
+      const doc = lookbackCursorDocs.get(query.discordId) || null;
+      return { select: () => ({ lean: async () => (doc ? { ...doc } : null) }) };
+    },
+    async updateOne(filter, update) {
+      lookbackCursorDocs.set(filter.discordId, {
+        discordId: filter.discordId,
+        lastPublicLookbackWeekKey: update.$set.lastPublicLookbackWeekKey,
+        expiresAt: update.$set.expiresAt,
+      });
+    },
+  };
+
+  return { SeenEncounterModel, DailyBudgetModel, MonthlyLookbackBudgetModel, LookbackCursorModel };
 }
 
 function makeUserModel(registeredNames = []) {
@@ -686,6 +727,8 @@ test("production wiring (createPublicSupportWhitelistWiring + commitAutoManageCo
       bibleOrigin: baseUrl,
       SeenEncounterModel: models.SeenEncounterModel,
       DailyBudgetModel: models.DailyBudgetModel,
+      MonthlyLookbackBudgetModel: models.MonthlyLookbackBudgetModel,
+      LookbackCursorModel: models.LookbackCursorModel,
       encounterSpacingMs: 0,
       waitFn: async () => {},
       nowFn: () => inWeekMs,
@@ -849,4 +892,169 @@ test("public support extractor ignores non-PLAYER entities sharing a player name
   assert.equal(res.eligible, true);
   assert.equal(res.candidates.length, 1);
   assert.equal(res.candidates[0].support.name, "Zukiee");
+});
+
+test("G7/R3: seen TTL is 35 days, fetchBibleLogsSince stops at sinceMs/maxPages, and selectHistoricalPublicEncounters tags per-encounter weekKey", async () => {
+  assert.equal(DEFAULT_SEEN_ENCOUNTER_TTL_DAYS, 35);
+
+  const nowMs = Date.UTC(2026, 11, 14, 12, 0, 0);
+  const weekResetMs = Date.UTC(2026, 11, 9, 10, 0, 0);
+  const sinceMs = nowMs - 30 * 24 * 60 * 60 * 1000;
+
+  // fetchBibleLogsSince stops early once a page contains an entry older than sinceMs.
+  const fetchedPages = [];
+  const bibleClient = createBibleClient({
+    bibleLimiter: new BibleRequestLimiter(2),
+    fetchImpl: async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      fetchedPages.push(body.page);
+      const pageLogs = body.page === 1
+        ? Array.from({ length: 25 }, (_, i) => ({ id: `p1-${i}`, timestamp: nowMs - i * 3600_000 }))
+        : Array.from({ length: 25 }, (_, i) => ({
+            id: `p2-${i}`,
+            timestamp: i === 24 ? sinceMs - 1000 : nowMs - 20 * 24 * 3600_000,
+          }));
+      return new Response(JSON.stringify(pageLogs), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  });
+  const paged = await bibleClient.fetchBibleLogsSince({
+    serial: "sn1",
+    cid: "1",
+    rid: "2",
+    className: "Paladin",
+    sinceMs,
+    maxPages: 5,
+  });
+  assert.deepEqual(fetchedPages, [1, 2], "stops after page containing entry older than sinceMs");
+  assert.equal(paged.length, 50);
+
+  // selectHistoricalPublicEncounters excludes current-week and >30d logs, keeps 1..30d logs with own weekKey.
+  const prevWeekMs = Date.UTC(2026, 11, 5, 12, 0, 0); // week 2026-12-02
+  const twoWeeksAgoMs = Date.UTC(2026, 10, 28, 12, 0, 0); // week 2026-11-25
+  const tooOldMs = nowMs - 31 * 24 * 60 * 60 * 1000;
+  const selected = selectHistoricalPublicEncounters(
+    [{
+      logs: [
+        { id: "curr", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: nowMs, isBus: false },
+        { id: "prev1", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: prevWeekMs, isBus: false },
+        { id: "older1", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: twoWeeksAgoMs, isBus: false },
+        { id: "busOld", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: prevWeekMs, isBus: true },
+        { id: "tooOld", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: tooOldMs, isBus: false },
+      ],
+    }],
+    { weekResetStartMs: weekResetMs, nowMs, resolveRaidGate: getRaidGateForBoss }
+  );
+  assert.deepEqual(selected.encounters, [
+    { encounterId: "prev1", weekKey: "2026-12-02" },
+    { encounterId: "older1", weekKey: "2026-11-25" },
+  ]);
+});
+
+test("G5/G7/R2/R3: near-miss skips 24/day pass cap, deferred stays unseen, and weekly lookback obeys 2/month cap before Bible paging", async () => {
+  const weekResetMs = Date.UTC(2026, 11, 9, 10, 0, 0);
+  const nowMs = Date.UTC(2026, 11, 14, 12, 0, 0);
+  const prevWeekMs = Date.UTC(2026, 11, 5, 12, 0, 0);
+  const models = createInMemoryMongoModels();
+  const stateStore = createPublicSupportStateStore({ ...models, nowFn: () => nowMs });
+
+  const forwardCalls = [];
+  let lookbackFetches = 0;
+
+  const runner = createPublicSupportWhitelistRunner({
+    forwarder: {
+      isConfigured: () => true,
+      fetchConfigEnabled: async () => true,
+      forwardCandidates: async (batch) => {
+        forwardCalls.push(batch);
+        const logsUrl = String(batch.candidates[0]?.logsUrl || "");
+        if (batch.isHistorical) {
+          if (logsUrl.endsWith("/hist1")) {
+            return {
+              forwarded: true, enabled: true, proposedCount: 1, passProposedCount: 1, nearProposedCount: 0, totalProposedCount: 1,
+              results: [{ status: "proposed", tier: "pass" }],
+            };
+          }
+          if (logsUrl.endsWith("/hist2")) {
+            return {
+              forwarded: true, enabled: true, proposedCount: 0, passProposedCount: 0, nearProposedCount: 1, totalProposedCount: 1,
+              results: [{ status: "proposed", tier: "near" }],
+            };
+          }
+          return {
+            forwarded: true, enabled: true, proposedCount: 0, passProposedCount: 0, nearProposedCount: 0, totalProposedCount: 0,
+            results: [{ status: "deferred", reason: "historical_budget_exhausted" }],
+          };
+        }
+        if (logsUrl.endsWith("/currNear")) {
+          return {
+            forwarded: true, enabled: true, proposedCount: 0, passProposedCount: 0, nearProposedCount: 1, totalProposedCount: 1,
+            results: [{ status: "proposed", tier: "near" }],
+          };
+        }
+        return {
+          forwarded: true, enabled: true, proposedCount: 0, passProposedCount: 0, nearProposedCount: 0, totalProposedCount: 0,
+          results: [{ status: "deferred", reason: "proposal_budget_exhausted" }],
+        };
+      },
+    },
+    encounterClient: {
+      fetchEncounterInfo: async (id) => ({ ok: true, encounterId: id, encounterInfo: makeBardEncounterInfo(), bytes: 100 }),
+    },
+    stateStore,
+    resolveRaidGate: getRaidGateForBoss,
+    fetchLookbackLogs: async () => {
+      lookbackFetches += 1;
+      return [{
+        logs: [
+          { id: "hist1", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: prevWeekMs, isBus: false },
+          { id: "hist2", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: prevWeekMs - 1000, isBus: false },
+          { id: "hist3", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: prevWeekMs - 2000, isBus: false },
+        ],
+      }];
+    },
+    encounterSpacingMs: 0,
+    waitFn: async () => {},
+    nowFn: () => nowMs,
+    log: { log: () => {}, warn: () => {} },
+  });
+
+  await runner.handleAutoManageCollected({
+    discordId: "member-1",
+    weekResetStart: weekResetMs,
+    collected: [{
+      logs: [
+        { id: "currNear", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: nowMs, isBus: false },
+        { id: "currDef", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: nowMs - 1000, isBus: false },
+      ],
+    }],
+  });
+
+  // 1. Current-week near-miss did NOT increment the 24/day public pass budget.
+  const dailyBudget = await stateStore.getPublicDailyBudget();
+  assert.equal(dailyBudget.used, 0, "R2: near-miss must not consume 24/day public pass budget");
+
+  // 2. Deferred current-week encounter stays unseen!
+  assert.equal(models.SeenEncounterModel._docs.has("currNear"), true);
+  assert.equal(models.SeenEncounterModel._docs.has("currDef"), false, "R3: deferred encounter must stay unseen");
+
+  // 3. Lookback ran once, forwarded hist1 (pass) + hist2 (near) = 2/2 monthly cap, and stopped BEFORE touching hist3!
+  assert.equal(lookbackFetches, 1);
+  const histCalls = forwardCalls.filter((c) => c.isHistorical);
+  assert.equal(histCalls.length, 2, "R3: stops immediately once monthly budget reaches 0");
+  assert.equal(histCalls[0].weekKey, "2026-12-02");
+  assert.equal(histCalls[0].maxHistoricalProposals, 2);
+  assert.equal(histCalls[1].maxHistoricalProposals, 1);
+  assert.equal(models.SeenEncounterModel._docs.has("hist3"), false, "R3: unprocessed hist3 stays unseen");
+  assert.equal((await stateStore.getMonthlyLookbackBudget()).remaining, 0);
+
+  // 4. Another member syncing in the same month triggers ZERO Bible lookback fetches because monthly remaining is 0!
+  await runner.handleAutoManageCollected({
+    discordId: "member-2",
+    weekResetStart: weekResetMs,
+    collected: [{ logs: [] }],
+  });
+  assert.equal(lookbackFetches, 1, "R3: monthly remaining 0 checked BEFORE any Bible paging");
 });
