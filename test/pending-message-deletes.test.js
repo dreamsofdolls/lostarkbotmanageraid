@@ -69,9 +69,9 @@ test("persisted auto-delete survives a bot restart and sweeps the expired messag
     }),
   };
 
-  await postChannelAnnouncement(channel, "Chaos Gate at 11:00", 21 * 60 * 1000, "world-event reminder");
+  await postChannelAnnouncement(channel, "Chaos Gate at 11:00", 20 * 60 * 1000, "world-event reminder");
   assert.equal(PendingMessageDelete.rows.size, 1);
-  assert.equal(PendingMessageDelete.rows.get("msg-1040").deleteAt.getTime(), now + 21 * 60 * 1000);
+  assert.equal(PendingMessageDelete.rows.get("msg-1040").deleteAt.getTime(), now + 20 * 60 * 1000);
   assert.equal(timers.length, 1);
 
   // Process 2 boots at 10:49 VN: message is not due yet, so sweep does nothing.

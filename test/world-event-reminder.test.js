@@ -293,7 +293,7 @@ test("world-event scheduler releases its dedup claim when Discord send fails", a
   });
 });
 
-test("the reminder post clears one minute after the spawn and its copy says how long", async () => {
+test("the reminder post clears at the spawn boundary (20 minutes) and its copy says how long", async () => {
   // Fri Nov 6 2026, 20 minutes before the 11:00 EST Field Boss.
   const now = utc(2026, 11, 6, 15, 40);
   const cfg = {
@@ -325,10 +325,10 @@ test("the reminder post clears one minute after the spawn and its copy says how 
   });
 
   assert.equal(posts.length, 1);
-  assert.equal(posts[0][2], 21 * 60 * 1000);
+  assert.equal(posts[0][2], 20 * 60 * 1000);
   assert.match(posts[0][1], /Field Boss/);
   assert.doesNotMatch(posts[0][1], /Chaos Gate/);
-  assert.match(posts[0][1], /sau 21 phút/);
+  assert.match(posts[0][1], /sau 20 phút/);
 });
 
 test("/raid-announce show describes the reminder with its real lead and clear-up time", () => {
@@ -337,7 +337,7 @@ test("/raid-announce show describes the reminder with its real lead and clear-up
   assert.match(entry.label, /T-20m/);
   assert.match(entry.trigger, /^20 phút trước /);
   assert.match(entry.dedup, /T-20m → T-0/);
-  assert.match(entry.messageTtl, /^21 phút /);
+  assert.match(entry.messageTtl, /^20 phút /);
   assert.match(entry.previewContent, /sau 20 phút/);
 });
 

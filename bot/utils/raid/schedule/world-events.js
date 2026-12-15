@@ -9,8 +9,8 @@ const {
 
 const WORLD_EVENT_PRESET_KEYS = Object.freeze(["chaos_gate", "field_boss"]);
 const WORLD_EVENT_REMINDER_LEAD_MS = 20 * 60 * 1000;
-// The post clears itself one minute after the spawn.
-const WORLD_EVENT_REMINDER_TTL_MS = WORLD_EVENT_REMINDER_LEAD_MS + 60 * 1000;
+// The post clears itself at the spawn boundary (20 minutes after T-20).
+const WORLD_EVENT_REMINDER_TTL_MS = WORLD_EVENT_REMINDER_LEAD_MS;
 const WORLD_EVENT_REMINDER_TICK_MS = 60 * 1000;
 
 function toDate(value) {
