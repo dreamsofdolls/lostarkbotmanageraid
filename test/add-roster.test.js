@@ -683,3 +683,24 @@ test("persistSelectedRoster: a manager's concurrent add leaves the saved account
   assert.equal(stored.accounts.length, 1);
   assert.equal(stored.accounts[0].registeredBy, "original-helper");
 });
+
+test("handleAddRosterCommand rethrows the editReply error cleanly instead of ReferenceError", async () => {
+  clearUserLanguageCache();
+  const { factory } = makeFactory({
+    fetchRosterCharacters: async () => [
+      { name: "Alice", class: "Bard", itemLevel: 1700, combatScore: "5000" },
+    ],
+  });
+  const discordErr = new Error("discord editReply failed");
+  const interaction = {
+    user: { id: "user-edit-fail" },
+    options: { getString: () => "Alice", getUser: () => null },
+    async deferReply() {},
+    async editReply() { throw discordErr; },
+  };
+
+  await assert.rejects(
+    () => factory.handleAddRosterCommand(interaction),
+    (err) => err === discordErr
+  );
+});

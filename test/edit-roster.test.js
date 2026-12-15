@@ -1212,3 +1212,31 @@ test("persistEditedRoster preserves progress when a background refresh already r
   assert.deepEqual(summary.added, []);
   assert.deepEqual(summary.kept, ["Sunxpaul"]);
 });
+
+test("handleEditRosterCommand rethrows the editReply error cleanly instead of ReferenceError", async () => {
+  clearUserLanguageCache();
+  const { factory, docs } = makeFactory({
+    fetchRosterCharacters: async () => [
+      { name: "Alice", class: "Bard", itemLevel: 1700, combatScore: "5000" },
+    ],
+  });
+  docs.set("user-edit-fail", {
+    discordId: "user-edit-fail",
+    accounts: [{
+      accountName: "Alice",
+      characters: [{ id: "c1", name: "Alice", class: "Bard", itemLevel: 1700 }],
+    }],
+  });
+  const discordErr = new Error("discord editReply failed");
+  const interaction = {
+    user: { id: "user-edit-fail" },
+    options: { getString: () => "Alice" },
+    async deferReply() {},
+    async editReply() { throw discordErr; },
+  };
+
+  await assert.rejects(
+    () => factory.handleEditRosterCommand(interaction),
+    (err) => err === discordErr
+  );
+});

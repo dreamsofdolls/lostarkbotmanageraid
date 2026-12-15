@@ -3,6 +3,7 @@
 const {
   authorizePickerSession,
   clearPickerSession,
+  handlePickerSessionTimeout,
 } = require("../../../utils/raid/roster-picker");
 const { NoticeKind } = require("../../../utils/raid/common/shared");
 const {
@@ -257,10 +258,108 @@ function selectedRosterPickerChars(session) {
     .filter(Boolean);
 }
 
+/**
+ * Render an active roster picker session into its deferred reply, clearing the
+ * session on edit failure and arming its expiration timer once shown.
+ * @param {object} args
+ * @returns {Promise<void>}
+ */
+async function mountRosterPickerSession({
+  interaction,
+  sessions,
+  sessionId,
+  session,
+  buildSelectionEmbed,
+  buildSelectionComponents,
+  buildExpiredEmbed,
+  logTag,
+  ttlMs,
+}) {
+  try {
+    await interaction.editReply({
+      embeds: [buildSelectionEmbed(session)],
+      components: buildSelectionComponents(session),
+    });
+  } catch (err) {
+    clearPickerSession(sessions, sessionId);
+    throw err;
+  }
+
+  session.expireTimer = setTimeout(
+    () => handlePickerSessionTimeout({
+      sessions,
+      sessionId,
+      interaction,
+      buildExpiredEmbed,
+      logTag,
+    }),
+    ttlMs
+  );
+}
+
+/**
+ * Resolve a roster picker button press through session lookup, authorization,
+ * and navigation actions (pick/cancel). Returns null when already handled;
+ * otherwise returns the button context for confirm handling.
+ * @param {object} args
+ * @returns {Promise<object | null>}
+ */
+async function resolveRosterPickerConfirmContext({
+  interaction,
+  prefix,
+  sessions,
+  User,
+  getUserLanguage,
+  buildNoticeEmbed,
+  EmbedBuilder,
+  MessageFlags,
+  t,
+  staleTitleKey,
+  staleDescriptionKey,
+  staleTipKey,
+  authTitleKey,
+  authDescriptionKey,
+  authTipKey,
+  buildSelectionEmbed,
+  buildSelectionComponents,
+  buildCancelledEmbed,
+}) {
+  const context = await loadRosterPickerButtonContext({
+    interaction,
+    prefix,
+    sessions,
+    User,
+    getUserLanguage,
+    buildNoticeEmbed,
+    EmbedBuilder,
+    MessageFlags,
+    t,
+    staleTitleKey,
+    staleDescriptionKey,
+    staleTipKey,
+    authTitleKey,
+    authDescriptionKey,
+    authTipKey,
+  });
+  if (context.handled) return null;
+
+  const navigationHandled = await handleRosterPickerNavigationAction({
+    interaction,
+    context,
+    sessions,
+    buildSelectionEmbed,
+    buildSelectionComponents,
+    buildCancelledEmbed,
+  });
+  return navigationHandled ? null : context;
+}
+
 module.exports = {
   flipRosterPickerIndices,
   loadRosterPickerButtonContext,
   handleRosterPickerNavigationAction,
+  mountRosterPickerSession,
+  resolveRosterPickerConfirmContext,
   guardPickerConfirm,
   selectedRosterPickerChars,
 };

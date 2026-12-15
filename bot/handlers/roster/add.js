@@ -9,7 +9,6 @@ const {
   replyNotice: replySharedNotice,
 } = require("../../utils/raid/common/shared");
 const {
-  handlePickerSessionTimeout,
   newPickerSessionId,
   resolveAdminMention,
 } = require("../../utils/raid/roster-picker");
@@ -18,8 +17,8 @@ const { describeBibleError } = require("../../services/auto-manage/bible/error-t
 const { BIBLE_ERROR_KIND } = require("../../services/auto-manage/bible/error-kinds");
 const {
   guardPickerConfirm,
-  handleRosterPickerNavigationAction,
-  loadRosterPickerButtonContext,
+  mountRosterPickerSession,
+  resolveRosterPickerConfirmContext,
 } = require("./picker/button-flow");
 const {
   createAddRosterViewBuilders,
@@ -295,32 +294,23 @@ function createAddRosterCommand({
       );
     }
 
-    try {
-      await interaction.editReply({
-        embeds: [buildSelectionEmbed(session)],
-        components: buildSelectionComponents(session),
-      });
-    } catch (err) {
-      clearPickerSession(sessions, sessionId);
-      throw err;
-    }
-
-    session.expireTimer = setTimeout(
-      () => handlePickerSessionTimeout({
-        sessions,
-        sessionId,
-        interaction,
-        buildExpiredEmbed,
-        logTag: "add-roster",
-      }),
-      SESSION_TTL_MS
-    );
+    await mountRosterPickerSession({
+      interaction,
+      sessions,
+      sessionId,
+      session,
+      buildSelectionEmbed,
+      buildSelectionComponents,
+      buildExpiredEmbed,
+      logTag: "add-roster",
+      ttlMs: SESSION_TTL_MS,
+    });
   }
 
   async function handleAddRosterButton(interaction) {
     // CustomId shape: `add-roster:<action>:<sessionId>` for confirm/cancel
     // buttons and the `pick` character dropdown.
-    const context = await loadRosterPickerButtonContext({
+    const context = await resolveRosterPickerConfirmContext({
       interaction,
       prefix: "add-roster",
       sessions,
@@ -336,17 +326,11 @@ function createAddRosterCommand({
       authTitleKey: "raid-add-roster.auth2.notYourPickerTitle",
       authDescriptionKey: "raid-add-roster.auth2.notYourPickerDescription",
       authTipKey: "raid-add-roster.auth2.notYourPickerTip",
-    });
-    if (context.handled) return;
-    const navigationHandled = await handleRosterPickerNavigationAction({
-      interaction,
-      context,
-      sessions,
       buildSelectionEmbed,
       buildSelectionComponents,
       buildCancelledEmbed,
     });
-    if (navigationHandled) return;
+    if (!context) return;
 
     const { action, sessionId, session } = context;
 

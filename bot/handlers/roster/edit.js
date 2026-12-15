@@ -10,7 +10,6 @@ const {
 } = require("../../utils/raid/common/shared");
 const { findAccountByName, hasRosterAccounts } = require("../../utils/user-doc");
 const {
-  handlePickerSessionTimeout,
   newPickerSessionId,
   resolveAdminMention,
 } = require("../../utils/raid/roster-picker");
@@ -22,8 +21,8 @@ const {
 const { t, getUserLanguage } = require("../../services/i18n");
 const {
   guardPickerConfirm,
-  handleRosterPickerNavigationAction,
-  loadRosterPickerButtonContext,
+  mountRosterPickerSession,
+  resolveRosterPickerConfirmContext,
 } = require("./picker/button-flow");
 const {
   buildEditRosterPickerChars: buildEditRosterPickerCharsCore,
@@ -249,30 +248,21 @@ function createEditRosterCommand({
     };
     sessions.set(sessionId, session);
 
-    try {
-      await interaction.editReply({
-        embeds: [buildSelectionEmbed(session)],
-        components: buildSelectionComponents(session),
-      });
-    } catch (err) {
-      clearPickerSession(sessions, sessionId);
-      throw err;
-    }
-
-    session.expireTimer = setTimeout(
-      () => handlePickerSessionTimeout({
-        sessions,
-        sessionId,
-        interaction,
-        buildExpiredEmbed,
-        logTag: "edit-roster",
-      }),
-      SESSION_TTL_MS
-    );
+    await mountRosterPickerSession({
+      interaction,
+      sessions,
+      sessionId,
+      session,
+      buildSelectionEmbed,
+      buildSelectionComponents,
+      buildExpiredEmbed,
+      logTag: "edit-roster",
+      ttlMs: SESSION_TTL_MS,
+    });
   }
 
   async function handleEditRosterButton(interaction) {
-    const context = await loadRosterPickerButtonContext({
+    const context = await resolveRosterPickerConfirmContext({
       interaction,
       prefix: "edit-roster",
       sessions,
@@ -288,18 +278,11 @@ function createEditRosterCommand({
       authTitleKey: "raid-edit-roster.auth.notYourPickerTitle",
       authDescriptionKey: "raid-edit-roster.auth.notYourPickerDescription",
       authTipKey: "raid-edit-roster.auth.notYourPickerTip",
-    });
-    if (context.handled) return;
-
-    const navigationHandled = await handleRosterPickerNavigationAction({
-      interaction,
-      context,
-      sessions,
       buildSelectionEmbed,
       buildSelectionComponents,
       buildCancelledEmbed,
     });
-    if (navigationHandled) return;
+    if (!context) return;
 
     const { action, sessionId, session } = context;
 

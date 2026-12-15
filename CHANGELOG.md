@@ -11,6 +11,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 - Public support auto-whitelist candidates now include each public log's timestamp (`clearedAtMs`) so LoaLogs approval cards can show the log date beside the gate links.
 
 ### Fixed
+- `/raid-add-roster` and `/raid-edit-roster`: fixed a missing `clearPickerSession` import in the `editReply` error path so a failed picker render cleans up its session and rethrows the original Discord error cleanly instead of throwing `ReferenceError`.
 - Support auto-whitelist extraction and Local Sync endpoint: guarded `classifyPartyMemberRole` against prototype keys (`Object.hasOwn`), rejected duplicate party-member names in public logs, failed closed when Bard `damage_stats` lacks `buffedBy`, and returned boolean `forwarded` from `/api/local-sync/support-whitelist`.
 
 ### Changed

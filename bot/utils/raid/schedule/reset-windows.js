@@ -7,6 +7,8 @@
 
 "use strict";
 
+const { currentWeeklyResetStartMs } = require("../../../../web/js/sync/preview-utils.js");
+
 /**
  * Start of the current daily-reset window in UTC ms. Returns today's
  * 10:00 UTC if `now` is already past it, otherwise yesterday's 10:00.
@@ -38,21 +40,8 @@ function dailyResetStartMs(now = new Date()) {
  */
 function weeklyResetStartMs(now = new Date()) {
   const date = now instanceof Date ? now : new Date(now);
-  const cursor = new Date(date.getTime());
-  for (let i = 0; i < 8; i += 1) {
-    const day = cursor.getUTCDay();
-    if (day === 3 && cursor.getUTCHours() >= 10) {
-      return Date.UTC(
-        cursor.getUTCFullYear(),
-        cursor.getUTCMonth(),
-        cursor.getUTCDate(),
-        10, 0, 0, 0
-      );
-    }
-    cursor.setUTCDate(cursor.getUTCDate() - 1);
-    cursor.setUTCHours(23, 59, 59, 999);
-  }
-  return date.getTime() - 7 * 24 * 60 * 60 * 1000;
+  const start = currentWeeklyResetStartMs(date);
+  return Number.isFinite(start) ? start : date.getTime() - 7 * 24 * 60 * 60 * 1000;
 }
 
 /**

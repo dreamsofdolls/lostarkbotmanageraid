@@ -5,16 +5,19 @@
 "use strict";
 
 import { listColumns, quoteIdent } from "./sqlite-schema.js";
+import {
+  ANONYMOUS_NAME_RE,
+  ELIGIBLE_RAID_MODES,
+  classifyPartyMemberRole,
+  extractBardZBreakdownFromDamageStats,
+  normalizeText,
+} from "./support-whitelist-shared.js";
+
+export { classifyPartyMemberRole };
 
 const DEFAULT_ENCOUNTER_LIMIT = 256;
 const ID_CHUNK_SIZE = 100;
 const MAX_FRACTION_TOLERANCE = 1.000001;
-const ANONYMOUS_NAME_PATTERN = /#\d+\s*$/;
-
-// LOA Logs buffedBy IDs for Bard's two separate identity columns:
-// Z1 = Serenade of Courage (5%/10%/15%), Z2 = Major Chord (1/2/3 bar).
-const BARD_Z1_BUFF_IDS = Object.freeze(["211400", "211410", "211420"]);
-const BARD_Z2_BUFF_IDS = Object.freeze(["214022", "214025", "214028"]);
 
 // Normal is listed for Belgardin Normal only; ELIGIBLE_RAID_MODES drops other
 // raids' Normal clears after the read.
@@ -26,33 +29,6 @@ const ELIGIBLE_DIFFICULTY_SQL_VALUES = Object.freeze([
   "level 3",
   "lv3",
 ]);
-
-const ELIGIBLE_RAID_MODES = Object.freeze(new Set([
-  "kazeros::hard",
-  "serca::hard",
-  "serca::nightmare",
-  "horizon::nightmare",
-  "belgardin::normal",
-  "belgardin::hard",
-  "belgardin::nightmare",
-]));
-
-// Positive support-spec map for every support class. Counting by class alone
-// breaks when a DPS Paladin/Artist/Valkyrie/Bard sits beside a real support,
-// and an "Unknown" spec on a support class fails closed.
-const SUPPORT_SPECS_BY_CLASS = Object.freeze({
-  bard: Object.freeze({ canonicalClass: "Bard", specs: new Set(["desperate salvation"]) }),
-  paladin: Object.freeze({ canonicalClass: "Paladin", specs: new Set(["blessed aura"]) }),
-  artist: Object.freeze({ canonicalClass: "Artist", specs: new Set(["full bloom"]) }),
-  valkyrie: Object.freeze({ canonicalClass: "Valkyrie", specs: new Set(["liberator"]) }),
-});
-
-const KNOWN_DPS_SPECS_ON_SUPPORT_CLASSES = Object.freeze(new Set([
-  "true courage",
-  "judgment",
-  "recurrence",
-  "shining knight",
-]));
 
 const REQUIRED_ENTITY_COLUMNS = Object.freeze([
   "encounter_id",
@@ -68,10 +44,6 @@ const REQUIRED_ENTITY_COLUMNS = Object.freeze([
 
 function pickColumn(cols, names) {
   return names.find((name) => cols.has(name)) || null;
-}
-
-function normalizeText(value) {
-  return String(value || "").trim().toLowerCase();
 }
 
 function quoteSqlString(value) {
@@ -105,29 +77,6 @@ function isValidFraction(value) {
     && Number.isFinite(value)
     && value >= 0
     && value <= MAX_FRACTION_TOLERANCE;
-}
-
-/**
- * Classify one party member's role from (className, spec).
- * A support class with a confirmed support spec is "support"; with a known
- * DPS spec it is "dps"; with an empty or "Unknown" spec it is "ambiguous" so
- * the caller skips the party rather than risk counting a double-support clear.
- * @param {string} className
- * @param {string} spec
- * @returns {{ role: 'support' | 'dps' | 'ambiguous', canonicalClass?: string }}
- */
-export function classifyPartyMemberRole(className, spec) {
-  const classKey = normalizeText(className);
-  if (!Object.hasOwn(SUPPORT_SPECS_BY_CLASS, classKey)) return { role: "dps" };
-  const classEntry = SUPPORT_SPECS_BY_CLASS[classKey];
-  const specKey = normalizeText(spec);
-  if (specKey && classEntry.specs.has(specKey)) {
-    return { role: "support", canonicalClass: classEntry.canonicalClass };
-  }
-  if (specKey && KNOWN_DPS_SPECS_ON_SUPPORT_CLASSES.has(specKey)) {
-    return { role: "dps" };
-  }
-  return { role: "ambiguous" };
 }
 
 /**
@@ -293,7 +242,7 @@ export function extractSupportCandidatesFromEncounter(encounter, { includeDpsNam
     if (hasAmbiguous || supports.length !== 1 || dpsMembers.length !== 3) continue;
 
     const supportName = String(supports[0].member.name || "").trim();
-    if (!supportName || ANONYMOUS_NAME_PATTERN.test(supportName)) continue;
+    if (!supportName || ANONYMOUS_NAME_RE.test(supportName)) continue;
 
     const dpsRows = [];
     let validDps = true;
@@ -341,42 +290,6 @@ export function extractSupportCandidatesFromEncounter(encounter, { includeDpsNam
   }
 
   return candidates;
-}
-
-function readNonNegativeInt(value) {
-  const num = Number(value);
-  return Number.isSafeInteger(num) && num >= 0 ? num : null;
-}
-
-/**
- * Extract Bard Z1 (Serenade of Courage 1/2/3 bar) and Z2 (Major Chord 1/2/3 bar)
- * raw damage totals and denominator (damageDealt - hyperAwakeningDamage) from
- * a parsed entity.damage_stats object.
- * @param {object} damageStats
- * @returns {{ effectiveDenom: number, z1: { b1: number, b2: number, b3: number }, z2: { b1: number, b2: number, b3: number } } | null}
- */
-function extractBardZBreakdownFromDamageStats(damageStats) {
-  if (!damageStats || typeof damageStats !== "object") return null;
-  const damageDealt = readNonNegativeInt(damageStats.damageDealt);
-  const hyperDamage = readNonNegativeInt(damageStats.hyperAwakeningDamage ?? 0);
-  if (damageDealt === null || hyperDamage === null) return null;
-  const effectiveDenom = damageDealt - hyperDamage;
-  if (!Number.isSafeInteger(effectiveDenom) || effectiveDenom <= 0) return null;
-
-  const buffedBy = damageStats.buffedBy;
-  if (!buffedBy || typeof buffedBy !== "object") return null;
-
-  const readGroup = (ids) => {
-    const b1 = readNonNegativeInt(buffedBy[ids[0]] ?? 0);
-    const b2 = readNonNegativeInt(buffedBy[ids[1]] ?? 0);
-    const b3 = readNonNegativeInt(buffedBy[ids[2]] ?? 0);
-    if (b1 === null || b2 === null || b3 === null || b1 + b2 + b3 > effectiveDenom) return null;
-    return { b1, b2, b3 };
-  };
-
-  const z1 = readGroup(BARD_Z1_BUFF_IDS);
-  const z2 = readGroup(BARD_Z2_BUFF_IDS);
-  return z1 && z2 ? { effectiveDenom, z1, z2 } : null;
 }
 
 async function decodeDamageStatsJson(raw) {

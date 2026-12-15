@@ -9,6 +9,14 @@
 "use strict";
 
 const { BIBLE_ORIGIN } = require("../bible-endpoint");
+const {
+  ANONYMOUS_NAME_RE,
+  ELIGIBLE_RAID_MODES,
+  classifyPartyMemberRole,
+  extractBardZFromDamageStats,
+  normalizeText,
+  parseNonNegativeInt,
+} = require("../../../web/js/sync/support-whitelist-shared.js");
 
 const MAX_DAMAGE_TOLERANCE = 1.000001;
 
@@ -16,34 +24,6 @@ const MAX_DAMAGE_TOLERANCE = 1.000001;
 // digits, 2-20 codepoints. Rejects anonymous "#N" names, whitespace, markdown,
 // mentions, and overlong strings before they can reach an approval embed.
 const VALID_SUPPORT_NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}\p{N}]{1,19}$/u;
-const ANONYMOUS_NAME_RE = /#\d+\s*$/;
-
-const BARD_Z1_BUFF_IDS = Object.freeze(["211400", "211410", "211420"]);
-const BARD_Z2_BUFF_IDS = Object.freeze(["214022", "214025", "214028"]);
-
-const ELIGIBLE_RAID_MODES = Object.freeze(new Set([
-  "kazeros::hard",
-  "serca::hard",
-  "serca::nightmare",
-  "horizon::nightmare",
-  "belgardin::normal",
-  "belgardin::hard",
-  "belgardin::nightmare",
-]));
-
-const SUPPORT_SPECS_BY_CLASS = Object.freeze({
-  bard: Object.freeze({ canonicalClass: "Bard", specs: new Set(["desperate salvation"]) }),
-  paladin: Object.freeze({ canonicalClass: "Paladin", specs: new Set(["blessed aura"]) }),
-  artist: Object.freeze({ canonicalClass: "Artist", specs: new Set(["full bloom"]) }),
-  valkyrie: Object.freeze({ canonicalClass: "Valkyrie", specs: new Set(["liberator"]) }),
-});
-
-const KNOWN_DPS_SPECS_ON_SUPPORT_CLASSES = Object.freeze(new Set([
-  "true courage",
-  "judgment",
-  "recurrence",
-  "shining knight",
-]));
 
 const DIFFICULTY_ALIASES = Object.freeze({
   normal: "Normal",
@@ -62,10 +42,6 @@ const ENCOUNTER_REJECTION_RULES = Object.freeze([
   { reason: "is_weird", fails: (info) => info.isWeird === true },
   { reason: "not_cleared", fails: (info) => info.encounter?.encounterDamageStats?.misc?.raidClear !== true },
 ]);
-
-function normalizeText(value) {
-  return String(value || "").trim().toLowerCase();
-}
 
 function normalizePublicDifficulty(raw) {
   const key = normalizeText(raw);
@@ -133,45 +109,10 @@ function validatePublicSupportName(rawName) {
   return VALID_SUPPORT_NAME_RE.test(normalized) ? normalized : "";
 }
 
-function classifyPartyMemberRole(className, spec) {
-  const classKey = normalizeText(className);
-  if (!Object.hasOwn(SUPPORT_SPECS_BY_CLASS, classKey)) return { role: "dps" };
-  const classEntry = SUPPORT_SPECS_BY_CLASS[classKey];
-  const specKey = normalizeText(spec);
-  if (specKey && classEntry.specs.has(specKey)) {
-    return { role: "support", canonicalClass: classEntry.canonicalClass };
-  }
-  return specKey && KNOWN_DPS_SPECS_ON_SUPPORT_CLASSES.has(specKey)
-    ? { role: "dps" }
-    : { role: "ambiguous" };
-}
-
-function parseNonNegativeInt(value) {
-  const n = Number(value);
-  return Number.isSafeInteger(n) && n >= 0 ? n : null;
-}
-
 function clampWithinTolerance(rawDmg, denom) {
   const value = parseNonNegativeInt(rawDmg);
   if (value === null || value > denom * MAX_DAMAGE_TOLERANCE) return null;
   return value > denom ? denom : value;
-}
-
-function extractBardZFromDamageStats(damageStats, denom) {
-  const buffedBy = damageStats?.buffedBy;
-  if (!buffedBy || typeof buffedBy !== "object") return null;
-
-  const readGroup = (ids) => {
-    const b1 = parseNonNegativeInt(buffedBy[ids[0]] ?? 0);
-    const b2 = parseNonNegativeInt(buffedBy[ids[1]] ?? 0);
-    const b3 = parseNonNegativeInt(buffedBy[ids[2]] ?? 0);
-    if (b1 === null || b2 === null || b3 === null || b1 + b2 + b3 > denom) return null;
-    return { b1, b2, b3 };
-  };
-
-  const z1 = readGroup(BARD_Z1_BUFF_IDS);
-  const z2 = readGroup(BARD_Z2_BUFF_IDS);
-  return z1 && z2 ? { effectiveDenom: denom, z1, z2 } : null;
 }
 
 function buildDpsRowFromEntity(entity, { includeBardZ }) {
