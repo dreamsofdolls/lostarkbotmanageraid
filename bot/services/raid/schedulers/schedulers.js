@@ -29,7 +29,10 @@ const {
   buildMaintenanceConfigQuery,
 } = require("../../../utils/raid/schedule/maintenance");
 const { dailyResetStartMs } = require("../../../utils/raid/schedule/reset-windows");
-const { postChannelAnnouncement } = require("../channel-announcements");
+const { createChannelAnnouncementPoster } = require("../channel-announcements");
+const {
+  createPendingMessageDeleteService,
+} = require("./pending-message-delete-scheduler");
 const {
   createAutoCleanupSchedulerService,
 } = require("./auto-cleanup-scheduler");
@@ -50,6 +53,7 @@ const {
  */
 function createRaidSchedulerService({
   GuildConfig,
+  PendingMessageDelete = null,
   User,
   saveWithRetry,
   ensureFreshWeek,
@@ -65,6 +69,13 @@ function createRaidSchedulerService({
   getBibleBackoffRemainingMs,
   checkServerStatus = null,
 }) {
+  const pendingMessageDeleteService = createPendingMessageDeleteService({
+    PendingMessageDelete,
+  });
+  const postChannelAnnouncement = createChannelAnnouncementPoster({
+    scheduleMessageDelete: pendingMessageDeleteService.scheduleMessageDelete,
+  });
+
   const sideTaskResetService = createSideTaskResetService({
     User,
     dailyResetStartMs,
@@ -133,6 +144,11 @@ function createRaidSchedulerService({
     ARTIST_QUIET_START_HOUR_VN,
     ARTIST_QUIET_END_HOUR_VN,
     postChannelAnnouncement,
+    scheduleMessageDelete: pendingMessageDeleteService.scheduleMessageDelete,
+    startPendingMessageDeleteScheduler:
+      pendingMessageDeleteService.startPendingMessageDeleteScheduler,
+    getPendingMessageDeleteSchedulerStartedAtMs:
+      pendingMessageDeleteService.getPendingMessageDeleteSchedulerStartedAtMs,
     getTargetCleanupSlotKey,
     getTargetVNDayKey,
     getCurrentVNHour,

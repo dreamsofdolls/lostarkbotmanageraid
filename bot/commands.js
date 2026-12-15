@@ -10,6 +10,7 @@ const {
   PermissionFlagsBits,
 } = require("discord.js");
 const GuildConfig = require("./models/guildConfig");
+const PendingMessageDelete = require("./models/pendingMessageDelete");
 const User = require("./models/user");
 const { saveWithRetry } = User;
 const {
@@ -654,6 +655,7 @@ const {
   MAINTENANCE_TICK_MS,
   WORLD_EVENT_REMINDER_TICK_MS,
   postChannelAnnouncement,
+  scheduleMessageDelete,
   getTargetCleanupSlotKey,
   buildCleanupNoticePreview,
   cleanupCountBucket,
@@ -662,6 +664,7 @@ const {
   startAutoManageDailyScheduler,
   startMaintenanceScheduler,
   startWorldEventReminderScheduler,
+  startPendingMessageDeleteScheduler,
   startSideTaskResetScheduler,
   getAutoCleanupSchedulerStartedAtMs,
   getAutoManageSchedulerStartedAtMs,
@@ -687,6 +690,7 @@ const {
   dailyResetStartMs,
 } = createRaidSchedulerService({
   GuildConfig,
+  PendingMessageDelete,
   User,
   saveWithRetry,
   ensureFreshWeek,
@@ -946,6 +950,8 @@ module.exports = {
   startAutoManageDailyScheduler,
   startMaintenanceScheduler,
   startWorldEventReminderScheduler,
+  startPendingMessageDeleteScheduler,
+  scheduleMessageDelete,
   startSideTaskResetScheduler,
   parseRaidMessage,
   __test: {

@@ -222,6 +222,7 @@ async function postWeeklyResetAnnouncements(client, targetKey, {
   GuildConfigModel = GuildConfig,
   getGuildLanguageFn = getGuildLanguage,
   resolveGuildChannelFn = resolveGuildChannel,
+  scheduleMessageDeleteFn = null,
   setTimeoutFn = setTimeout,
   nowDate = () => new Date(),
 } = {}) {
@@ -290,7 +291,16 @@ async function postWeeklyResetAnnouncements(client, targetKey, {
         content: t("announcements.weekly-reset.body", guildLang),
       });
       sentSuccessfully = true;
-      setTimeoutFn(() => sent.delete().catch(() => {}), WEEKLY_ANNOUNCEMENT_TTL_MS);
+      if (typeof scheduleMessageDeleteFn === "function") {
+        await scheduleMessageDeleteFn({
+          sent,
+          channel,
+          ttlMs: WEEKLY_ANNOUNCEMENT_TTL_MS,
+          logTag: "weekly-reset",
+        });
+      } else {
+        setTimeoutFn(() => sent.delete().catch(() => {}), WEEKLY_ANNOUNCEMENT_TTL_MS);
+      }
     } catch (err) {
       if (claimPrevious && !sentSuccessfully) {
         await releaseGuildClaim({
@@ -320,7 +330,7 @@ async function postWeeklyResetAnnouncements(client, targetKey, {
  *   announcement post path needs it to fetch channels).
  * @returns {NodeJS.Timeout} interval handle
  */
-function startWeeklyResetJob(client) {
+function startWeeklyResetJob(client, { scheduleMessageDeleteFn = null } = {}) {
   weeklyResetSchedulerStartedAtMs = Date.now();
   const run = async () => {
     try {
@@ -344,7 +354,9 @@ function startWeeklyResetJob(client) {
       // double-posts within the same window; this outer gate prevents
       // stale "Tuần mới" posts outside Wed-17-VN → Thu-17-VN entirely.
       if (result.modifiedCount > 0 && isWithinWeeklyResetWindow()) {
-        await postWeeklyResetAnnouncements(client, result.resetKey);
+        await postWeeklyResetAnnouncements(client, result.resetKey, {
+          scheduleMessageDeleteFn,
+        });
       }
     } catch (error) {
       console.error("[weekly-reset] Failed to reset raid completion:", error.message);

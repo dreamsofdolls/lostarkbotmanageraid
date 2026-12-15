@@ -36,6 +36,8 @@ const {
   startAutoManageDailyScheduler,
   startMaintenanceScheduler,
   startWorldEventReminderScheduler,
+  startPendingMessageDeleteScheduler,
+  scheduleMessageDelete,
   startSideTaskResetScheduler,
 } = raidCommands;
 const User = require("./bot/models/user");
@@ -162,7 +164,9 @@ async function startBot() {
     // the Discord client. Catch-up ticks dedup per guild via
     // `lastWeeklyAnnouncementKey` so a bot restart inside the same ISO
     // week won't re-announce.
-    startWeeklyResetJob(readyClient);
+    startWeeklyResetJob(readyClient, {
+      scheduleMessageDeleteFn: scheduleMessageDelete,
+    });
     // Daily backfill for every /raid-auto-manage opted-in user. Each tick the
     // worker drains a fair batch (AUTO_MANAGE_DAILY_TICK_MS and
     // AUTO_MANAGE_DAILY_BATCH_SIZE) and retries transient Bible failures
@@ -187,6 +191,11 @@ async function startBot() {
     // Sunday overlaps are combined into one post and atomically deduped per
     // guild/spawn via lastWorldEventReminderKey.
     startWorldEventReminderScheduler(readyClient);
+    // Restart-durable auto-delete sweeper for temporary channel announcements
+    // (Chaos Gate / Field Boss reminders, maintenance notices, cleanup notices,
+    // weekly reset notices). Runs on boot and every minute so messages posted
+    // before a restart still disappear on schedule.
+    startPendingMessageDeleteScheduler(readyClient);
     // Side-task reset scheduler. 30-min tick, bulk updateMany. Resets
     // per-character side tasks once their cycle boundary passes (daily
     // 10:00 UTC = 17:00 VN, weekly Wed 10:00 UTC = 17:00 VN). Independent

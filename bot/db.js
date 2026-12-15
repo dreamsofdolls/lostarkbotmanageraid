@@ -20,6 +20,7 @@ async function ensureApplicationIndexes() {
     const User = require("./models/user");
     const GuildConfig = require("./models/guildConfig");
     const LocalSyncPreview = require("./models/localSyncPreview");
+    const PendingMessageDelete = require("./models/pendingMessageDelete");
     const RosterShare = require("./models/RosterShare");
     const UserBackground = require("./models/userBackground");
     const {
@@ -30,6 +31,7 @@ async function ensureApplicationIndexes() {
       User.createIndexes(),
       GuildConfig.createIndexes(),
       LocalSyncPreview.createIndexes(),
+      PendingMessageDelete.createIndexes(),
       RosterShare.createIndexes(),
       UserBackground.createIndexes(),
       PublicSupportSeenEncounter.createIndexes(),

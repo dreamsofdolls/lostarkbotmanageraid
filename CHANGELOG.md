@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-15
+
+### Fixed
+- Auto-expiring channel announcements (Chaos Gate / Field Boss reminders, maintenance notices, cleanup/bedtime/wakeup notices, and weekly reset notices): scheduled deletions are now persisted in MongoDB (`pendingmessagedeletes`) and swept on startup and every minute, so a bot restart or Railway deploy no longer leaves expiring messages stranded in Discord.
+
 ## 2026-12-14
 
 ### Added
