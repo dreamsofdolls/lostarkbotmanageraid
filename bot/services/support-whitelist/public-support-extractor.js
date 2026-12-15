@@ -134,8 +134,9 @@ function validatePublicSupportName(rawName) {
 }
 
 function classifyPartyMemberRole(className, spec) {
-  const classEntry = SUPPORT_SPECS_BY_CLASS[normalizeText(className)];
-  if (!classEntry) return { role: "dps" };
+  const classKey = normalizeText(className);
+  if (!Object.hasOwn(SUPPORT_SPECS_BY_CLASS, classKey)) return { role: "dps" };
+  const classEntry = SUPPORT_SPECS_BY_CLASS[classKey];
   const specKey = normalizeText(spec);
   if (specKey && classEntry.specs.has(specKey)) {
     return { role: "support", canonicalClass: classEntry.canonicalClass };
@@ -217,8 +218,10 @@ function parseLogTimestampMs(rawTimestamp) {
 
 function extractCandidateFromParty(memberNames, entityByName, { raidKey, difficulty, gate, logsUrl, clearedAtMs }) {
   if (!Array.isArray(memberNames) || memberNames.length !== 4) return null;
-  const partyEntities = memberNames
-    .map((name) => entityByName.get(String(name || "").trim()))
+  const uniqueNames = [...new Set(memberNames.map((name) => String(name || "").trim()).filter(Boolean))];
+  if (uniqueNames.length !== 4) return null;
+  const partyEntities = uniqueNames
+    .map((name) => entityByName.get(name))
     .filter(Boolean);
   if (partyEntities.length !== 4) return null;
 
@@ -260,6 +263,31 @@ function extractCandidateFromParty(memberNames, entityByName, { raidKey, difficu
   };
 }
 
+// Shared pre-filter over /api/character/logs rows: dedupes IDs, skips bus and
+// ineligible raids, parses timestamps, and delegates window acceptance to `accept`.
+function collectEligiblePublicLogs(collected, { resolveRaidGate, accept }) {
+  const seen = new Set();
+  const matched = [];
+  const encounterTimestamps = {};
+  for (const entry of collected) {
+    for (const log of entry?.logs || []) {
+      const id = String(log?.id || "").trim();
+      if (!id || seen.has(id) || log?.isBus === true) continue;
+      if (!resolveEligibleRaidGate(log?.boss, log?.difficulty, resolveRaidGate).ok) continue;
+
+      const tsMs = parseLogTimestampMs(log?.timestamp);
+      if (tsMs === null) continue;
+      const accepted = accept(id, tsMs);
+      if (accepted === null) continue;
+
+      seen.add(id);
+      matched.push(accepted);
+      encounterTimestamps[id] = tsMs;
+    }
+  }
+  return { matched, encounterTimestamps };
+}
+
 /**
  * Zero-cost pre-filter over Auto Sync `collected` entries from
  * `POST /api/character/logs` rows before making any `__data.json` requests.
@@ -272,24 +300,10 @@ function selectEligiblePublicEncounterIds(collected, { weekResetStartMs, resolve
   if (!weekKey || !Array.isArray(collected) || typeof resolveRaidGate !== "function") {
     return { weekKey, encounterIds: [], encounterTimestamps: {} };
   }
-
-  const seen = new Set();
-  const encounterIds = [];
-  const encounterTimestamps = {};
-  for (const entry of collected) {
-    for (const log of entry?.logs || []) {
-      const id = String(log?.id || "").trim();
-      if (!id || seen.has(id) || log?.isBus === true) continue;
-      if (!resolveEligibleRaidGate(log?.boss, log?.difficulty, resolveRaidGate).ok) continue;
-
-      const tsMs = parseLogTimestampMs(log?.timestamp);
-      if (tsMs === null || computeRaidWeekKey(tsMs) !== weekKey) continue;
-
-      seen.add(id);
-      encounterIds.push(id);
-      encounterTimestamps[id] = tsMs;
-    }
-  }
+  const { matched: encounterIds, encounterTimestamps } = collectEligiblePublicLogs(collected, {
+    resolveRaidGate,
+    accept: (id, tsMs) => (computeRaidWeekKey(tsMs) === weekKey ? id : null),
+  });
   return { weekKey, encounterIds, encounterTimestamps };
 }
 
@@ -316,27 +330,15 @@ function selectHistoricalPublicEncounters(
   if (!currentWeekKey || !Array.isArray(collected) || typeof resolveRaidGate !== "function") {
     return { currentWeekKey, encounters: [], encounterTimestamps: {} };
   }
-
   const cutoffMs = nowMs - lookbackWindowMs;
-  const seen = new Set();
-  const encounters = [];
-  const encounterTimestamps = {};
-  for (const entry of collected) {
-    for (const log of entry?.logs || []) {
-      const id = String(log?.id || "").trim();
-      if (!id || seen.has(id) || log?.isBus === true) continue;
-      if (!resolveEligibleRaidGate(log?.boss, log?.difficulty, resolveRaidGate).ok) continue;
-
-      const tsMs = parseLogTimestampMs(log?.timestamp);
-      if (tsMs === null || tsMs >= weekResetStartMs || tsMs < cutoffMs) continue;
+  const { matched: encounters, encounterTimestamps } = collectEligiblePublicLogs(collected, {
+    resolveRaidGate,
+    accept: (id, tsMs) => {
+      if (tsMs >= weekResetStartMs || tsMs < cutoffMs) return null;
       const logWeekKey = computeRaidWeekKey(tsMs);
-      if (!logWeekKey || logWeekKey === currentWeekKey) continue;
-
-      seen.add(id);
-      encounters.push({ encounterId: id, weekKey: logWeekKey });
-      encounterTimestamps[id] = tsMs;
-    }
-  }
+      return logWeekKey && logWeekKey !== currentWeekKey ? { encounterId: id, weekKey: logWeekKey } : null;
+    },
+  });
   return { currentWeekKey, encounters, encounterTimestamps };
 }
 

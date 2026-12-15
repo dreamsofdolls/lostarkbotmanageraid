@@ -29,7 +29,7 @@ const {
 const { sleep } = require("../../utils/async/sleep");
 
 const DEFAULT_CONFIG_CACHE_TTL_MS = 60_000;
-// Raised from 5 to an even 12 (chosen) so a daily pass scans up to 6 G1+G2 pairs without splitting gates.
+// Even count lets a daily pass scan up to 6 G1+G2 pairs without splitting gates.
 const DEFAULT_MAX_ENCOUNTERS_PER_PASS = 12;
 const DEFAULT_ENCOUNTER_SPACING_MS = 1_500;
 const DEFAULT_LOOKBACK_MAX_PAGES = 5;
@@ -335,13 +335,14 @@ function createPublicSupportWhitelistRunner(deps) {
       : [];
 
     if (unseenIds.length === 0) {
+      const emptyReason = encounterIds.length > 0 ? "all_seen" : "no_eligible_logs";
       if (encounterIds.length > 0) {
         logPassSummary({ outcome: "all_seen", eligible: encounterIds.length, unseen: 0, batch: 0 });
       }
       if (!hasLookback) {
         return {
           ran: false,
-          reason: encounterIds.length > 0 ? "all_seen" : "no_eligible_logs",
+          reason: emptyReason,
           fetched: 0,
           proposed: 0,
         };
@@ -353,7 +354,7 @@ function createPublicSupportWhitelistRunner(deps) {
       });
       return {
         ran: lookback.ran,
-        reason: lookback.ran ? "lookback_only" : (encounterIds.length > 0 ? "all_seen" : "no_eligible_logs"),
+        reason: lookback.ran ? "lookback_only" : emptyReason,
         fetched: 0,
         proposed: lookback.proposed,
         ...(lookback.abortedReason ? { abortedReason: lookback.abortedReason } : {}),
@@ -404,8 +405,7 @@ function createPublicSupportWhitelistRunner(deps) {
       if (lookback.abortedReason) abortedReason = lookback.abortedReason;
     }
 
-    logPassSummary({
-      outcome: abortedReason ? `aborted(${abortedReason})` : "completed",
+    const passSummary = {
       eligible: encounterIds.length,
       unseen: unseenIds.length,
       batch: batchIds.length,
@@ -415,21 +415,18 @@ function createPublicSupportWhitelistRunner(deps) {
       allGuildMembers: outcomeCounts.all_guild_members,
       skippedGuildMembers,
       noCandidates: outcomeCounts.no_candidates,
+    };
+
+    logPassSummary({
+      outcome: abortedReason ? `aborted(${abortedReason})` : "completed",
+      ...passSummary,
       fetchErrors: outcomeCounts.fetch_error,
       forwardErrors: outcomeCounts.forward_error,
     });
 
     return {
       ran: true,
-      eligible: encounterIds.length,
-      unseen: unseenIds.length,
-      batch: batchIds.length,
-      fetched,
-      forwarded: outcomeCounts.forwarded,
-      proposed,
-      allGuildMembers: outcomeCounts.all_guild_members,
-      skippedGuildMembers,
-      noCandidates: outcomeCounts.no_candidates,
+      ...passSummary,
       ...(abortedReason ? { abortedReason } : {}),
     };
   }
@@ -464,12 +461,7 @@ function createPublicSupportWhitelistRunner(deps) {
   }
 
   return {
-    isConfigured: () => forwarder.isConfigured(),
     handleAutoManageCollected,
-    resetConfigCache: () => {
-      cachedEnabled = null;
-      cachedEnabledUntil = 0;
-    },
   };
 }
 

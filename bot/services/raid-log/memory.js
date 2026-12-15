@@ -62,4 +62,4 @@ function shouldReleaseBrowser(memory) {
   return limit - workingSet < MEMORY_RESERVE;
 }
 
-module.exports = { readCaptureMemory, getWorkingSetBytes, shouldReleaseBrowser };
+module.exports = { readCaptureMemory, shouldReleaseBrowser };

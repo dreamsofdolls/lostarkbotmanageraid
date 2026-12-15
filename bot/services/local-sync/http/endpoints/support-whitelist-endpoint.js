@@ -91,7 +91,7 @@ function createSupportWhitelistEndpoint({
 
     send(res, 200, {
       ok: true,
-      forwarded: Number(result?.forwarded) || 0,
+      forwarded: result?.forwarded === true,
       skippedGuildMembers: Number(result?.skippedGuildMembers) || 0,
       capReached: result?.capReached === true,
       ...(result?.reason ? { reason: result.reason } : {}),

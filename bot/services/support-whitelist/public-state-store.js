@@ -91,86 +91,58 @@ function createPublicSupportStateStore({
     );
   }
 
-  /**
-   * Remaining global public proposal budget for today (VN time).
-   * @returns {Promise<{ dayKey: string, used: number, remaining: number, cap: number }>}
-   */
-  async function getPublicDailyBudget() {
-    const dayKey = getTargetVNDayKey(new Date(nowFn()));
-    const doc = await DailyBudgetModel.findOne({ dayKey })
-      .select("proposedCount")
-      .lean();
-    const used = Math.max(0, Number(doc?.proposedCount) || 0);
-    const remaining = Math.max(0, dailyCap - used);
-    return { dayKey, used, remaining, cap: dailyCap };
-  }
+  function createPeriodBudget({ Model, keyField, getKey, cap, ttlDays }) {
+    const toBudget = (key, rawCount) => {
+      const used = Math.max(0, Number(rawCount) || 0);
+      return { [keyField]: key, used, remaining: Math.max(0, cap - used), cap };
+    };
 
-  /**
-   * Atomically increment today's persisted global public proposal count.
-   * @param {number} count
-   * @param {string} [dayKeyOverride]
-   * @returns {Promise<{ dayKey: string, used: number, remaining: number, cap: number }>}
-   */
-  async function recordPublicDailyProposals(count, dayKeyOverride = "") {
-    const delta = Math.max(0, Math.trunc(Number(count) || 0));
-    const dayKey = String(dayKeyOverride || "").trim() || getTargetVNDayKey(new Date(nowFn()));
-    if (delta === 0) {
-      return getPublicDailyBudget();
+    async function getBudget() {
+      const key = getKey();
+      const doc = await Model.findOne({ [keyField]: key }).select("proposedCount").lean();
+      return toBudget(key, doc?.proposedCount);
     }
-    const expiresAt = new Date(nowFn() + DAILY_BUDGET_TTL_DAYS * DAY_MS);
-    const updated = await DailyBudgetModel.findOneAndUpdate(
-      { dayKey },
-      {
-        $inc: { proposedCount: delta },
-        $set: { expiresAt },
-        $setOnInsert: { dayKey },
-      },
-      { upsert: true, returnDocument: "after" }
-    ).lean();
-    const used = Math.max(0, Number(updated?.proposedCount) || 0);
-    return { dayKey, used, remaining: Math.max(0, dailyCap - used), cap: dailyCap };
-  }
 
-  /**
-   * Remaining global out-of-week historical proposal budget for this VN month.
-   * @returns {Promise<{ monthKey: string, used: number, remaining: number, cap: number }>}
-   */
-  async function getMonthlyLookbackBudget() {
-    const monthKey = getTargetVNDayKey(new Date(nowFn())).slice(0, 7);
-    const doc = await MonthlyLookbackBudgetModel.findOne({ monthKey })
-      .select("proposedCount")
-      .lean();
-    const used = Math.max(0, Number(doc?.proposedCount) || 0);
-    const remaining = Math.max(0, monthlyLookbackCap - used);
-    return { monthKey, used, remaining, cap: monthlyLookbackCap };
-  }
-
-  /**
-   * Atomically increment this month's out-of-week proposal count (pass + near combined).
-   * @param {number} count
-   * @param {string} [monthKeyOverride]
-   * @returns {Promise<{ monthKey: string, used: number, remaining: number, cap: number }>}
-   */
-  async function recordMonthlyLookbackProposals(count, monthKeyOverride = "") {
-    const delta = Math.max(0, Math.trunc(Number(count) || 0));
-    const monthKey = String(monthKeyOverride || "").trim()
-      || getTargetVNDayKey(new Date(nowFn())).slice(0, 7);
-    if (delta === 0) {
-      return getMonthlyLookbackBudget();
+    async function recordProposals(count, keyOverride = "") {
+      const delta = Math.max(0, Math.trunc(Number(count) || 0));
+      const key = String(keyOverride || "").trim() || getKey();
+      if (delta === 0) return getBudget();
+      const expiresAt = new Date(nowFn() + ttlDays * DAY_MS);
+      const updated = await Model.findOneAndUpdate(
+        { [keyField]: key },
+        {
+          $inc: { proposedCount: delta },
+          $set: { expiresAt },
+          $setOnInsert: { [keyField]: key },
+        },
+        { upsert: true, returnDocument: "after" }
+      ).lean();
+      return toBudget(key, updated?.proposedCount);
     }
-    const expiresAt = new Date(nowFn() + MONTHLY_BUDGET_TTL_DAYS * DAY_MS);
-    const updated = await MonthlyLookbackBudgetModel.findOneAndUpdate(
-      { monthKey },
-      {
-        $inc: { proposedCount: delta },
-        $set: { expiresAt },
-        $setOnInsert: { monthKey },
-      },
-      { upsert: true, returnDocument: "after" }
-    ).lean();
-    const used = Math.max(0, Number(updated?.proposedCount) || 0);
-    return { monthKey, used, remaining: Math.max(0, monthlyLookbackCap - used), cap: monthlyLookbackCap };
+
+    return { getBudget, recordProposals };
   }
+
+  const dailyBudget = createPeriodBudget({
+    Model: DailyBudgetModel,
+    keyField: "dayKey",
+    getKey: () => getTargetVNDayKey(new Date(nowFn())),
+    cap: dailyCap,
+    ttlDays: DAILY_BUDGET_TTL_DAYS,
+  });
+
+  const monthlyLookbackBudget = createPeriodBudget({
+    Model: MonthlyLookbackBudgetModel,
+    keyField: "monthKey",
+    getKey: () => getTargetVNDayKey(new Date(nowFn())).slice(0, 7),
+    cap: monthlyLookbackCap,
+    ttlDays: MONTHLY_BUDGET_TTL_DAYS,
+  });
+
+  const getPublicDailyBudget = dailyBudget.getBudget;
+  const recordPublicDailyProposals = dailyBudget.recordProposals;
+  const getMonthlyLookbackBudget = monthlyLookbackBudget.getBudget;
+  const recordMonthlyLookbackProposals = monthlyLookbackBudget.recordProposals;
 
   /**
    * Check whether a member already completed the 30-day lookback pass during `weekKey`.
@@ -223,6 +195,5 @@ function createPublicSupportStateStore({
 
 module.exports = {
   DEFAULT_SEEN_ENCOUNTER_TTL_DAYS,
-  DEFAULT_MONTHLY_LOOKBACK_CAP,
   createPublicSupportStateStore,
 };

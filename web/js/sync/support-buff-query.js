@@ -117,8 +117,9 @@ function isValidFraction(value) {
  * @returns {{ role: 'support' | 'dps' | 'ambiguous', canonicalClass?: string }}
  */
 export function classifyPartyMemberRole(className, spec) {
-  const classEntry = SUPPORT_SPECS_BY_CLASS[normalizeText(className)];
-  if (!classEntry) return { role: "dps" };
+  const classKey = normalizeText(className);
+  if (!Object.hasOwn(SUPPORT_SPECS_BY_CLASS, classKey)) return { role: "dps" };
+  const classEntry = SUPPORT_SPECS_BY_CLASS[classKey];
   const specKey = normalizeText(spec);
   if (specKey && classEntry.specs.has(specKey)) {
     return { role: "support", canonicalClass: classEntry.canonicalClass };
@@ -133,7 +134,7 @@ export function classifyPartyMemberRole(className, spec) {
  * Resolve whether this encounters.db has the required entity, encounter, and
  * preview columns for support buff extraction.
  * @param {{ entityCols: Set<string>, encounterCols: Set<string>, previewCols: Set<string> }} schemas
- * @returns {{ supported: true, encounterSource: object, hasIsDead: boolean } | { supported: false, reason: string }}
+ * @returns {{ supported: true, encounterSource: object, hasDamageStats: boolean } | { supported: false, reason: string }}
  */
 function resolveSupportBuffSchema({ entityCols, encounterCols, previewCols }) {
   for (const col of REQUIRED_ENTITY_COLUMNS) {
@@ -153,7 +154,6 @@ function resolveSupportBuffSchema({ entityCols, encounterCols, previewCols }) {
   return {
     supported: true,
     encounterSource,
-    hasIsDead: Boolean(entityCols.has("is_dead")),
     hasDamageStats: Boolean(entityCols.has("damage_stats")),
   };
 }
@@ -363,28 +363,20 @@ function extractBardZBreakdownFromDamageStats(damageStats) {
   const effectiveDenom = damageDealt - hyperDamage;
   if (!Number.isSafeInteger(effectiveDenom) || effectiveDenom <= 0) return null;
 
-  const buffedBy = damageStats.buffedBy && typeof damageStats.buffedBy === "object"
-    ? damageStats.buffedBy
-    : {};
-  const z1 = {
-    b1: readNonNegativeInt(buffedBy[BARD_Z1_BUFF_IDS[0]] ?? 0),
-    b2: readNonNegativeInt(buffedBy[BARD_Z1_BUFF_IDS[1]] ?? 0),
-    b3: readNonNegativeInt(buffedBy[BARD_Z1_BUFF_IDS[2]] ?? 0),
+  const buffedBy = damageStats.buffedBy;
+  if (!buffedBy || typeof buffedBy !== "object") return null;
+
+  const readGroup = (ids) => {
+    const b1 = readNonNegativeInt(buffedBy[ids[0]] ?? 0);
+    const b2 = readNonNegativeInt(buffedBy[ids[1]] ?? 0);
+    const b3 = readNonNegativeInt(buffedBy[ids[2]] ?? 0);
+    if (b1 === null || b2 === null || b3 === null || b1 + b2 + b3 > effectiveDenom) return null;
+    return { b1, b2, b3 };
   };
-  const z2 = {
-    b1: readNonNegativeInt(buffedBy[BARD_Z2_BUFF_IDS[0]] ?? 0),
-    b2: readNonNegativeInt(buffedBy[BARD_Z2_BUFF_IDS[1]] ?? 0),
-    b3: readNonNegativeInt(buffedBy[BARD_Z2_BUFF_IDS[2]] ?? 0),
-  };
-  if (
-    z1.b1 === null || z1.b2 === null || z1.b3 === null
-    || z2.b1 === null || z2.b2 === null || z2.b3 === null
-    || z1.b1 + z1.b2 + z1.b3 > effectiveDenom
-    || z2.b1 + z2.b2 + z2.b3 > effectiveDenom
-  ) {
-    return null;
-  }
-  return { effectiveDenom, z1, z2 };
+
+  const z1 = readGroup(BARD_Z1_BUFF_IDS);
+  const z2 = readGroup(BARD_Z2_BUFF_IDS);
+  return z1 && z2 ? { effectiveDenom, z1, z2 } : null;
 }
 
 async function decodeDamageStatsJson(raw) {
@@ -575,7 +567,6 @@ export async function querySupportBuffCandidates(
 
   const miscById = new Map();
   const entitiesById = new Map();
-  const isDeadSelect = schema.hasIsDead ? '"is_dead"' : "0";
   const ids = eligibleEncounters.map((enc) => enc.id);
 
   for (const batch of chunkIds(ids)) {
@@ -589,7 +580,7 @@ export async function querySupportBuffCandidates(
     );
     await sqlite3.exec(
       db,
-      `SELECT "encounter_id", "name", "class", "spec", ${isDeadSelect}, "dps", "support_ap", "support_brand", "support_identity"
+      `SELECT "encounter_id", "name", "class", "spec", "dps", "support_ap", "support_brand", "support_identity"
        FROM "entity"
        WHERE "encounter_id" IN (${inClause})
          AND "entity_type" = 'PLAYER';`,
@@ -600,11 +591,10 @@ export async function querySupportBuffCandidates(
           name: String(row[1] || ""),
           className: String(row[2] || ""),
           spec: String(row[3] || ""),
-          isDead: Boolean(row[4]),
-          dps: Number(row[5]),
-          supportAp: Number(row[6]),
-          supportBrand: Number(row[7]),
-          supportIdentity: Number(row[8]),
+          dps: Number(row[4]),
+          supportAp: Number(row[5]),
+          supportBrand: Number(row[6]),
+          supportIdentity: Number(row[7]),
         });
       },
     );
@@ -636,8 +626,8 @@ export async function querySupportBuffCandidates(
 /**
  * Post extracted support candidates to RaidManage in consecutive chunks of at
  * most 64 items so a full week (> 64 clears) never drops older clears or splits
- * G1/G2 permanently across a truncation boundary. Stops early once the daily
- * per-user proposal cap is reached.
+ * G1/G2 permanently across a truncation boundary. Stops early once the server
+ * reports `capReached: true`.
  * @param {Array<object>} candidates
  * @param {{
  *   weekKey?: string,
@@ -666,7 +656,7 @@ export async function forwardSupportCandidatesInChunks(
       weekKey,
       candidates: candidates.slice(i, i + safeChunkSize),
     });
-    if (response?.capReached === true || response?.reason === "daily_user_cap") {
+    if (response?.capReached === true) {
       break;
     }
   }

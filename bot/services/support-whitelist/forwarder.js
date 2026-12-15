@@ -288,12 +288,17 @@ function createSupportWhitelistForwarder({
       if (!useOverride && !useHistorical) {
         recordDailyUsage(reporterId, dayKey, passProposedCount);
       }
-      const passCapReached = useHistorical
-        ? (hasHistoricalCap && totalProposedCount >= maxHistoricalProposals)
-        : (useOverride
-            ? passProposedCount >= budget
-            : remainingDailyBudget(reporterId, dayKey) <= 0);
+      let passCapReached;
+      if (useHistorical) {
+        passCapReached = hasHistoricalCap && totalProposedCount >= maxHistoricalProposals;
+      } else if (useOverride) {
+        passCapReached = passProposedCount >= budget;
+      } else {
+        passCapReached = remainingDailyBudget(reporterId, dayKey) <= 0;
+      }
       const nearMissBudgetExhausted = results.some((entry) => entry?.reason === "near_miss_budget_exhausted");
+      // Stop Local Reader chunking only when LoaLogs is off or neither pass nor near-miss budget can accept more.
+      const budgetExhausted = useHistorical ? passCapReached : (passCapReached && nearMissBudgetExhausted);
       return {
         forwarded: true,
         skippedGuildMembers,
@@ -303,9 +308,7 @@ function createSupportWhitelistForwarder({
         nearProposedCount,
         totalProposedCount,
         passCapReached,
-        // Stop Local Reader chunking only when LoaLogs is off or neither pass nor near-miss budget can accept more.
-        capReached: data?.enabled === false
-          || (useHistorical ? passCapReached : (passCapReached && nearMissBudgetExhausted)),
+        capReached: data?.enabled === false || budgetExhausted,
         results,
       };
     } catch (err) {

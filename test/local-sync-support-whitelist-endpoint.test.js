@@ -93,7 +93,7 @@ test("support-whitelist endpoint derives reportedByDiscordId strictly from verif
       isConfigured: () => true,
       async forwardCandidates(batch) {
         forwardedBatches.push(batch);
-        return { forwarded: batch.candidates.length, skippedGuildMembers: 0 };
+        return { forwarded: true, skippedGuildMembers: 0 };
       },
     };
     const User = makeUserModel({
@@ -119,6 +119,7 @@ test("support-whitelist endpoint derives reportedByDiscordId strictly from verif
     );
     assert.equal(okRes.status, 200);
     assert.equal(okRes.json().ok, true);
+    assert.strictEqual(okRes.json().forwarded, true);
     assert.equal(forwardedBatches.length, 1);
     assert.equal(forwardedBatches[0].reportedByDiscordId, "111222333444555666");
     assert.equal(forwardedBatches[0].source, "local");

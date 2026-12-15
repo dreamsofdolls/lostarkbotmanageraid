@@ -1373,3 +1373,29 @@ test("public selector, extractor, and runner forward clearedAtMs for current-wee
   assert.equal(forwardedBatches[0].candidates[0].clearedAtMs, currentClearMs);
   assert.equal(forwardedBatches[1].candidates[0].clearedAtMs, lookbackClearMs);
 });
+
+test("public extractor rejects prototype-key class names safely and rejects duplicate party member names", () => {
+  const protoInfo = makeBardEncounterInfo();
+  protoInfo.encounter.entityList[0] = {
+    ...protoInfo.encounter.entityList[0],
+    class: "constructor",
+    spec: "Desperate Salvation",
+  };
+  const protoRes = extractPublicSupportCandidates(protoInfo, {
+    encounterId: "proto1",
+    resolveRaidGate: getRaidGateForBoss,
+  });
+  assert.equal(protoRes.eligible, true);
+  assert.equal(protoRes.candidates.length, 1);
+
+  const dupInfo = makeBardEncounterInfo();
+  dupInfo.encounter.encounterDamageStats.misc.partyInfo = {
+    0: ["Trùmfighter", "Trùmfighter", "Artillerist #2", "Zukiee"],
+  };
+  const dupRes = extractPublicSupportCandidates(dupInfo, {
+    encounterId: "dup1",
+    resolveRaidGate: getRaidGateForBoss,
+  });
+  assert.equal(dupRes.eligible, true);
+  assert.equal(dupRes.candidates.length, 0, "duplicate member names in partyInfo must fail closed");
+});

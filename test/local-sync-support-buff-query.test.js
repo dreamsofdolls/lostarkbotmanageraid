@@ -139,10 +139,10 @@ test("querySupportBuffCandidates skips older databases missing support_brand and
       [22251, JSON.stringify({ partyInfo: { 0: ["Aurelia", "D1", "D2", "D3"] } })],
     ],
     entities: [
-      [22251, "Aurelia", "Paladin", "Blessed Aura", 0, 5_000_000, 0.2, 0.2, 0.2],
-      [22251, "D1", "Slayer", "Punisher", 0, 100_000_000, 0.96, 0.98, 0.78],
-      [22251, "D2", "Breaker", "Asura", 0, 110_000_000, 0.97, 0.99, 0.81],
-      [22251, "D3", "Souleater", "Night's Edge", 0, 105_000_000, 0.95, 0.97, 0.80],
+      [22251, "Aurelia", "Paladin", "Blessed Aura", 5_000_000, 0.2, 0.2, 0.2],
+      [22251, "D1", "Slayer", "Punisher", 100_000_000, 0.96, 0.98, 0.78],
+      [22251, "D2", "Breaker", "Asura", 110_000_000, 0.97, 0.99, 0.81],
+      [22251, "D3", "Souleater", "Night's Edge", 105_000_000, 0.95, 0.97, 0.80],
     ],
     onSql: (sql) => queries.push(sql),
   });
@@ -164,7 +164,7 @@ test("querySupportBuffCandidates skips older databases missing support_brand and
   assert.ok(queries.some((sql) => sql.includes('AND "entity_type" = \'PLAYER\'')));
 });
 
-test("forwardSupportCandidatesInChunks posts all 88 candidates in 64-item chunks and stops early on daily_user_cap", async () => {
+test("forwardSupportCandidatesInChunks posts all 88 candidates in 64-item chunks and stops early on capReached", async () => {
   const { forwardSupportCandidatesInChunks } = await import("../web/js/sync/support-buff-query.js");
 
   const candidates = Array.from({ length: 88 }, (_, idx) => ({
@@ -177,7 +177,7 @@ test("forwardSupportCandidatesInChunks posts all 88 candidates in 64-item chunks
     weekKey: "2026-12-02",
     postJson: async (path, body) => {
       sent.push({ path, weekKey: body.weekKey, count: body.candidates.length, firstId: body.candidates[0].encounterId, lastId: body.candidates[body.candidates.length - 1].encounterId });
-      return { ok: true, forwarded: 1 };
+      return { ok: true, forwarded: true };
     },
   });
   assert.deepEqual(sent, [
@@ -190,7 +190,7 @@ test("forwardSupportCandidatesInChunks posts all 88 candidates in 64-item chunks
     weekKey: "2026-12-02",
     postJson: async (_path, body) => {
       cappedSent.push(body.candidates.length);
-      return { ok: true, forwarded: 0, reason: "daily_user_cap" };
+      return { ok: true, forwarded: true, capReached: true };
     },
   });
   assert.deepEqual(cappedSent, [64]);
@@ -225,10 +225,10 @@ test("querySupportBuffCandidates decompresses gzipped damage_stats for Bard clea
     encounters: [[22343, JSON.stringify({ partyInfo: { 0: ["Melody", "D1", "D2", "D3"] } })]],
     damageStats: Object.entries(damageStatsByChar).map(([name, blob]) => [22343, name, blob]),
     entities: [
-      [22343, "Melody", "Bard", "Desperate Salvation", 0, 5_000_000, 0.2, 0.2, 0.2],
-      [22343, "D1", "Slayer", "Punisher", 0, 100_000_000, 0.96, 0.98, 0.803],
-      [22343, "D2", "Breaker", "Asura", 0, 110_000_000, 0.97, 0.99, 0.78],
-      [22343, "D3", "Souleater", "Night's Edge", 0, 105_000_000, 0.95, 0.97, 0.77],
+      [22343, "Melody", "Bard", "Desperate Salvation", 5_000_000, 0.2, 0.2, 0.2],
+      [22343, "D1", "Slayer", "Punisher", 100_000_000, 0.96, 0.98, 0.803],
+      [22343, "D2", "Breaker", "Asura", 110_000_000, 0.97, 0.99, 0.78],
+      [22343, "D3", "Souleater", "Night's Edge", 105_000_000, 0.95, 0.97, 0.77],
     ],
   });
 
@@ -260,10 +260,10 @@ test("querySupportBuffCandidates counts Belgardin Normal, and drops Act 4 Hard a
       [30001, JSON.stringify({ partyInfo: { 0: ["Aurelia", "D1", "D2", "D3"] } })],
     ],
     entities: [
-      [30001, "Aurelia", "Paladin", "Blessed Aura", 0, 5_000_000, 0.2, 0.2, 0.2],
-      [30001, "D1", "Slayer", "Punisher", 0, 100_000_000, 0.96, 0.98, 0.78],
-      [30001, "D2", "Breaker", "Asura", 0, 110_000_000, 0.97, 0.99, 0.81],
-      [30001, "D3", "Souleater", "Night's Edge", 0, 105_000_000, 0.95, 0.97, 0.80],
+      [30001, "Aurelia", "Paladin", "Blessed Aura", 5_000_000, 0.2, 0.2, 0.2],
+      [30001, "D1", "Slayer", "Punisher", 100_000_000, 0.96, 0.98, 0.78],
+      [30001, "D2", "Breaker", "Asura", 110_000_000, 0.97, 0.99, 0.81],
+      [30001, "D3", "Souleater", "Night's Edge", 105_000_000, 0.95, 0.97, 0.80],
     ],
     onSql: (sql) => queries.push(sql),
   });
@@ -426,14 +426,14 @@ test("Bard damage_stats query filters SQL by DPS names only, escapes quotes, and
       [50001, "D3", validStats],
     ],
     entities: [
-      [50001, "Melody", "Bard", "Desperate Salvation", 0, 5_000_000, 0.2, 0.2, 0.2],
-      [50001, "D'Art", "Slayer", "Punisher", 0, 100_000_000, 0.96, 0.98, 0.80],
-      [50001, "D2", "Breaker", "Asura", 0, 110_000_000, 0.97, 0.99, 0.78],
-      [50001, "D3", "Souleater", "Night's Edge", 0, 105_000_000, 0.95, 0.97, 0.77],
-      [50001, "OtherSup", "Paladin", "Blessed Aura", 0, 5_000_000, 0.2, 0.2, 0.2],
-      [50001, "Other1", "Slayer", "Punisher", 0, 100_000_000, 0.96, 0.98, 0.80],
-      [50001, "Other2", "Breaker", "Asura", 0, 110_000_000, 0.97, 0.99, 0.78],
-      [50001, "Other3", "Souleater", "Night's Edge", 0, 105_000_000, 0.95, 0.97, 0.77],
+      [50001, "Melody", "Bard", "Desperate Salvation", 5_000_000, 0.2, 0.2, 0.2],
+      [50001, "D'Art", "Slayer", "Punisher", 100_000_000, 0.96, 0.98, 0.80],
+      [50001, "D2", "Breaker", "Asura", 110_000_000, 0.97, 0.99, 0.78],
+      [50001, "D3", "Souleater", "Night's Edge", 105_000_000, 0.95, 0.97, 0.77],
+      [50001, "OtherSup", "Paladin", "Blessed Aura", 5_000_000, 0.2, 0.2, 0.2],
+      [50001, "Other1", "Slayer", "Punisher", 100_000_000, 0.96, 0.98, 0.80],
+      [50001, "Other2", "Breaker", "Asura", 110_000_000, 0.97, 0.99, 0.78],
+      [50001, "Other3", "Souleater", "Night's Edge", 105_000_000, 0.95, 0.97, 0.77],
     ],
     onSql: (sql) => {
       if (sql.includes('"damage_stats"')) damageStatsSqls.push(sql);
@@ -497,4 +497,56 @@ test("querySupportBuffCandidates skips encounter/preview PRAGMA queries when pre
 
   assert.equal(result.supported, true);
   assert.deepEqual(pragmaTables, ["entity"]);
+});
+
+test("Local Reader classifyPartyMemberRole ignores prototype keys and Bard damage_stats without buffedBy fails closed", async () => {
+  const { classifyPartyMemberRole, querySupportBuffCandidates } = await import("../web/js/sync/support-buff-query.js");
+  assert.deepEqual(classifyPartyMemberRole("constructor", "Desperate Salvation"), { role: "dps" });
+  assert.deepEqual(classifyPartyMemberRole("__proto__", ""), { role: "dps" });
+
+  const sqlite = {
+    async exec(_db, sql, onRow) {
+      if (/PRAGMA table_info\(entity\)/.test(sql)) {
+        for (const col of [
+          "encounter_id", "name", "class", "spec", "entity_type",
+          "dps", "support_ap", "support_brand", "support_identity", "damage_stats",
+        ]) {
+          onRow([0, col, "TEXT", 0, null, 0]);
+        }
+        return;
+      }
+      if (sql.includes('FROM "encounter_preview"')) {
+        onRow([501, "Armoche", 2000, "Hard", 1]);
+        return;
+      }
+      if (sql.includes('FROM "encounter" WHERE "id" IN')) {
+        onRow([501, JSON.stringify({ partyInfo: { 0: ["SupBard", "DpsA", "DpsB", "DpsC"] } })]);
+        return;
+      }
+      if (sql.includes('"damage_stats"')) {
+        const noBuffedBy = JSON.stringify({ damageDealt: 1000, hyperAwakeningDamage: 0 });
+        onRow([501, "DpsA", noBuffedBy]);
+        onRow([501, "DpsB", noBuffedBy]);
+        onRow([501, "DpsC", noBuffedBy]);
+        return;
+      }
+      if (sql.includes('FROM "entity"')) {
+        onRow([501, "SupBard", "Bard", "Desperate Salvation", 100, 0, 0, 0]);
+        onRow([501, "DpsA", "Breaker", "Asura's Path", 500, 0.96, 0.96, 0.7]);
+        onRow([501, "DpsB", "Breaker", "Asura's Path", 500, 0.96, 0.96, 0.7]);
+        onRow([501, "DpsC", "Breaker", "Asura's Path", 500, 0.96, 0.96, 0.7]);
+      }
+    },
+  };
+
+  const res = await querySupportBuffCandidates(sqlite, 1, {
+    currentWeekStartMs: 1000,
+    resolveRaidGate: () => ({ raidKey: "kazeros", difficulty: "hard", gate: "G1" }),
+    preloadedColumns: {
+      encounterCols: new Set(["id", "misc"]),
+      previewCols: new Set(["id", "current_boss", "fight_start", "difficulty", "cleared"]),
+    },
+  });
+  assert.equal(res.supported, true);
+  assert.equal(res.candidates.length, 0, "Bard party with missing damageStats.buffedBy must fail closed");
 });

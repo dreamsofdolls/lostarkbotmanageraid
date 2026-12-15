@@ -10,6 +10,9 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 - Support auto-whitelist monthly public lookback: RaidManage now runs a separate once-per-member-per-raid-week lookback over eligible public `lostark.bible` logs from the last 30 days (up to 5 pages per character, 35-day seen-encounter TTL, capped at 2 out-of-week proposals per calendar month server-wide and checked before any Bible paging).
 - Public support auto-whitelist candidates now include each public log's timestamp (`clearedAtMs`) so LoaLogs approval cards can show the log date beside the gate links.
 
+### Fixed
+- Support auto-whitelist extraction and Local Sync endpoint: guarded `classifyPartyMemberRole` against prototype keys (`Object.hasOwn`), rejected duplicate party-member names in public logs, failed closed when Bard `damage_stats` lacks `buffedBy`, and returned boolean `forwarded` from `/api/local-sync/support-whitelist`.
+
 ### Changed
 - Support auto-whitelist: removed automatic background buff-photo capture (which did not fit reliably in a 512 MB container alongside high public-log volume) and raised the `/evaluate` bridge timeout from 8s to 25s (kept separate from the 8s `/config` timeout) so multi-proposal batches do not abort before LoaLogs finishes sending approver DMs.
 - Support auto-whitelist forwarding now separates full-pass proposals from near-miss proposals so near-miss cards never consume the 24/day public pass budget or 8/member/day Local Reader pass cap (members at their daily pass cap still forward with `maxProposals: 0`), and deferred encounters remain unseen for later passes.
