@@ -97,7 +97,19 @@ test('all callers wait for the same index setup to finish', async t => {
   const previous = process.env.MONGO_ENSURE_INDEXES;
   process.env.MONGO_ENSURE_INDEXES = 'true';
   t.after(() => { process.env.MONGO_ENSURE_INDEXES = previous; });
-  const models = [require('../bot/models/user'), require('../bot/models/guildConfig'), require('../bot/models/localSyncPreview')];
+  const {
+    PublicSupportSeenEncounter,
+    PublicSupportDailyBudget,
+  } = require('../bot/models/publicSupportWhitelistState');
+  const models = [
+    require('../bot/models/user'),
+    require('../bot/models/guildConfig'),
+    require('../bot/models/localSyncPreview'),
+    require('../bot/models/RosterShare'),
+    require('../bot/models/userBackground'),
+    PublicSupportSeenEncounter,
+    PublicSupportDailyBudget,
+  ];
   let release;
   const pending = new Promise(resolve => { release = resolve; });
   let started;
@@ -113,5 +125,5 @@ test('all callers wait for the same index setup to finish', async t => {
   assert.equal(settled, false);
   release();
   await Promise.all([first, second]);
-  assert.equal(calls, 3);
+  assert.equal(calls, models.length);
 });
