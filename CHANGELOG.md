@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-16
+
+### Changed
+- Dependencies: updated `mongoose` to `9.13.6`, `jsdom` to `31.3.0`, and `playwright` to `1.66.0` (0 audit advisories; Node 24 LTS image unchanged).
+
 ## 2026-12-15
 
 ### Fixed
