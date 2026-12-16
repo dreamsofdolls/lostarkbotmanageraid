@@ -35,7 +35,7 @@ const SQLITE_READONLY_PRAGMAS = "PRAGMA cache_size = -16384; PRAGMA temp_store =
  * @param {object} page - shared page state from app.js
  * @param {object} dom - stage
  * @param {object} deps - updateSyncButton, setStage, syncOwnsStage, setBusy, showPrompt, showCount, setStatus, clearStatus, renderFileLine, renderConflictWarning, showProblem, showBlocked, syncScope
- * @returns {object} stopFileMonitoring, clearPreviewRetry, loadSupportBuffQuery, previewRefreshRunner, resetSyncSurface, queuePreviewRefresh, activateSyncPreview, ensureFreshPreviewBeforeSend, refreshSelectedFile
+ * @returns {object} stopFileMonitoring, clearPreviewRetry, extractAndForwardSupportCandidates, warmupPreviewResources, previewRefreshRunner, resetSyncSurface, queuePreviewRefresh, activateSyncPreview, ensureFreshPreviewBeforeSend, refreshSelectedFile
  */
 export function createPagePreview(page, dom, deps) {
   const { stage } = dom;
@@ -268,8 +268,11 @@ export function createPagePreview(page, dom, deps) {
         }
         return await run(sqlite3, db);
       } finally {
-        if (db != null) await sqlite3.close(db);
-        else await vfs.close();
+        try {
+          if (db != null) await sqlite3.close(db);
+        } finally {
+          await vfs.close();
+        }
       }
     });
   }
@@ -394,13 +397,13 @@ export function createPagePreview(page, dom, deps) {
         preloadedColumns: source.preloadedColumns || null,
       })
     ));
-    if (forwardKey) page.lastForwardedSupportKey = forwardKey;
     if (extracted?.supported && Array.isArray(extracted.candidates) && extracted.candidates.length > 0) {
       await forwardSupportCandidatesInChunks(extracted.candidates, {
         weekKey: source.supportWeekKey || "",
         postJson,
       });
     }
+    if (forwardKey) page.lastForwardedSupportKey = forwardKey;
   }
 
   function warmupPreviewResources() {
@@ -665,7 +668,6 @@ export function createPagePreview(page, dom, deps) {
   return {
     stopFileMonitoring,
     clearPreviewRetry,
-    loadSupportBuffQuery,
     extractAndForwardSupportCandidates,
     warmupPreviewResources,
     previewRefreshRunner,

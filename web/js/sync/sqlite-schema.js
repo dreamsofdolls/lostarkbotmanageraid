@@ -30,7 +30,7 @@ export function resolveEncounterSource({ previewCols, encounterCols }) {
   return null;
 }
 
-function pickColumn(cols, names) {
+export function pickColumn(cols, names) {
   return names.find((name) => cols.has(name)) || null;
 }
 

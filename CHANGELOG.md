@@ -6,6 +6,9 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ## 2026-12-16
 
+### Fixed
+- Code maintenance & hardening: guarded raid-catalog, gold-mode, Local Sync difficulty, class-icon, and button/picker route lookups against prototype-chain keys; stopped the Local Reader auth countdown timer and cleared the header when a session is revoked or disabled so expiration cannot overwrite the blocked screen; deferred stamping `lastForwardedSupportKey` until support-candidate forwarding succeeds and ensured `vfs.close()` runs even when `sqlite3.close()` throws; closed IndexedDB handles in `file-persistence.js`; backed off persistent non-terminal failures in the pending-message-delete sweeper by 5 minutes to prevent head-of-line batch starvation; prevented clock-aligned schedulers from double-firing on 1ms-early timer wakeups; preserved the weekly lookback cursor when every encounter fails transiently, skipped `publicLogDisabled` characters, and spaced consecutive character lookback fetches; awaited the daily Phase 2 hook inside the daily Auto Sync tick and passed the tick timestamp to `weekResetStartMs`; passed explicit `raidChannelId ?? null` in the weekly-reset claim guard; tightened `resolveCurrentWeekStartMs` against `null`/`""`/`false`; deduplicated `mapWithConcurrency`, `pickColumn`, and `APPLY_USER_SELECT_FIELDS`.
+
 ### Changed
 - Dependencies: updated `mongoose` to `9.13.6`, `jsdom` to `31.3.0`, and `playwright` to `1.66.0` (0 audit advisories; Node 24 LTS image unchanged).
 

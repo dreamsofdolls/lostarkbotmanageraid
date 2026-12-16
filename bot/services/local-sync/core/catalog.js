@@ -30,7 +30,7 @@ const DIFFICULTY_TO_MODE_KEY = Object.freeze(Object.fromEntries(
  */
 function normalizeDifficulty(raw) {
   const text = String(raw || "").trim().toLowerCase();
-  return DIFFICULTY_TO_MODE_KEY[text] || null;
+  return Object.hasOwn(DIFFICULTY_TO_MODE_KEY, text) ? DIFFICULTY_TO_MODE_KEY[text] : null;
 }
 
 /**

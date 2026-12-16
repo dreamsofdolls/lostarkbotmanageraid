@@ -120,8 +120,11 @@ const {
   stage, well, promptFace, promptTitle, promptHint, countEl, syncBtn, statusEl, fileLine, fileMeta, warnEl,
 }, { isPreviewIdle: () => previewRefreshRunner.isIdle() });
 
+let authSession = null;
+
 // kind: noToken | malformed | expired | revoked | disabled
 function showBlocked(kind) {
+  authSession?.stop(kind);
   stopFileMonitoring();
   // A file read still in flight must not come back and replace this screen.
   page.selectionSerial += 1;
@@ -163,7 +166,7 @@ applyDomTranslations();
 // particular benefit from the right `lang` hint for browser font fallback.
 document.documentElement.setAttribute("lang", window.__artistLang || "vi");
 
-const authSession = bootstrapAuthSession({
+authSession = bootstrapAuthSession({
   token,
   payload,
   whoEl,

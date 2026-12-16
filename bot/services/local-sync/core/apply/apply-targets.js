@@ -58,7 +58,7 @@ function resolveCurrentWeekStartMs(value) {
     const resolved = Number(value());
     return Number.isFinite(resolved) ? resolved : getCurrentResetStartMs();
   }
-  if (Number(value) >= 0) return Number(value);
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
   return getCurrentResetStartMs();
 }
 

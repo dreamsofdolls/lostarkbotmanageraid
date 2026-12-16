@@ -100,11 +100,9 @@ function findExistingForFileBase(existingByName, fileBase) {
 async function listAppEmoji({ rest, appId, namespace }) {
   try {
     const list = await rest.get(`/applications/${appId}/emojis`);
-    const items = Array.isArray(list?.items)
-      ? list.items
-      : Array.isArray(list)
-        ? list
-        : [];
+    let items = [];
+    if (Array.isArray(list?.items)) items = list.items;
+    else if (Array.isArray(list)) items = list;
     const byName = new Map();
     for (const e of items) byName.set(e.name, e);
     return byName;

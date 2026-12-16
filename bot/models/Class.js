@@ -92,14 +92,16 @@ const CLASS_ID_TO_BIBLE_ID = {
  */
 function getClassName(clsId) {
   if (!clsId) return '';
-  return CLASS_NAMES[clsId] ?? clsId.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  if (Object.hasOwn(CLASS_NAMES, clsId)) return CLASS_NAMES[clsId];
+  return String(clsId).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function getClassInfoByNumericId(classId) {
-  const bibleId = CLASS_ID_TO_BIBLE_ID[String(classId)] || '';
+  const key = String(classId);
+  const bibleId = Object.hasOwn(CLASS_ID_TO_BIBLE_ID, key) ? CLASS_ID_TO_BIBLE_ID[key] : '';
   if (!bibleId) return { classId: String(classId || ''), bibleId: '', className: '' };
   return {
-    classId: String(classId),
+    classId: key,
     bibleId,
     className: getClassName(bibleId),
   };

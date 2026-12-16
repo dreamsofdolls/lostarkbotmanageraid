@@ -44,10 +44,9 @@ function isSoloModeKey(modeKey) {
 
 function hasRaidMode(raidKey, modeKey) {
   const normalizedModeKey = normalizeModeKey(modeKey);
-  return !!(
-    normalizedModeKey &&
-    RAID_REQUIREMENTS[raidKey]?.modes?.[normalizedModeKey]
-  );
+  if (!normalizedModeKey || !Object.hasOwn(RAID_REQUIREMENTS, raidKey)) return false;
+  const modes = RAID_REQUIREMENTS[raidKey]?.modes;
+  return !!(modes && Object.hasOwn(modes, normalizedModeKey) && modes[normalizedModeKey]);
 }
 
 function areEquivalentRaidModes(left, right) {
@@ -69,7 +68,10 @@ function areEquivalentRaidModes(left, right) {
  * @returns {boolean} false for an unknown or retired mode
  */
 function isSelectableMode(raidKey, modeKey) {
-  const mode = RAID_REQUIREMENTS[raidKey]?.modes?.[normalizeModeKey(modeKey)];
+  const normalizedModeKey = normalizeModeKey(modeKey);
+  if (!normalizedModeKey || !Object.hasOwn(RAID_REQUIREMENTS, raidKey)) return false;
+  const modes = RAID_REQUIREMENTS[raidKey]?.modes;
+  const mode = modes && Object.hasOwn(modes, normalizedModeKey) ? modes[normalizedModeKey] : null;
   return !!mode && mode.selectable !== false;
 }
 

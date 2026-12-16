@@ -164,7 +164,9 @@ async function handleRosterPickerNavigationAction({
   buildSelectionComponents,
   buildCancelledEmbed,
 }) {
-  const handler = NAVIGATION_HANDLERS[context.action];
+  const handler = Object.hasOwn(NAVIGATION_HANDLERS, context.action)
+    ? NAVIGATION_HANDLERS[context.action]
+    : null;
   if (!handler) return false;
   const { sessionId, session } = context;
   await handler({

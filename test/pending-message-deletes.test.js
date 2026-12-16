@@ -15,7 +15,8 @@ function createFakePendingDeleteModel() {
   return {
     rows,
     async updateOne(filter, update) {
-      rows.set(filter.messageId, { messageId: filter.messageId, ...update.$set });
+      const prev = rows.get(filter.messageId) || {};
+      rows.set(filter.messageId, { ...prev, messageId: filter.messageId, ...update.$set });
     },
     async deleteOne(filter) {
       rows.delete(filter.messageId);
@@ -202,4 +203,57 @@ test("scheduleMessageDelete falls back to the local timer when Mongo persistence
   scheduledCallback();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(deleted, true);
+});
+
+test("sweep backs off persistent non-terminal failures so newer due deletes are not starved", async () => {
+  const PendingMessageDelete = createFakePendingDeleteModel();
+  let now = 5_000_000;
+
+  for (let i = 0; i < 50; i += 1) {
+    PendingMessageDelete.rows.set(`stuck-${i}`, {
+      messageId: `stuck-${i}`,
+      channelId: "chan-1",
+      deleteAt: new Date(now - 60_000 + i),
+    });
+  }
+  PendingMessageDelete.rows.set("fresh-due", {
+    messageId: "fresh-due",
+    channelId: "chan-1",
+    deleteAt: new Date(now - 1000),
+  });
+
+  const deletedIds = [];
+  const client = {
+    channels: {
+      cache: new Map([
+        ["chan-1", {
+          id: "chan-1",
+          messages: {
+            delete: async (id) => {
+              if (id.startsWith("stuck-")) throw new Error("transient 503");
+              deletedIds.push(id);
+            },
+          },
+        }],
+      ]),
+    },
+  };
+
+  const service = createPendingMessageDeleteService({
+    PendingMessageDelete,
+    nowMs: () => now,
+    log: { warn: () => {} },
+  });
+
+  // First sweep hits the 50 oldest failing entries and pushes their deleteAt forward by 5m.
+  const first = await service.sweepDuePendingDeletes(client);
+  assert.deepEqual(first, { checked: 50, deleted: 0, cleared: 0, deferred: 50 });
+  assert.equal(PendingMessageDelete.rows.get("stuck-0").deleteAt.getTime(), now + 5 * 60 * 1000);
+
+  // Next 1-minute sweep advances past the backed-off rows and deletes fresh-due.
+  now += 60_000;
+  const second = await service.sweepDuePendingDeletes(client);
+  assert.deepEqual(second, { checked: 1, deleted: 1, cleared: 0, deferred: 0 });
+  assert.deepEqual(deletedIds, ["fresh-due"]);
+  assert.equal(PendingMessageDelete.rows.has("fresh-due"), false);
 });

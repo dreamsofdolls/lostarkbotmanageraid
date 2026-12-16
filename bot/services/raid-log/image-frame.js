@@ -20,12 +20,23 @@ function paeth(left, up, upperLeft) {
   const a = Math.abs(prediction - left);
   const b = Math.abs(prediction - up);
   const c = Math.abs(prediction - upperLeft);
-  return a <= b && a <= c ? left : b <= c ? up : upperLeft;
+  if (a <= b && a <= c) return left;
+  return b <= c ? up : upperLeft;
 }
 
 function filterPredictor(filter, left, up, upperLeft) {
-  return filter === 0 ? 0 : filter === 1 ? left : filter === 2 ? up
-    : filter === 3 ? Math.floor((left + up) / 2) : paeth(left, up, upperLeft);
+  switch (filter) {
+    case 0:
+      return 0;
+    case 1:
+      return left;
+    case 2:
+      return up;
+    case 3:
+      return Math.floor((left + up) / 2);
+    default:
+      return paeth(left, up, upperLeft);
+  }
 }
 
 // Hot-loop specialization of filterPredictor per PNG filter type; keep in step with filterPredictor above.
@@ -163,7 +174,9 @@ async function frameCaptureImage(buffer, { width, height }, { signal } = {}) {
           const last = pixels.length - channels;
           for (let channel = 0; channel < 4; channel++) {
             const left = channel < channels ? pixels[last + channel] : alpha(pixels, last);
-            const upperLeft = channel < channels ? previous[last + channel] : rows ? alpha(previous, last) : 0;
+            let upperLeft = 0;
+            if (channel < channels) upperLeft = previous[last + channel];
+            else if (rows) upperLeft = alpha(previous, last);
             framed[leftOffset + width * 4 + channel] = -filterPredictor(filter, left, 0, upperLeft);
           }
           pixels.copy(previous);

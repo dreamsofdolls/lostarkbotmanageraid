@@ -4,7 +4,7 @@
 
 "use strict";
 
-import { listColumns, quoteIdent } from "./sqlite-schema.js";
+import { listColumns, pickColumn, quoteIdent } from "./sqlite-schema.js";
 import {
   ANONYMOUS_NAME_RE,
   ELIGIBLE_RAID_MODES,
@@ -41,10 +41,6 @@ const REQUIRED_ENTITY_COLUMNS = Object.freeze([
   "support_brand",
   "support_identity",
 ]);
-
-function pickColumn(cols, names) {
-  return names.find((name) => cols.has(name)) || null;
-}
 
 function quoteSqlString(value) {
   return `'${String(value).replace(/'/g, "''")}'`;

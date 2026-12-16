@@ -486,7 +486,7 @@ function createAutoManageDailySchedulerService({
       .lean();
 
     const counters = createOutcomeCounters();
-    const weekResetStart = weekResetStartMs();
+    const weekResetStart = weekResetStartMs(instant);
     const collectedBatches = [];
     for (const [index, { discordId }] of candidates.entries()) {
       // The backoff refuses every Bible request, so starting a roster now
@@ -530,16 +530,14 @@ function createAutoManageDailySchedulerService({
       && collectedBatches.length > 0
       && getBibleBackoffRemainingMs() <= 0
     ) {
-      // Trigger strictly after the daily Auto Sync batch finishes so Phase 2
-      // never competes with daily raid progress writes or Bible slots.
-      void (async () => {
-        for (const batch of collectedBatches) {
-          if (getBibleBackoffRemainingMs() > 0) break;
-          await Promise.resolve(onAutoManageCollected(batch)).catch((err) => {
-            console.warn("[support-whitelist-public] daily hook failed:", err?.message || err);
-          });
-        }
-      })();
+      // Run strictly after the daily Auto Sync batch finishes and before
+      // releasing tickInFlight so Phase 2 never overlaps the next daily tick.
+      for (const batch of collectedBatches) {
+        if (getBibleBackoffRemainingMs() > 0) break;
+        await Promise.resolve(onAutoManageCollected(batch)).catch((err) => {
+          console.warn("[support-whitelist-public] daily hook failed:", err?.message || err);
+        });
+      }
     }
   }
 

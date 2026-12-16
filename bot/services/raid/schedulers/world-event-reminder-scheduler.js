@@ -60,6 +60,7 @@ function createWorldEventReminderSchedulerService({
   log = console,
 }) {
   let lastSuppressedKey = "";
+  const logError = (...args) => (typeof log?.error === "function" ? log.error(...args) : console.error(...args));
 
   async function runWorldEventReminderTick(client) {
     const reminder = resolveWorldEventReminderForNow(nowDate());
@@ -90,7 +91,7 @@ function createWorldEventReminderSchedulerService({
         ...dueForReminder(reminder),
       }).lean();
     } catch (err) {
-      console.error("[world-event reminder] config load failed:", err?.message || err);
+      logError("[world-event reminder] config load failed:", err?.message || err);
       return;
     }
 
@@ -115,7 +116,7 @@ function createWorldEventReminderSchedulerService({
       try {
         claimed = await claimWorldEventReminder({ GuildConfig, cfg, reminder });
       } catch (err) {
-        console.error(
+        logError(
           `[world-event reminder] guild=${cfg.guildId} claim failed:`,
           err?.message || err
         );

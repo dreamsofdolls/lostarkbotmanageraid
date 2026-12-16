@@ -15,6 +15,7 @@ const { createNonOverlappingIntervalRunner } = require("./scheduler-runner");
 
 const PENDING_DELETE_TICK_MS = 60 * 1000;
 const PENDING_DELETE_BATCH_SIZE = 50;
+const PENDING_DELETE_RETRY_BACKOFF_MS = 5 * 60 * 1000;
 const PENDING_DELETE_SAFETY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Discord API codes where retrying can never succeed: the message or channel
@@ -44,6 +45,20 @@ function createPendingMessageDeleteService({
       await PendingMessageDelete.deleteOne({ messageId });
     } catch (err) {
       log.warn("[pending-delete] record cleanup failed:", err?.message || err);
+    }
+  }
+
+  async function deferPendingRecord(messageId) {
+    if (!PendingMessageDelete || !messageId || typeof PendingMessageDelete.updateOne !== "function") {
+      return;
+    }
+    try {
+      await PendingMessageDelete.updateOne(
+        { messageId },
+        { $set: { deleteAt: new Date(nowMs() + PENDING_DELETE_RETRY_BACKOFF_MS) } }
+      );
+    } catch (err) {
+      log.warn("[pending-delete] record backoff update failed:", err?.message || err);
     }
   }
 
@@ -162,6 +177,7 @@ function createPendingMessageDeleteService({
             await clearPendingRecord(messageId);
             summary.cleared += 1;
           } else {
+            await deferPendingRecord(messageId);
             summary.deferred += 1;
           }
           continue;
@@ -180,6 +196,7 @@ function createPendingMessageDeleteService({
             await clearPendingRecord(messageId);
             summary.cleared += 1;
           } else {
+            await deferPendingRecord(messageId);
             summary.deferred += 1;
             log.warn(
               `[pending-delete] delete retry deferred message=${messageId} channel=${channelId}:`,

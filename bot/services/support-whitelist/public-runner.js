@@ -284,6 +284,8 @@ function createPublicSupportWhitelistRunner(deps) {
     let monthlyRemaining = monthly.remaining;
     let proposed = 0;
     let abortedReason = "";
+    let transientErrors = 0;
+    let processedCount = 0;
 
     for (let i = 0; i < batch.length; i += 1) {
       if (monthlyRemaining <= 0) break;
@@ -297,6 +299,11 @@ function createPublicSupportWhitelistRunner(deps) {
         isHistorical: true,
         maxHistoricalProposals: monthlyRemaining,
       });
+      if (step.outcome === "fetch_error" || step.outcome === "forward_error") {
+        transientErrors += 1;
+      } else if (!step.abortReason) {
+        processedCount += 1;
+      }
       if (step.proposed > 0) {
         await stateStore.recordMonthlyLookbackProposals(step.proposed, monthly.monthKey);
         proposed += step.proposed;
@@ -308,7 +315,8 @@ function createPublicSupportWhitelistRunner(deps) {
       }
     }
 
-    if (!abortedReason) {
+    const allTransientErrors = batch.length > 0 && transientErrors > 0 && processedCount === 0;
+    if (!abortedReason && !allTransientErrors) {
       await stateStore.markLookbackCompletedForWeek(discordId, currentWeekKey);
     }
     return { ran: true, proposed, abortedReason };
@@ -478,15 +486,21 @@ function createDefaultLookbackLogFetcher({
 
   return async function fetchLookbackLogs({ discordId, sinceMs, maxPages = DEFAULT_LOOKBACK_MAX_PAGES }) {
     const doc = await User.findOne({ discordId })
-      .select("accounts.characters.bibleSerial accounts.characters.bibleCid accounts.characters.bibleRid accounts.characters.class accounts.characters.className")
+      .select("accounts.characters.bibleSerial accounts.characters.bibleCid accounts.characters.bibleRid accounts.characters.class accounts.characters.className accounts.characters.publicLogDisabled")
       .lean();
     const collected = [];
+    let fetchedCharacters = 0;
     for (const account of doc?.accounts || []) {
       for (const character of account?.characters || []) {
+        if (character?.publicLogDisabled === true) continue;
         const serial = character?.bibleSerial;
         const cid = character?.bibleCid;
         const rid = character?.bibleRid;
         if (!serial || !cid || !rid) continue;
+        if (fetchedCharacters > 0 && requestGapMs > 0) {
+          await waitFn(requestGapMs);
+        }
+        fetchedCharacters += 1;
         try {
           const logs = await fetchBibleLogsSince({
             serial,

@@ -260,11 +260,9 @@ function createRaidCheckAutoManageUi(deps) {
   }
 
   async function rejectInvalidSelfTarget(interaction, targetDiscordId, config) {
-    const reason = !targetDiscordId
-      ? "expired"
-      : interaction.user.id !== targetDiscordId
-        ? "notOwner"
-        : null;
+    let reason = null;
+    if (!targetDiscordId) reason = "expired";
+    else if (interaction.user.id !== targetDiscordId) reason = "notOwner";
     if (!reason) return false;
 
     await deferEphemeralReply(interaction);

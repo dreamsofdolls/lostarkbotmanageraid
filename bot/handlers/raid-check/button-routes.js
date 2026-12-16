@@ -34,7 +34,9 @@ function parseRaidCheckButtonCustomId(customId) {
 function getRaidCheckButtonRoute(customId) {
   const parsed = parseRaidCheckButtonCustomId(customId);
   const action = parsed.action;
-  const selfHandler = SELF_ACTION_HANDLERS[action];
+  const selfHandler = Object.hasOwn(SELF_ACTION_HANDLERS, action)
+    ? SELF_ACTION_HANDLERS[action]
+    : null;
   if (selfHandler) {
     return {
       scope: RAID_CHECK_BUTTON_SCOPE.self,
@@ -45,7 +47,9 @@ function getRaidCheckButtonRoute(customId) {
     };
   }
 
-  const managerHandler = MANAGER_ACTION_HANDLERS[action];
+  const managerHandler = Object.hasOwn(MANAGER_ACTION_HANDLERS, action)
+    ? MANAGER_ACTION_HANDLERS[action]
+    : null;
   if (managerHandler) {
     return {
       scope: RAID_CHECK_BUTTON_SCOPE.manager,

@@ -13,6 +13,7 @@ const {
   filterPartyDeltasBySourceDeltas,
   normalizePreviewDeltas,
 } = require("../..");
+const { APPLY_USER_SELECT_FIELDS } = require("../../core/apply-preview-job");
 const { assertPartyTargetFanout } = require("../../core/party-policy");
 const {
   bucketizeCurrentWeekDeltas,
@@ -88,11 +89,7 @@ function createPreviewJobEndpoint({
     let userDoc;
     try {
       userDoc = await User.findOne({ discordId })
-        .select(
-          "autoManageEnabled localSyncEnabled lastLocalSyncToken lastLocalSyncTokenExpAt " +
-          "accounts.accountName accounts.characters.name accounts.characters.class " +
-          "accounts.characters.itemLevel accounts.characters.isGoldEarner accounts.characters.assignedRaids"
-        )
+        .select(APPLY_USER_SELECT_FIELDS)
         .lean();
     } catch (err) {
       log.error("[preview-job-endpoint] state read failed:", err?.message || err);

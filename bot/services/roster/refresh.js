@@ -29,36 +29,6 @@ function getErrorMessage(err) {
 }
 
 /**
- * Build the roster-refresh service. Returns predicates for staleness
- * (`isAccountRefreshStale`, `hasStaleAccountRefreshes`), the cooldown-
- * remaining formatter, and the gather/apply pair callers wrap around
- * their own saveWithRetry loop.
- *
- * @param {object} deps - injected helpers
- * @param {Function} deps.normalizeName - lowercase + trim name normalizer
- * @param {Function} deps.foldName - NFKD diacritic-strip + lowercase
- * @param {Function} deps.getCharacterName - per-char name accessor
- *   (handles legacy `name` vs `charName` field divergence)
- * @param {Function} deps.formatNextCooldownRemaining - "Nm remaining"
- *   formatter shared with /raid-auto-manage cooldown UX
- * @param {Function} deps.buildFetchedRosterIndexes - index builder for
- *   the parsed bible roster (used by the apply phase); its `byCid` map
- *   follows a character renamed in game by its bible character id
- * @param {Function} deps.findFetchedRosterMatchForCharacter - resolves a
- *   saved character against the fresh bible parse by exact or
- *   accent-folded name
- * @param {Function} deps.fetchRosterCharacters - bible HTTP fetcher
- *   (wrapped in the global bibleLimiter at the compose root)
- * @returns {{
- *   isAccountRefreshStale: Function,
- *   hasStaleAccountRefreshes: Function,
- *   formatRosterRefreshCooldownRemaining: Function,
- *   collectStaleAccountRefreshes: Function,
- *   collectAccountRefresh: Function,
- *   applyStaleAccountRefreshes: Function,
- * }}
- */
-/**
  * Logs why the seeds of one roster gave no refresh: seeds whose roster shared
  * no saved character, an abort on a Bible 429, and the first seed failures.
  * @param {object} outcome
@@ -95,6 +65,36 @@ function warnRefreshSeedOutcome({
   }
 }
 
+/**
+ * Build the roster-refresh service. Returns predicates for staleness
+ * (`isAccountRefreshStale`, `hasStaleAccountRefreshes`), the cooldown-
+ * remaining formatter, and the gather/apply pair callers wrap around
+ * their own saveWithRetry loop.
+ *
+ * @param {object} deps - injected helpers
+ * @param {Function} deps.normalizeName - lowercase + trim name normalizer
+ * @param {Function} deps.foldName - NFKD diacritic-strip + lowercase
+ * @param {Function} deps.getCharacterName - per-char name accessor
+ *   (handles legacy `name` vs `charName` field divergence)
+ * @param {Function} deps.formatNextCooldownRemaining - "Nm remaining"
+ *   formatter shared with /raid-auto-manage cooldown UX
+ * @param {Function} deps.buildFetchedRosterIndexes - index builder for
+ *   the parsed bible roster (used by the apply phase); its `byCid` map
+ *   follows a character renamed in game by its bible character id
+ * @param {Function} deps.findFetchedRosterMatchForCharacter - resolves a
+ *   saved character against the fresh bible parse by exact or
+ *   accent-folded name
+ * @param {Function} deps.fetchRosterCharacters - bible HTTP fetcher
+ *   (wrapped in the global bibleLimiter at the compose root)
+ * @returns {{
+ *   isAccountRefreshStale: Function,
+ *   hasStaleAccountRefreshes: Function,
+ *   formatRosterRefreshCooldownRemaining: Function,
+ *   collectStaleAccountRefreshes: Function,
+ *   collectAccountRefresh: Function,
+ *   applyStaleAccountRefreshes: Function,
+ * }}
+ */
 function createRosterRefreshService(deps) {
   const {
     normalizeName,

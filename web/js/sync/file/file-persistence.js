@@ -32,17 +32,21 @@ function openDb() {
 
 async function withStore(mode, fn) {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
-    const store = tx.objectStore(STORE);
-    let result;
-    Promise.resolve(fn(store))
-      .then((v) => { result = v; })
-      .catch((err) => reject(err));
-    tx.oncomplete = () => resolve(result);
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, mode);
+      const store = tx.objectStore(STORE);
+      let result;
+      Promise.resolve(fn(store))
+        .then((v) => { result = v; })
+        .catch((err) => reject(err));
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close?.();
+  }
 }
 
 /**

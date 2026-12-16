@@ -344,12 +344,11 @@ function resolveAllModeAuthorMeta({
             Boolean(current.displayName) && current.displayName !== discordId;
           const hasFetchedDisplayName =
             Boolean(meta.displayName) && meta.displayName !== discordId;
+          let displayName = discordId;
+          if (hasCurrentDisplayName) displayName = current.displayName;
+          else if (hasFetchedDisplayName) displayName = meta.displayName;
           const next = {
-            displayName: hasCurrentDisplayName
-              ? current.displayName
-              : hasFetchedDisplayName
-                ? meta.displayName
-                : discordId,
+            displayName,
             avatarURL: meta.avatarURL || current.avatarURL || null,
           };
           if (

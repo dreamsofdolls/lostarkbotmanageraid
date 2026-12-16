@@ -43,12 +43,18 @@ function createNonOverlappingIntervalRunner({
     let stopped = false;
     let unrefTimers = false;
     let timeoutHandle = null;
+    let nextBoundaryMs = startedAtMs + tickMs;
     const scheduleNext = () => {
       if (stopped) return;
-      const remainder = clockRemainderMs(nowMs());
-      const delayMs = remainder === 0 ? tickMs : tickMs - remainder;
+      const currentMs = nowMs();
+      if (nextBoundaryMs <= currentMs) {
+        const remainder = clockRemainderMs(currentMs);
+        nextBoundaryMs = currentMs + (remainder === 0 ? tickMs : tickMs - remainder);
+      }
+      const delayMs = nextBoundaryMs - currentMs;
       timeoutHandle = setTimeoutFn(async () => {
         if (stopped) return;
+        nextBoundaryMs += tickMs;
         await run();
         scheduleNext();
       }, delayMs);

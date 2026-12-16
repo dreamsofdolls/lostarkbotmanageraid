@@ -43,17 +43,17 @@ async function selectCaptureTab(page, { tab, bracketed, player }) {
     .some(button => button.innerText.trim() === label && button.classList.contains("bg-accent-600")), options.button);
 }
 
-/**
- * @param {object} page Playwright page on a Damage view
- * @param {boolean} on true for Normalized percentiles, false for Bracketed
- * @returns {Promise<boolean>} whether the log supports percentile modes
- */
 async function readNormalized(page) {
   const toggle = page.getByRole("switch", { name: NORMALIZED_SWITCH });
   if (!await toggle.count()) return null;
   return Boolean(await toggle.isChecked());
 }
 
+/**
+ * @param {object} page Playwright page on a Damage view
+ * @param {boolean} on true for Normalized percentiles, false for Bracketed
+ * @returns {Promise<boolean>} whether the log supports percentile modes
+ */
 async function setNormalized(page, on) {
   const toggle = page.getByRole("switch", { name: NORMALIZED_SWITCH });
   // Older encounters have no percentile analysis or mode switch.

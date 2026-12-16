@@ -23,7 +23,9 @@ function getRosterPickerRoute(customId, { prefix } = {}) {
   const parsed = parseRosterPickerCustomId(customId);
   if (prefix && parsed.prefix !== prefix) return null;
 
-  const action = ROSTER_PICKER_ACTION[parsed.action];
+  const action = Object.hasOwn(ROSTER_PICKER_ACTION, parsed.action)
+    ? ROSTER_PICKER_ACTION[parsed.action]
+    : null;
   if (!action) return null;
 
   const route = {

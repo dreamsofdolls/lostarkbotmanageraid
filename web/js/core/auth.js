@@ -109,13 +109,15 @@ export function bootstrapAuthSession({
   const render = () => renderWho({ whoEl, authState, t, escapeHtml, lastRendered });
   render();
 
+  let timer = null;
   if (authState.kind === "ok") {
     windowRef.__artistSyncToken = token;
     windowRef.__artistDiscordId = payload.discordId;
-    const timer = setIntervalFn(() => {
+    timer = setIntervalFn(() => {
       if (authState.expSec && authState.expSec <= nowSec()) {
         authState = { kind: "expired" };
         clearIntervalFn(timer);
+        timer = null;
         render();
         if (onExpire) onExpire();
         return;
@@ -124,10 +126,22 @@ export function bootstrapAuthSession({
     }, 1000);
   }
 
+  function stop(blockedKind = null) {
+    if (timer !== null) {
+      clearIntervalFn(timer);
+      timer = null;
+    }
+    if (blockedKind && authState.kind !== blockedKind) {
+      authState = { kind: blockedKind };
+      render();
+    }
+  }
+
   return {
     get state() {
       return authState;
     },
+    stop,
   };
 }
 

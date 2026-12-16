@@ -1,0 +1,453 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const { hasRaidMode, isSelectableMode } = require("../bot/domain/raid-catalog");
+const { normalizeDifficulty } = require("../bot/services/local-sync/core/catalog");
+const { parseGoldModeValues } = require("../bot/handlers/raid-status/gold/gold-actions");
+const {
+  RAID_CHECK_BUTTON_HANDLER,
+  getRaidCheckButtonRoute,
+} = require("../bot/handlers/raid-check/button-routes");
+const { getRosterPickerRoute } = require("../bot/handlers/roster/picker/picker-routes");
+const { handleRosterPickerNavigationAction } = require("../bot/handlers/roster/picker/button-flow");
+const { getClassName, getClassInfoByNumericId } = require("../bot/models/Class");
+const { resolveCurrentWeekStartMs } = require("../bot/services/local-sync/core/apply/apply-targets");
+const { createNonOverlappingIntervalRunner } = require("../bot/services/raid/schedulers/scheduler-runner");
+const {
+  createPublicSupportWhitelistRunner,
+  createPublicSupportWhitelistWiring,
+} = require("../bot/services/support-whitelist/public-runner");
+const {
+  createAutoManageDailySchedulerService,
+} = require("../bot/services/raid/schedulers/auto-manage-daily-scheduler");
+const { postWeeklyResetAnnouncements } = require("../bot/services/raid/schedulers/weekly-reset");
+const { finishPreviewJob } = require("../bot/services/local-sync/core/preview-jobs");
+const {
+  createWorldEventReminderSchedulerService,
+} = require("../bot/services/raid/schedulers/world-event-reminder-scheduler");
+
+test("catalog, gold, class, and button route helpers reject Object.prototype keys", async () => {
+  assert.equal(hasRaidMode("kazeros", "constructor"), false);
+  assert.equal(hasRaidMode("constructor", "normal"), false);
+  assert.equal(isSelectableMode("kazeros", "constructor"), false);
+  assert.equal(isSelectableMode("__proto__", "hard"), false);
+
+  assert.equal(normalizeDifficulty("constructor"), null);
+  assert.equal(normalizeDifficulty("__proto__"), null);
+
+  const webPreviewUtils = await import("../web/js/sync/preview-utils.js");
+  assert.equal(webPreviewUtils.normalizeDifficulty("constructor"), null);
+  assert.equal(webPreviewUtils.normalizeDifficulty("toString"), null);
+
+  const gold = parseGoldModeValues(["kazeros::constructor"]);
+  assert.equal(gold.invalid, true);
+
+  const raidCheckRoute = getRaidCheckButtonRoute("raid-check:constructor:123");
+  assert.equal(raidCheckRoute.handler, RAID_CHECK_BUTTON_HANDLER.unsupported);
+
+  assert.equal(getRosterPickerRoute("roster:toString:sess1"), null);
+
+  const handledNav = await handleRosterPickerNavigationAction({
+    context: { action: "constructor", sessionId: "s1", session: {} },
+    interaction: {},
+    lang: "en",
+    editInteractionReply: async () => assert.fail("must not handle prototype action"),
+    buildSelectionEmbed: () => ({}),
+    buildSelectionComponents: () => [],
+    buildCancelledEmbed: () => ({}),
+  });
+  assert.equal(handledNav, false);
+
+  assert.equal(getClassName("constructor"), "Constructor");
+  assert.deepEqual(getClassInfoByNumericId("constructor"), {
+    classId: "constructor",
+    bibleId: "",
+    className: "",
+  });
+});
+
+test("bootstrapAuthSession stop() clears interval and header so expiration cannot overwrite revoked state", async () => {
+  const { bootstrapAuthSession } = await import("../web/js/core/auth.js");
+  const cleared = [];
+  let intervalCb = null;
+  let expiredCalls = 0;
+  const whoEl = { innerHTML: "", dataset: {} };
+  const windowRef = {};
+  const expSec = Math.floor(Date.now() / 1000) + 120;
+
+  const session = bootstrapAuthSession({
+    token: "tok-1",
+    payload: { discordId: "u1", username: "Artist", exp: expSec },
+    whoEl,
+    t: (key) => key,
+    escapeHtml: (s) => String(s),
+    onExpire: () => { expiredCalls += 1; },
+    windowRef,
+    setIntervalFn: (fn) => {
+      intervalCb = fn;
+      return 77;
+    },
+    clearIntervalFn: (id) => { cleared.push(id); },
+  });
+
+  assert.equal(session.state.kind, "ok");
+  assert.ok(whoEl.innerHTML.includes("Artist"));
+  assert.equal(typeof intervalCb, "function");
+
+  session.stop("revoked");
+  assert.deepEqual(cleared, [77]);
+  assert.equal(session.state.kind, "revoked");
+  assert.equal(whoEl.innerHTML, "");
+  assert.equal(whoEl.dataset.tone, undefined);
+  assert.equal(expiredCalls, 0);
+});
+
+test("resolveCurrentWeekStartMs rejects null/empty/false instead of coercing to epoch 0", () => {
+  assert.ok(resolveCurrentWeekStartMs(null) > 0);
+  assert.ok(resolveCurrentWeekStartMs("") > 0);
+  assert.ok(resolveCurrentWeekStartMs(false) > 0);
+  assert.equal(resolveCurrentWeekStartMs(0), 0);
+  assert.equal(resolveCurrentWeekStartMs(1_700_000_000_000), 1_700_000_000_000);
+});
+
+test("clock-aligned scheduler runner does not double-fire 1ms apart on early timer wakeup", async () => {
+  const startMs = Date.parse("2026-07-13T16:57:30.000Z");
+  let now = startMs;
+  const calls = [];
+  const timers = [];
+
+  const runner = createNonOverlappingIntervalRunner({
+    tickMs: 5 * 60_000,
+    alignToClock: true,
+    nowMs: () => now,
+    setTimeoutFn: (fn, ms) => {
+      const handle = { ms };
+      timers.push({ fn, handle });
+      return handle;
+    },
+    clearTimeoutFn: () => {},
+    runTick: async () => { calls.push(now); },
+  });
+
+  runner.start();
+  await Promise.resolve();
+  assert.equal(timers[0].handle.ms, 2.5 * 60_000);
+
+  // OS timer fires 1ms before 17:00:00.000Z and runTick completes immediately.
+  now = Date.parse("2026-07-13T16:59:59.999Z");
+  await timers[0].fn();
+
+  assert.equal(calls.length, 2);
+  assert.equal(timers[1].handle.ms, 5 * 60_000 + 1, "must target 17:05:00.000Z, not 1ms later");
+});
+
+test("lookback pass does not stamp weekly completion when all encounters fail transiently", async () => {
+  const weekResetMs = Date.UTC(2026, 11, 9, 10, 0, 0);
+  const histMs = Date.UTC(2026, 11, 3, 12, 0, 0);
+  let markedCompleted = false;
+
+  const runner = createPublicSupportWhitelistRunner({
+    forwarder: {
+      isConfigured: () => true,
+      fetchConfig: async () => ({ ok: true, enabled: true }),
+      forwardCandidates: async () => ({ forwarded: false, reason: "http_503" }),
+    },
+    encounterClient: {
+      fetchEncounterInfo: async () => ({ ok: false, kind: "fetch_error", message: "socket hang up" }),
+    },
+    stateStore: {
+      filterUnseenEncounterIds: async (ids) => ids,
+      markEncounterSeen: async () => {},
+      getPublicDailyBudget: async () => ({ dayKey: "2026-12-16", remaining: 24 }),
+      recordPublicDailyProposals: async () => {},
+      getMonthlyLookbackBudget: async () => ({ monthKey: "2026-12", remaining: 2 }),
+      recordMonthlyLookbackProposals: async () => {},
+      hasCompletedLookbackForWeek: async () => false,
+      markLookbackCompletedForWeek: async () => { markedCompleted = true; },
+    },
+    resolveRaidGate: () => ({ raidKey: "kazeros", gate: "G2" }),
+    fetchLookbackLogs: async () => [{
+      logs: [{ id: "hist-err-1", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: histMs, isBus: false }],
+    }],
+    encounterSpacingMs: 0,
+    waitFn: async () => {},
+    nowFn: () => weekResetMs + 24 * 60 * 60 * 1000,
+    log: { warn: () => {}, log: () => {} },
+  });
+
+  await runner.handleAutoManageCollected({
+    discordId: "u-lookback",
+    weekResetStart: weekResetMs,
+    collected: [],
+  });
+
+  assert.equal(markedCompleted, false, "all-error lookback pass must not stamp weekly cursor");
+});
+
+test("default lookback fetcher skips publicLogDisabled characters and spaces character fetches", async () => {
+  let selectArg = "";
+  const waits = [];
+  const bibleUrls = [];
+  const weekResetMs = Date.UTC(2026, 11, 9, 10, 0, 0);
+
+  const User = {
+    findOne: () => ({
+      select: (fields) => {
+        selectArg = fields;
+        return {
+          lean: async () => ({
+            accounts: [{
+              characters: [
+                { bibleSerial: "s1", bibleCid: "c1", bibleRid: "r1", class: "Bard", publicLogDisabled: false },
+                { bibleSerial: "s2", bibleCid: "c2", bibleRid: "r2", class: "Artist", publicLogDisabled: true },
+                { bibleSerial: "s3", bibleCid: "c3", bibleRid: "r3", class: "Paladin" },
+              ],
+            }],
+          }),
+        };
+      },
+    }),
+  };
+
+  const runner = createPublicSupportWhitelistWiring({
+    User,
+    bibleLimiter: { run: (fn) => fn() },
+    resolveRaidGate: () => ({ raidKey: "kazeros", gate: "G2" }),
+    env: {
+      LOALOGS_AUTO_WHITELIST_URL: "https://loalogs.example",
+      INTERNAL_API_SECRET: "secret-1234567890-valid",
+    },
+    fetchImpl: async (url) => {
+      const text = String(url);
+      if (text.includes("/internal/whitelist-sup-auto/config")) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => "application/json" },
+          json: async () => ({ ok: true, enabled: true }),
+        };
+      }
+      bibleUrls.push(text);
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/json" },
+        json: async () => ({ logs: [] }),
+      };
+    },
+    SeenEncounterModel: {
+      find: () => ({ select: () => ({ lean: async () => [] }) }),
+      updateOne: async () => {},
+    },
+    DailyBudgetModel: {
+      findOne: () => ({ select: () => ({ lean: async () => null }) }),
+      updateOne: async () => {},
+    },
+    MonthlyLookbackBudgetModel: {
+      findOne: () => ({ select: () => ({ lean: async () => null }) }),
+      updateOne: async () => {},
+    },
+    LookbackCursorModel: {
+      findOne: () => ({ select: () => ({ lean: async () => null }) }),
+      updateOne: async () => {},
+    },
+    encounterSpacingMs: 250,
+    waitFn: async (ms) => { waits.push(ms); },
+    nowFn: () => weekResetMs + 24 * 60 * 60 * 1000,
+    log: { warn: () => {}, log: () => {} },
+  });
+
+  await runner.handleAutoManageCollected({
+    discordId: "u1",
+    weekResetStart: weekResetMs,
+    collected: [],
+  });
+
+  assert.match(selectArg, /publicLogDisabled/);
+  assert.equal(bibleUrls.length, 2, "disabled character must be skipped");
+  assert.deepEqual(waits, [250], "second character fetch must wait requestGapMs");
+});
+
+test("auto-manage daily tick passes instant to weekResetStartMs and awaits onAutoManageCollected", async () => {
+  const seenInstants = [];
+  let hookFinished = false;
+  let releaseHook = null;
+  const tickDate = new Date("2026-12-16T00:05:00.000Z");
+  const doc = {
+    discordId: "u1",
+    autoManageEnabled: true,
+    accounts: [{
+      accountName: "Main",
+      lastRefreshedAt: tickDate.getTime(),
+      characters: [{ name: "CharA" }],
+    }],
+    save: async () => {},
+  };
+
+  const service = createAutoManageDailySchedulerService({
+    User: {
+      find: () => ({
+        sort: () => ({
+          limit: () => ({
+            select: () => ({
+              lean: async () => [{ discordId: "u1" }],
+            }),
+          }),
+        }),
+      }),
+      findOne: async () => doc,
+      updateOne: async (_filter, update) => {
+        Object.assign(doc, update.$set);
+        return { modifiedCount: 1 };
+      },
+    },
+    saveWithRetry: (op) => op(),
+    ensureFreshWeek: () => {},
+    weekResetStartMs: (instant) => {
+      seenInstants.push(instant);
+      return Date.UTC(2026, 11, 9, 10, 0, 0);
+    },
+    acquireAutoManageSyncSlot: async () => ({ acquired: true, release: () => {} }),
+    gatherAutoManageLogsForUserDoc: async () => [{ logs: [{ id: "enc1" }] }],
+    applyAutoManageCollected: () => ({ perChar: [{ error: null, applied: [] }] }),
+    collectAccountRefresh: async () => ({ attempted: false }),
+    applyStaleAccountRefreshes: () => {},
+    onAutoManageCollected: () => new Promise((resolve) => {
+      releaseHook = () => {
+        hookFinished = true;
+        resolve();
+      };
+    }),
+    processEnv: {},
+  });
+
+  let tickResolved = false;
+  const tickPromise = service.runAutoManageDailyTick({}, tickDate).then(() => {
+    tickResolved = true;
+  });
+
+  for (let i = 0; i < 10 && !releaseHook; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(typeof releaseHook, "function", "hook should start before tick resolves");
+  assert.equal(tickResolved, false, "tick must stay in flight while Phase 2 hook runs");
+
+  releaseHook();
+  await tickPromise;
+  assert.equal(hookFinished, true);
+  assert.equal(seenInstants.length, 1);
+  assert.equal(seenInstants[0].getTime(), tickDate.getTime());
+});
+
+test("weekly-reset claim guard sends explicit null when raidChannelId is absent", async () => {
+  const seenFilters = [];
+  const cfg = {
+    guildId: "g-only-weekly",
+    lastWeeklyAnnouncementKey: "2026-W34",
+    announcements: { weeklyReset: { enabled: true, channelId: "weekly-chan" } },
+  };
+  await postWeeklyResetAnnouncements({}, "2026-W35", {
+    GuildConfigModel: {
+      find: () => ({ lean: async () => [cfg] }),
+      findOneAndUpdate: async (filter) => {
+        seenFilters.push(filter);
+        return null;
+      },
+    },
+    getGuildLanguageFn: async () => "vi",
+    resolveGuildChannelFn: async () => ({ send: async () => ({ delete: async () => {} }) }),
+    setTimeoutFn: () => null,
+    nowDate: () => new Date(Date.UTC(2026, 7, 26, 10, 30, 0)),
+  });
+
+  assert.equal(seenFilters.length, 1);
+  assert.equal(Object.hasOwn(seenFilters[0], "raidChannelId"), true);
+  assert.equal(seenFilters[0].raidChannelId, null);
+});
+
+test("finishPreviewJob uses injected nowMs for appliedAt and world-event scheduler logs via injected log.error", async () => {
+  let capturedUpdate = null;
+  const fixedNow = Date.UTC(2026, 11, 16, 4, 0, 0);
+  await finishPreviewJob("job-1", "u1", { ok: true }, {
+    nowMs: () => fixedNow,
+    PreviewModel: {
+      findOneAndUpdate: async (_filter, update) => {
+        capturedUpdate = update;
+        return { jobId: "job-1" };
+      },
+    },
+  });
+  assert.equal(capturedUpdate.$set.appliedAt.getTime(), fixedNow);
+
+  const loggedErrors = [];
+  const reminderService = createWorldEventReminderSchedulerService({
+    GuildConfig: {
+      find: () => ({ lean: async () => { throw new Error("db down"); } }),
+    },
+    getAnnouncementsConfig: () => ({}),
+    getGuildLanguage: async () => "vi",
+    postChannelAnnouncement: async () => {},
+    t: () => "",
+    // Saturday 11:40 VN (04:40 UTC): 20 minutes before 12:00 VN Field Boss / Chaos Gate window
+    nowDate: () => new Date("2026-12-12T04:40:00.000Z"),
+    log: {
+      log: () => {},
+      warn: () => {},
+      error: (...args) => loggedErrors.push(args),
+    },
+  });
+  await reminderService.runWorldEventReminderTick({});
+  assert.equal(loggedErrors.length, 1);
+  assert.match(String(loggedErrors[0][0]), /config load failed/);
+});
+
+test("file-persistence closes IndexedDB handles after transaction completion and errors", async () => {
+  const { saveHandle } = await import("../web/js/sync/file/file-persistence.js");
+  const originalIndexedDB = globalThis.indexedDB;
+  let closedCount = 0;
+  let shouldFail = false;
+
+  globalThis.indexedDB = {
+    open() {
+      const req = {};
+      queueMicrotask(() => {
+        req.result = {
+          objectStoreNames: { contains: () => true },
+          close() { closedCount += 1; },
+          transaction() {
+            const tx = {
+              error: new Error("tx failed"),
+              objectStore() {
+                return {
+                  put() {
+                    queueMicrotask(() => (shouldFail ? tx.onerror?.() : tx.oncomplete?.()));
+                  },
+                };
+              },
+            };
+            return tx;
+          },
+        };
+        req.onsuccess?.();
+      });
+      return req;
+    },
+  };
+
+  try {
+    await saveHandle({ discordId: "u1", handle: { name: "encounters.db" }, fileName: "encounters.db" });
+    assert.equal(closedCount, 1);
+
+    shouldFail = true;
+    await assert.rejects(
+      () => saveHandle({ discordId: "u1", handle: { name: "encounters.db" }, fileName: "encounters.db" }),
+      /tx failed/
+    );
+    assert.equal(closedCount, 2, "IndexedDB handle must close even when transaction errors");
+  } finally {
+    if (originalIndexedDB === undefined) delete globalThis.indexedDB;
+    else globalThis.indexedDB = originalIndexedDB;
+  }
+});

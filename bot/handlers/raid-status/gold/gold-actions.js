@@ -69,7 +69,8 @@ function parseGoldModeValues(values) {
     const [raidKey, modeKey] = parts;
     const isCancel = modeKey === MODE_CANCEL;
     if (!VALID_RAID_KEYS.has(raidKey)) return rejected;
-    if (!isCancel && !RAID_REQUIREMENTS[raidKey].modes?.[modeKey]) return rejected;
+    const modes = RAID_REQUIREMENTS[raidKey]?.modes;
+    if (!isCancel && !(modes && Object.hasOwn(modes, modeKey) && modes[modeKey])) return rejected;
     const pick = picks.get(raidKey) || { modeKeys: [], cancel: false };
     if (isCancel) pick.cancel = true;
     else if (!pick.modeKeys.includes(modeKey)) pick.modeKeys.push(modeKey);

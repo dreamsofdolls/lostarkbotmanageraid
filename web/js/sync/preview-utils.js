@@ -96,7 +96,7 @@ export async function loadCatalog() {
 
 export function normalizeDifficulty(raw) {
   const text = String(raw || "").trim().toLowerCase();
-  return DIFFICULTY_TO_MODE_KEY[text] || null;
+  return Object.hasOwn(DIFFICULTY_TO_MODE_KEY, text) ? DIFFICULTY_TO_MODE_KEY[text] : null;
 }
 
 export function getRaidGateForBoss(bossName) {
@@ -104,7 +104,7 @@ export function getRaidGateForBoss(bossName) {
 }
 
 function getGatesForRaid(raidKey) {
-  return RAID_GATES[raidKey] || ["G1", "G2"];
+  return Object.hasOwn(RAID_GATES, raidKey) ? RAID_GATES[raidKey] : ["G1", "G2"];
 }
 
 function hasCatalogRaidMode(raidKey, modeKey) {

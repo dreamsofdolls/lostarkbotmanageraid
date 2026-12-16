@@ -212,6 +212,12 @@ function classifyAutoManageDailyReport(report) {
     : AUTO_MANAGE_DAILY_OUTCOME.noActionable;
 }
 
+const TERMINAL_DAILY_REPORT_OUTCOMES = Object.freeze(new Set([
+  AUTO_MANAGE_DAILY_OUTCOME.success,
+  AUTO_MANAGE_DAILY_OUTCOME.allPrivate,
+  AUTO_MANAGE_DAILY_OUTCOME.noActionable,
+]));
+
 /**
  * Settle the daily attempt or schedule its retry from the sync report.
  * @param {object} params
@@ -230,13 +236,7 @@ function applyAutoManageDailyReportState({
   nowMs = Date.now(),
 }) {
   const outcome = classifyAutoManageDailyReport(report);
-  if (outcome === AUTO_MANAGE_DAILY_OUTCOME.success) {
-    return finishAutoManageDailyAttempt(userDoc, targetDayKey, outcome, nowMs);
-  }
-  if (
-    outcome === AUTO_MANAGE_DAILY_OUTCOME.allPrivate ||
-    outcome === AUTO_MANAGE_DAILY_OUTCOME.noActionable
-  ) {
+  if (TERMINAL_DAILY_REPORT_OUTCOMES.has(outcome)) {
     return finishAutoManageDailyAttempt(userDoc, targetDayKey, outcome, nowMs);
   }
   return scheduleAutoManageDailyRetry({

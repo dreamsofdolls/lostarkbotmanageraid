@@ -158,7 +158,9 @@ async function takeScreenshots(page, { log, view, tab, bracketed, player }, evid
     const screenshot = await page.screenshot({ clip: region, fullPage: true, type: "png", scale: "css", animations: "disabled" });
     signal.throwIfAborted();
     assertImageSize(screenshot);
-    images.push({ buffer: screenshot, filename: `${filenameBase}${player ? `-${index === 0 ? "top" : "bottom"}` : ""}.png`, clip: region });
+    let suffix = "";
+    if (player) suffix = index === 0 ? "-top" : "-bottom";
+    images.push({ buffer: screenshot, filename: `${filenameBase}${suffix}.png`, clip: region });
   }
   return images;
 }

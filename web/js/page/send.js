@@ -20,7 +20,7 @@ class ApiError extends Error {
  * Attach the Sync button over the page state.
  * @param {object} page - shared page state from app.js
  * @param {object} dom - syncBtn, doneTitle, doneRejected
- * @param {object} deps - updateSyncButton, setStage, showPrompt, showCount, setStatus, clearStatus, showBlocked, syncScope, loadSupportBuffQuery, ensureFreshPreviewBeforeSend, refreshSelectedFile
+ * @param {object} deps - updateSyncButton, setStage, showPrompt, showCount, setStatus, clearStatus, showBlocked, syncScope, extractAndForwardSupportCandidates, ensureFreshPreviewBeforeSend, refreshSelectedFile
  * @returns {void}
  */
 export function createPageSend(page, dom, deps) {

@@ -280,7 +280,7 @@ async function postWeeklyResetAnnouncements(client, targetKey, {
         guard: {
           lastWeeklyAnnouncementKey: { $ne: targetKey },
           "announcements.weeklyReset.enabled": { $ne: false },
-          raidChannelId: cfg.raidChannelId,
+          raidChannelId: cfg.raidChannelId ?? null,
           "announcements.weeklyReset.channelId": weeklyCfg.channelId ?? null,
         },
         claimedState,

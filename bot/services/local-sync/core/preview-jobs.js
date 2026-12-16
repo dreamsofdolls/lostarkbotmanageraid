@@ -268,7 +268,7 @@ async function finishPreviewJob(jobId, discordId, result, deps = {}) {
         result: result || null,
         failureReason: "",
         applyingAt: null,
-        appliedAt: new Date(),
+        appliedAt: new Date(resolveNowMs(deps)),
       },
     },
     { returnDocument: "after" }
