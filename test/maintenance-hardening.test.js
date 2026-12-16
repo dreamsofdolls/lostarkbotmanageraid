@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { hasRaidMode, isSelectableMode } = require("../bot/domain/raid-catalog");
+const { hasRaidMode, isSelectableMode, getRaidGateForBoss } = require("../bot/domain/raid-catalog");
 const { normalizeDifficulty } = require("../bot/services/local-sync/core/catalog");
 const { parseGoldModeValues } = require("../bot/handlers/raid-status/gold/gold-actions");
 const {
@@ -147,15 +147,19 @@ test("lookback pass does not stamp weekly completion when all encounters fail tr
   const weekResetMs = Date.UTC(2026, 11, 9, 10, 0, 0);
   const histMs = Date.UTC(2026, 11, 3, 12, 0, 0);
   let markedCompleted = false;
+  let fetchInfoCalls = 0;
 
   const runner = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfig: async () => ({ ok: true, enabled: true }),
+      fetchConfigEnabled: async () => true,
       forwardCandidates: async () => ({ forwarded: false, reason: "http_503" }),
     },
     encounterClient: {
-      fetchEncounterInfo: async () => ({ ok: false, kind: "fetch_error", message: "socket hang up" }),
+      fetchEncounterInfo: async () => {
+        fetchInfoCalls += 1;
+        return { ok: false, kind: "fetch_error", message: "socket hang up" };
+      },
     },
     stateStore: {
       filterUnseenEncounterIds: async (ids) => ids,
@@ -167,9 +171,9 @@ test("lookback pass does not stamp weekly completion when all encounters fail tr
       hasCompletedLookbackForWeek: async () => false,
       markLookbackCompletedForWeek: async () => { markedCompleted = true; },
     },
-    resolveRaidGate: () => ({ raidKey: "kazeros", gate: "G2" }),
+    resolveRaidGate: getRaidGateForBoss,
     fetchLookbackLogs: async () => [{
-      logs: [{ id: "hist-err-1", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: histMs, isBus: false }],
+      logs: [{ id: "histErr1", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: histMs, isBus: false }],
     }],
     encounterSpacingMs: 0,
     waitFn: async () => {},
@@ -183,6 +187,7 @@ test("lookback pass does not stamp weekly completion when all encounters fail tr
     collected: [],
   });
 
+  assert.equal(fetchInfoCalls, 1, "lookback pass must actually attempt the historical encounter");
   assert.equal(markedCompleted, false, "all-error lookback pass must not stamp weekly cursor");
 });
 
@@ -450,4 +455,120 @@ test("file-persistence closes IndexedDB handles after transaction completion and
     if (originalIndexedDB === undefined) delete globalThis.indexedDB;
     else globalThis.indexedDB = originalIndexedDB;
   }
+});
+
+test("public support runner keeps errored encounters unseen and withholds lookback completion on all-error results", async () => {
+  const weekResetMs = Date.UTC(2026, 11, 9, 10, 0, 0);
+  const inWeekMs = Date.UTC(2026, 11, 10, 12, 0, 0);
+  const histMs = Date.UTC(2026, 11, 3, 12, 0, 0);
+  const seenMarked = [];
+  let dailyRecorded = 0;
+  let lookbackCompleted = false;
+  let forwardCalls = 0;
+
+  const makeDps = (name) => ({
+    name,
+    class: "Wildsoul",
+    spec: "Ferality",
+    damageStats: {
+      damageDealt: 500_000_000_000,
+      hyperAwakeningDamage: 5_000_000_000,
+      debuffedBySupport: 480_000_000_000,
+      buffedBySupport: 470_000_000_000,
+      buffedByIdentity: 380_000_000_000,
+      buffedBy: { "211410": 80_000_000_000, "211420": 300_000_000_000, "214025": 80_000_000_000, "214028": 290_000_000_000 },
+    },
+    skills: [{ name: "Thunder Charge", totalDamage: 4_000_000_000, special: true }],
+  });
+
+  const sampleEncounter = {
+    ok: true,
+    encounterInfo: {
+      isBus: false,
+      duplicate: false,
+      isWeird: false,
+      encounter: {
+        difficulty: "Nightmare",
+        currentBossName: "Corvus Tul Rak",
+        encounterDamageStats: {
+          misc: {
+            raidClear: true,
+            partyInfo: { 0: ["DpsOne", "DpsTwo", "DpsThree", "SupReal"] },
+          },
+        },
+        entityList: [
+          makeDps("DpsOne"),
+          makeDps("DpsTwo"),
+          makeDps("DpsThree"),
+          { name: "SupReal", class: "Bard", spec: "Desperate Salvation", damageStats: { damageDealt: 5_000_000_000, hyperAwakeningDamage: 0 } },
+        ],
+      },
+    },
+  };
+
+  const runner = createPublicSupportWhitelistRunner({
+    forwarder: {
+      isConfigured: () => true,
+      fetchConfigEnabled: async () => true,
+      forwardCandidates: async ({ isHistorical }) => {
+        forwardCalls += 1;
+        return isHistorical
+          ? {
+              forwarded: true,
+              enabled: true,
+              skippedGuildMembers: 0,
+              passProposedCount: 0,
+              nearProposedCount: 0,
+              totalProposedCount: 0,
+              results: [{ supportName: "SupReal", status: "error", reason: "db_blip" }],
+            }
+          : {
+              forwarded: true,
+              enabled: true,
+              skippedGuildMembers: 0,
+              passProposedCount: 1,
+              nearProposedCount: 0,
+              totalProposedCount: 1,
+              results: [
+                { supportName: "SupReal", status: "proposed", tier: "pass" },
+                { supportName: "SupPeer", status: "error", reason: "discord_503" },
+              ],
+            };
+      },
+    },
+    encounterClient: {
+      fetchEncounterInfo: async () => sampleEncounter,
+    },
+    stateStore: {
+      filterUnseenEncounterIds: async (ids) => ids,
+      markEncounterSeen: async (id, outcome) => { seenMarked.push({ id, outcome }); },
+      getPublicDailyBudget: async () => ({ dayKey: "2026-12-16", remaining: 24 }),
+      recordPublicDailyProposals: async (count) => { dailyRecorded += count; },
+      getMonthlyLookbackBudget: async () => ({ monthKey: "2026-12", remaining: 2 }),
+      recordMonthlyLookbackProposals: async () => {},
+      hasCompletedLookbackForWeek: async () => false,
+      markLookbackCompletedForWeek: async () => { lookbackCompleted = true; },
+    },
+    resolveRaidGate: getRaidGateForBoss,
+    fetchLookbackLogs: async () => [{
+      logs: [{ id: "histAllErr", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: histMs, isBus: false }],
+    }],
+    encounterSpacingMs: 0,
+    waitFn: async () => {},
+    nowFn: () => weekResetMs + 24 * 60 * 60 * 1000,
+    log: { warn: () => {}, log: () => {} },
+  });
+
+  await runner.handleAutoManageCollected({
+    discordId: "u-err-retry",
+    weekResetStart: weekResetMs,
+    collected: [{
+      logs: [{ id: "curPartErr", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: inWeekMs, isBus: false }],
+    }],
+  });
+
+  assert.equal(forwardCalls, 2, "both current-week and lookback encounters must reach forwarder");
+  assert.equal(dailyRecorded, 1, "proposed support in partial-error batch must still count against daily budget");
+  assert.deepEqual(seenMarked, [], "neither partial-error nor all-error encounter may be marked seen");
+  assert.equal(lookbackCompleted, false, "all-error lookback result must not stamp weekly completion");
 });

@@ -217,10 +217,16 @@ function createPublicSupportWhitelistRunner(deps) {
       proposed = totalProposed;
     }
 
-    // Leave deferred encounters unseen so a later pass can re-evaluate them once budget opens.
-    const hasDeferred = results.some((entry) => entry?.status === "deferred");
-    if (!hasDeferred) {
+    // Leave deferred or errored encounters unseen so a later pass can retry them.
+    const hasRetryableResult = results.some(
+      (entry) => entry?.status === "deferred" || entry?.status === "error"
+    );
+    if (!hasRetryableResult) {
       await stateStore.markEncounterSeen(encounterId, "forwarded");
+    }
+
+    if (proposed === 0 && results.length > 0 && results.every((entry) => entry?.status === "error")) {
+      return { outcome: "forward_error", proposed: 0, skippedGuildMembers, abortReason: "" };
     }
 
     return { outcome: "forwarded", proposed, skippedGuildMembers, abortReason: "" };
