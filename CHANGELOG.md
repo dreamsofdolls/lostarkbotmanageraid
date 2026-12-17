@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-17
+
+### Added
+- Support auto-whitelist Phase 2 lookback: added concise `[support-whitelist-public] lookback outcome=...` summary logs (without Discord IDs; `monthly_budget_exhausted` deduped to once per VN day) so Deploy Logs clearly show why lookback passes exit without forwarding.
+
 ## 2026-12-16
 
 ### Fixed

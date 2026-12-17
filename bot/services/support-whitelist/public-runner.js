@@ -53,6 +53,28 @@ const REQUIRED_RUNNER_DEPS = Object.freeze([
   { name: "resolveRaidGate", valid: (deps) => typeof deps.resolveRaidGate === "function" },
 ]);
 
+const LOOKBACK_OUTCOME_RULES = Object.freeze([
+  { matches: (ctx) => Boolean(ctx.abortedReason), resolve: (ctx) => `aborted(${ctx.abortedReason})` },
+  { matches: (ctx) => ctx.allTransientErrors, resolve: () => "all_transient_errors" },
+  { matches: (ctx) => ctx.batchLength === 0 && ctx.eligibleCount > 0, resolve: () => "all_seen" },
+  { matches: (ctx) => ctx.batchLength === 0, resolve: () => "no_eligible_logs" },
+]);
+
+function createOutcomeCounts() {
+  return {
+    forwarded: 0,
+    all_guild_members: 0,
+    no_candidates: 0,
+    fetch_error: 0,
+    forward_error: 0,
+  };
+}
+
+function resolveLookbackOutcome(ctx) {
+  const rule = LOOKBACK_OUTCOME_RULES.find((entry) => entry.matches(ctx));
+  return rule ? rule.resolve(ctx) : "completed";
+}
+
 /**
  * Create the single-flight Phase 2 public support whitelist runner.
  * @param {object} deps
@@ -93,6 +115,7 @@ function createPublicSupportWhitelistRunner(deps) {
   let runningPromise = null;
   let cachedEnabled = null;
   let cachedEnabledUntil = 0;
+  let lastMonthlyExhaustedLogKey = "";
 
   async function isFeatureEnabled() {
     const now = nowFn();
@@ -106,26 +129,31 @@ function createPublicSupportWhitelistRunner(deps) {
     return enabled;
   }
 
-  function logPassSummary({
-    outcome,
-    eligible = 0,
-    unseen = 0,
-    batch = 0,
-    fetched = null,
-    forwarded = 0,
-    proposed = 0,
-    allGuildMembers = 0,
-    skippedGuildMembers = 0,
-    noCandidates = 0,
-    fetchErrors = 0,
-    forwardErrors = 0,
-  }) {
-    const parts = [
-      `[support-whitelist-public] pass outcome=${outcome}`,
-      `eligible=${eligible}`,
-      `unseen=${unseen}`,
-      `batch=${batch}`,
-    ];
+  function logRunnerSummary(
+    kind,
+    {
+      outcome,
+      weekKey = "",
+      monthKey = "",
+      eligible = null,
+      unseen = 0,
+      batch = 0,
+      fetched = null,
+      forwarded = 0,
+      proposed = 0,
+      allGuildMembers = 0,
+      skippedGuildMembers = 0,
+      noCandidates = 0,
+      fetchErrors = 0,
+      forwardErrors = 0,
+    }
+  ) {
+    const parts = [`[support-whitelist-public] ${kind} outcome=${outcome}`];
+    if (weekKey) parts.push(`week=${weekKey}`);
+    if (monthKey) parts.push(`month=${monthKey}`);
+    if (eligible !== null) {
+      parts.push(`eligible=${eligible}`, `unseen=${unseen}`, `batch=${batch}`);
+    }
     if (fetched !== null) {
       parts.push(
         `fetched=${fetched}`,
@@ -140,6 +168,9 @@ function createPublicSupportWhitelistRunner(deps) {
     }
     log?.log?.(parts.join(" "));
   }
+
+  const logPassSummary = (summary) => logRunnerSummary("pass", { eligible: 0, ...summary });
+  const logLookbackSummary = (summary) => logRunnerSummary("lookback", summary);
 
   async function processSingleEncounter(
     encounterId,
@@ -250,6 +281,16 @@ function createPublicSupportWhitelistRunner(deps) {
     // Check monthly cap and weekly per-member cursor BEFORE any Bible paging.
     const monthly = await stateStore.getMonthlyLookbackBudget();
     if (monthly.remaining <= 0) {
+      const vnDayKey = new Date(nowFn() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const exhaustedLogKey = `${monthly.monthKey}:${currentWeekKey}:${vnDayKey}`;
+      if (lastMonthlyExhaustedLogKey !== exhaustedLogKey) {
+        lastMonthlyExhaustedLogKey = exhaustedLogKey;
+        logLookbackSummary({
+          outcome: "monthly_budget_exhausted",
+          weekKey: currentWeekKey,
+          monthKey: monthly.monthKey,
+        });
+      }
       return { ran: false, reason: "monthly_budget_exhausted", proposed: 0, abortedReason: "" };
     }
     if (await stateStore.hasCompletedLookbackForWeek(discordId, currentWeekKey)) {
@@ -288,16 +329,18 @@ function createPublicSupportWhitelistRunner(deps) {
     const batch = encounters.filter((entry) => unseenSet.has(entry.encounterId)).slice(0, maxEncountersPerPass);
 
     let monthlyRemaining = monthly.remaining;
+    let fetched = 0;
     let proposed = 0;
+    let skippedGuildMembers = 0;
     let abortedReason = "";
-    let transientErrors = 0;
-    let processedCount = 0;
+    const outcomeCounts = createOutcomeCounts();
 
     for (let i = 0; i < batch.length; i += 1) {
       if (monthlyRemaining <= 0) break;
       if (i > 0 && encounterSpacingMs > 0) {
         await waitFn(encounterSpacingMs);
       }
+      fetched += 1;
       const step = await processSingleEncounter(batch[i].encounterId, {
         weekKey: batch[i].weekKey,
         discordId,
@@ -305,10 +348,9 @@ function createPublicSupportWhitelistRunner(deps) {
         isHistorical: true,
         maxHistoricalProposals: monthlyRemaining,
       });
-      if (step.outcome === "fetch_error" || step.outcome === "forward_error") {
-        transientErrors += 1;
-      } else if (!step.abortReason) {
-        processedCount += 1;
+      skippedGuildMembers += step.skippedGuildMembers || 0;
+      if (Object.hasOwn(outcomeCounts, step.outcome)) {
+        outcomeCounts[step.outcome] += 1;
       }
       if (step.proposed > 0) {
         await stateStore.recordMonthlyLookbackProposals(step.proposed, monthly.monthKey);
@@ -321,10 +363,37 @@ function createPublicSupportWhitelistRunner(deps) {
       }
     }
 
+    const transientErrors = outcomeCounts.fetch_error + outcomeCounts.forward_error;
+    const processedCount = outcomeCounts.forwarded
+      + outcomeCounts.all_guild_members
+      + outcomeCounts.no_candidates;
     const allTransientErrors = batch.length > 0 && transientErrors > 0 && processedCount === 0;
     if (!abortedReason && !allTransientErrors) {
       await stateStore.markLookbackCompletedForWeek(discordId, currentWeekKey);
     }
+
+    const lookbackOutcome = resolveLookbackOutcome({
+      abortedReason,
+      allTransientErrors,
+      batchLength: batch.length,
+      eligibleCount: encounters.length,
+    });
+
+    logLookbackSummary({
+      outcome: lookbackOutcome,
+      weekKey: currentWeekKey,
+      eligible: encounters.length,
+      unseen: unseenSet.size,
+      batch: batch.length,
+      fetched: batch.length > 0 ? fetched : null,
+      forwarded: outcomeCounts.forwarded,
+      proposed,
+      allGuildMembers: outcomeCounts.all_guild_members,
+      skippedGuildMembers,
+      noCandidates: outcomeCounts.no_candidates,
+      fetchErrors: outcomeCounts.fetch_error,
+      forwardErrors: outcomeCounts.forward_error,
+    });
     return { ran: true, proposed, abortedReason };
   }
 
@@ -379,13 +448,7 @@ function createPublicSupportWhitelistRunner(deps) {
     let fetched = 0;
     let proposed = 0;
     let skippedGuildMembers = 0;
-    const outcomeCounts = {
-      forwarded: 0,
-      all_guild_members: 0,
-      no_candidates: 0,
-      fetch_error: 0,
-      forward_error: 0,
-    };
+    const outcomeCounts = createOutcomeCounts();
     let abortedReason = "";
 
     for (let i = 0; i < batchIds.length; i += 1) {

@@ -572,3 +572,67 @@ test("public support runner keeps errored encounters unseen and withholds lookba
   assert.deepEqual(seenMarked, [], "neither partial-error nor all-error encounter may be marked seen");
   assert.equal(lookbackCompleted, false, "all-error lookback result must not stamp weekly completion");
 });
+
+test("lookback pass emits concise summary logs without Discord IDs and dedupes monthly_budget_exhausted per VN day", async () => {
+  const weekResetMs = Date.UTC(2026, 11, 16, 10, 0, 0);
+  const histMs = Date.UTC(2026, 11, 12, 12, 0, 0);
+  let nowMs = Date.UTC(2026, 11, 16, 17, 1, 0); // 2026-12-17 00:01 VN
+  let monthlyRemaining = 0;
+  let historicalLogs = [];
+  let unseenResult = [];
+  const infoLogs = [];
+
+  const runner = createPublicSupportWhitelistRunner({
+    forwarder: {
+      isConfigured: () => true,
+      fetchConfigEnabled: async () => true,
+      forwardCandidates: async () => ({ forwarded: false, reason: "all_guild_members", skippedGuildMembers: 1 }),
+    },
+    encounterClient: {
+      fetchEncounterInfo: async () => ({ ok: false, kind: "fetch_error", message: "timeout" }),
+    },
+    stateStore: {
+      filterUnseenEncounterIds: async () => unseenResult,
+      markEncounterSeen: async () => {},
+      getPublicDailyBudget: async () => ({ dayKey: "2026-12-17", remaining: 24 }),
+      recordPublicDailyProposals: async () => {},
+      getMonthlyLookbackBudget: async () => ({ monthKey: "2026-12", remaining: monthlyRemaining }),
+      recordMonthlyLookbackProposals: async () => {},
+      hasCompletedLookbackForWeek: async () => false,
+      markLookbackCompletedForWeek: async () => {},
+    },
+    resolveRaidGate: getRaidGateForBoss,
+    fetchLookbackLogs: async () => [{ logs: historicalLogs }],
+    encounterSpacingMs: 0,
+    waitFn: async () => {},
+    nowFn: () => nowMs,
+    log: {
+      log: (...args) => infoLogs.push(args.join(" ")),
+      warn: () => {},
+    },
+  });
+
+  // 1. Monthly budget exhausted logs once per VN day across multiple members.
+  await runner.handleAutoManageCollected({ discordId: "111222333444", weekResetStart: weekResetMs, collected: [] });
+  await runner.handleAutoManageCollected({ discordId: "555666777888", weekResetStart: weekResetMs, collected: [] });
+  assert.equal(infoLogs.length, 1);
+  assert.equal(infoLogs[0], "[support-whitelist-public] lookback outcome=monthly_budget_exhausted week=2026-12-16 month=2026-12");
+
+  // 2. Next VN day logs again once.
+  nowMs += 24 * 60 * 60 * 1000;
+  await runner.handleAutoManageCollected({ discordId: "111222333444", weekResetStart: weekResetMs, collected: [] });
+  assert.equal(infoLogs.length, 2);
+
+  // 3. When budget is open and historical encounters exist but are already seen -> logs all_seen.
+  monthlyRemaining = 2;
+  historicalLogs = [{ id: "histSeen1", boss: "Corvus Tul Rak", difficulty: "Nightmare", timestamp: histMs, isBus: false }];
+  unseenResult = [];
+  await runner.handleAutoManageCollected({ discordId: "111222333444", weekResetStart: weekResetMs, collected: [] });
+  assert.equal(infoLogs[2], "[support-whitelist-public] lookback outcome=all_seen week=2026-12-16 eligible=1 unseen=0 batch=0");
+
+  // 4. When all unseen historical encounters fail transiently -> logs all_transient_errors with fetchErrors count.
+  unseenResult = ["histSeen1"];
+  await runner.handleAutoManageCollected({ discordId: "111222333444", weekResetStart: weekResetMs, collected: [] });
+  assert.match(infoLogs[3], /^\[support-whitelist-public\] lookback outcome=all_transient_errors week=2026-12-16 eligible=1 unseen=1 batch=1 fetched=1 forwarded=0 proposed=0 allGuildMembers=0 skippedGuildMembers=0 noCandidates=0 fetchErrors=1$/);
+  assert.equal(infoLogs.some((line) => line.includes("111222333444") || line.includes("555666777888")), false, "never log Discord IDs");
+});
