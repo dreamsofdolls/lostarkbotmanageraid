@@ -214,12 +214,14 @@ function getStatusRaidsForCharacter(character) {
     if (!requirement || itemLevel < requirement.minItemLevel) continue;
     const raidGold = computeRaidGold(raidKey, modeKey, completedGateKeys, allGateKeys);
     const goldOverride = getGoldOverride(assignedRaid);
+    const pendingModeKey = normalizeRaidModeKey(raidKey, assignedRaid?.pendingModeKey) || null;
 
     selected.push({
       raidName: requirement.label,
       raidKey,
       modeKey,
-      pendingModeKey: normalizeRaidModeKey(raidKey, assignedRaid?.pendingModeKey) || null,
+      pendingModeKey,
+      pendingModeAuto: Boolean(pendingModeKey && assignedRaid?.pendingModeAuto === true),
       minItemLevel: requirement.minItemLevel,
       allGateKeys,
       completedGateKeys,
@@ -346,7 +348,7 @@ function formatRaidStatusLine(raid, lang) {
   // leave it undefined and get no mark.
   const notReceivingMark = raid.goldReceives === false ? ` ${UI.icons.lock}` : "";
   let pendingMark = "";
-  if (lang && raid.pendingModeKey && raid.pendingModeKey !== raid.modeKey) {
+  if (lang && raid.pendingModeKey && raid.pendingModeKey !== raid.modeKey && !raid.pendingModeAuto) {
     const modeLabel = getRaidSpecificModeLabel(raid.raidKey, raid.pendingModeKey, lang)
       || RAID_REQUIREMENTS[raid.raidKey]?.modes?.[raid.pendingModeKey]?.label
       || raid.pendingModeKey;

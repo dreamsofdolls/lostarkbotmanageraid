@@ -145,10 +145,46 @@ test("auto-manage apply changes modeKey only when a clear log arrives in the new
   const kaz = userDoc.accounts[0].characters[0].assignedRaids.kazeros;
   assert.equal(report.appliedTotal, 2);
   assert.equal(kaz.modeKey, "normal");
+  assert.equal(kaz.pendingModeKey, "hard");
+  assert.equal(kaz.pendingModeAuto, true);
   assert.equal(kaz.G1.difficulty, "Normal");
   assert.equal(kaz.G2.difficulty, "Normal");
   assert.equal(kaz.G1.completedDate, 2000);
   assert.equal(kaz.G2.completedDate, 3000);
+});
+
+test("auto-manage off-mode Serca Hard clear keeps Nightmare queued for weekly reset", () => {
+  const { clearCharacterProgress } = require("../bot/services/raid/schedulers/weekly-reset");
+  const service = makeService();
+  const userDoc = makeUserDoc({
+    serca: {
+      modeKey: "nightmare",
+      G1: { difficulty: "Nightmare", completedDate: null },
+      G2: { difficulty: "Nightmare", completedDate: null },
+    },
+  });
+
+  const report = service.applyAutoManageCollected(userDoc, 1000, [
+    {
+      entryKey: service.autoManageEntryKey("Roster", "Aki"),
+      logs: [
+        { boss: "Witch of Agony, Serca", difficulty: "Hard", timestamp: 2000 },
+        { boss: "Corvus Tul Rak", difficulty: "Hard", timestamp: 3000 },
+      ],
+    },
+  ]);
+
+  const char = userDoc.accounts[0].characters[0];
+  assert.equal(report.appliedTotal, 2);
+  assert.equal(char.assignedRaids.serca.modeKey, "hard");
+  assert.equal(char.assignedRaids.serca.pendingModeKey, "nightmare");
+  assert.equal(char.assignedRaids.serca.pendingModeAuto, true);
+
+  clearCharacterProgress(char, { preserveSinceMs: null });
+  assert.equal(char.assignedRaids.serca.modeKey, "nightmare");
+  assert.equal(char.assignedRaids.serca.pendingModeKey, undefined);
+  assert.equal(char.assignedRaids.serca.pendingModeAuto, undefined);
+  assert.equal(char.assignedRaids.serca.G1.difficulty, "Nightmare");
 });
 
 test("auto-manage keeps a stored Solo preference when upstream reports Normal", () => {

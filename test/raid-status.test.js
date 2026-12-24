@@ -1109,6 +1109,49 @@ test("formatRaidStatusLine omits the pending-mode marker when it matches current
   assert.doesNotMatch(line, /after reset/);
 });
 
+test("formatRaidStatusLine omits the pending-mode marker on Raid view for automatic off-mode reverts", () => {
+  const char = {
+    itemLevel: 1750,
+    assignedRaids: {
+      serca: {
+        modeKey: "hard",
+        pendingModeKey: "nightmare",
+        pendingModeAuto: true,
+        G1: { difficulty: "Hard", completedDate: 1000 },
+        G2: { difficulty: "Hard", completedDate: 2000 },
+      },
+    },
+  };
+  const raid = getStatusRaidsForCharacter(char).find((entry) => entry.raidKey === "serca");
+  assert.equal(raid.modeKey, "hard");
+  assert.equal(raid.pendingModeKey, "nightmare");
+  assert.equal(raid.pendingModeAuto, true);
+
+  const line = formatRaidStatusLine(raid, "vi");
+  assert.doesNotMatch(line, /sau reset/);
+  assert.match(line, /Serca Hard · 2\/2$/);
+
+  const accounts = [{ accountName: "Alpha", characters: [{ ...makeChar("Aki", 1750, { isGoldEarner: true }), assignedRaids: char.assignedRaids }], lastRefreshedAt: 0 }];
+  const goldUi = createRaidStatusGoldUi({
+    EmbedBuilder,
+    ActionRowBuilder,
+    StringSelectMenuBuilder,
+    UI,
+    getCharacterName,
+    truncateText,
+    formatGold,
+    getAccounts: () => accounts,
+    getCurrentPage: () => 0,
+    getGoldCharSelection: () => undefined,
+    getRaidsFor: getStatusRaidsForCharacter,
+    lang: "vi",
+  });
+  const goldEmbed = goldUi.buildGoldViewEmbed(accounts[0]).toJSON();
+  const akiField = goldEmbed.fields.find((field) => /Aki/.test(field.name));
+  assert.match(akiField.value, /Serca Hard - 44,000G -> Nightmare \(sau reset\)/);
+  assert.match(goldEmbed.description, /sau reset thứ 4 tớ tự trả về thiết lập cũ/);
+});
+
 test("compareRaidModeOrder: canonical raid progression + difficulty order", () => {
   const shuffled = [
     { raidKey: "serca", modeKey: "hard" },

@@ -116,6 +116,7 @@ function applyModeDecision(character, raidKey, decision) {
   const cancelPending = () => {
     if (!plain.pendingModeKey) return "noop";
     delete plain.pendingModeKey;
+    delete plain.pendingModeAuto;
     return writePlain("cancelled");
   };
 
@@ -136,6 +137,7 @@ function applyModeDecision(character, raidKey, decision) {
   if (modeKey === currentMode) return cancelPending();
   if (plain.pendingModeKey === modeKey) return "noop";
   plain.pendingModeKey = modeKey;
+  delete plain.pendingModeAuto;
   return writePlain("deferred");
 }
 

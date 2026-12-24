@@ -479,7 +479,7 @@ test("applyRaidSetForDiscordId: reset preserves the stored mode preference", asy
   assert.equal(kaz.G2.completedDate, null);
 });
 
-test("modeKey lifecycle: Normal clear remains Normal after weekly reset", async () => {
+test("modeKey lifecycle: off-mode Normal clear counts for this week only and reverts after weekly reset", async () => {
   const { factory, docs } = makeFactory();
   seedUser(docs, [
     { accountName: "Alpha", characters: [makeChar("Cyrano", 1730)] },
@@ -493,54 +493,145 @@ test("modeKey lifecycle: Normal clear remains Normal after weekly reset", async 
     statusType: "complete",
     effectiveGates: [],
   });
+  const beforeReset = getStoredRaid(docs, "kazeros");
+  assert.equal(beforeReset.modeKey, "normal");
+  assert.equal(beforeReset.pendingModeKey, "hard");
+  assert.equal(beforeReset.pendingModeAuto, true);
+
   clearCharacterProgress(getStoredChar(docs));
 
   const kaz = getStoredRaid(docs, "kazeros");
-  assert.equal(kaz.modeKey, "normal");
+  assert.equal(kaz.modeKey, "hard");
+  assert.equal(kaz.pendingModeKey, undefined);
+  assert.equal(kaz.pendingModeAuto, undefined);
   assert.equal(kaz.G1.completedDate, null);
   assert.equal(kaz.G2.completedDate, null);
   const status = getStatusRaidsForCharacter(getStoredChar(docs)).find(
     (raid) => raid.raidKey === "kazeros"
   );
-  assert.equal(status.modeKey, "normal");
-  assert.equal(status.raidName, "Kazeros Normal");
+  assert.equal(status.modeKey, "hard");
+  assert.equal(status.raidName, "Kazeros Hard");
 });
 
-test("modeKey lifecycle: Hard clear then next-week Normal clear makes following week Normal", async () => {
+test("modeKey lifecycle: configured mode survives repeated off-mode weeks, multi-switches, and full manual reset", async () => {
   const { factory, docs } = makeFactory();
+  const SERCA_NIGHTMARE = RAID_REQUIREMENT_MAP.serca_nightmare;
+  const SERCA_HARD = RAID_REQUIREMENT_MAP.serca_hard;
+  const SERCA_NORMAL = RAID_REQUIREMENT_MAP.serca_normal;
   seedUser(docs, [
-    { accountName: "Alpha", characters: [makeChar("Cyrano", 1730)] },
+    {
+      accountName: "Alpha",
+      characters: [
+        makeChar("Cyrano", 1750, {
+          serca: {
+            modeKey: "nightmare",
+            G1: { difficulty: "Nightmare", completedDate: null },
+            G2: { difficulty: "Nightmare", completedDate: null },
+          },
+        }),
+      ],
+    },
+  ]);
+
+  // Off-mode Hard clear sets Hard for this week and queues auto-revert to Nightmare.
+  const hardResult = await factory.applyRaidSetForDiscordId({
+    discordId: "user-1",
+    characterName: "Cyrano",
+    rosterName: "Alpha",
+    raidMeta: SERCA_HARD,
+    statusType: "complete",
+    effectiveGates: [],
+  });
+  assert.equal(hardResult.updated, true);
+  assert.equal(getStoredRaid(docs, "serca").modeKey, "hard");
+  assert.equal(getStoredRaid(docs, "serca").pendingModeKey, "nightmare");
+  assert.equal(getStoredRaid(docs, "serca").pendingModeAuto, true);
+
+  // A second mid-week switch (Hard -> Normal) keeps the original Nightmare baseline.
+  await factory.applyRaidSetForDiscordId({
+    discordId: "user-1",
+    characterName: "Cyrano",
+    rosterName: "Alpha",
+    raidMeta: SERCA_NORMAL,
+    statusType: "process",
+    effectiveGates: ["G1"],
+  });
+  assert.equal(getStoredRaid(docs, "serca").modeKey, "normal");
+  assert.equal(getStoredRaid(docs, "serca").pendingModeKey, "nightmare");
+  assert.equal(getStoredRaid(docs, "serca").pendingModeAuto, true);
+
+  // Manual full reset back to 0/2 restores Nightmare immediately.
+  await factory.applyRaidSetForDiscordId({
+    discordId: "user-1",
+    characterName: "Cyrano",
+    rosterName: "Alpha",
+    raidMeta: SERCA_NORMAL,
+    statusType: "reset",
+    effectiveGates: [],
+  });
+  assert.equal(getStoredRaid(docs, "serca").modeKey, "nightmare");
+  assert.equal(getStoredRaid(docs, "serca").pendingModeKey, undefined);
+  assert.equal(getStoredRaid(docs, "serca").pendingModeAuto, undefined);
+
+  // Off-mode Hard clear followed by re-clearing Nightmare clears pendingModeKey.
+  await factory.applyRaidSetForDiscordId({
+    discordId: "user-1",
+    characterName: "Cyrano",
+    rosterName: "Alpha",
+    raidMeta: SERCA_HARD,
+    statusType: "complete",
+    effectiveGates: [],
+  });
+  await factory.applyRaidSetForDiscordId({
+    discordId: "user-1",
+    characterName: "Cyrano",
+    rosterName: "Alpha",
+    raidMeta: SERCA_NIGHTMARE,
+    statusType: "complete",
+    effectiveGates: [],
+  });
+  assert.equal(getStoredRaid(docs, "serca").modeKey, "nightmare");
+  assert.equal(getStoredRaid(docs, "serca").pendingModeKey, undefined);
+  assert.equal(getStoredRaid(docs, "serca").pendingModeAuto, undefined);
+
+  // After weekly reset, a second off-mode week also reverts cleanly to Nightmare.
+  clearCharacterProgress(getStoredChar(docs));
+  await factory.applyRaidSetForDiscordId({
+    discordId: "user-1",
+    characterName: "Cyrano",
+    rosterName: "Alpha",
+    raidMeta: SERCA_HARD,
+    statusType: "complete",
+    effectiveGates: [],
+  });
+  clearCharacterProgress(getStoredChar(docs));
+  const status = getStatusRaidsForCharacter(getStoredChar(docs)).find(
+    (raid) => raid.raidKey === "serca"
+  );
+  assert.equal(status.modeKey, "nightmare");
+  assert.equal(status.raidName, "Serca Nightmare");
+  assert.deepEqual(status.completedGateKeys, []);
+});
+
+test("modeKey lifecycle: off-mode clear never queues an ineligible catalog default mode", async () => {
+  const { factory, docs } = makeFactory();
+  const HORIZON_L2 = RAID_REQUIREMENT_MAP.horizon_hard;
+  seedUser(docs, [
+    { accountName: "Alpha", characters: [makeChar("Cyrano", 1725)] },
   ]);
 
   await factory.applyRaidSetForDiscordId({
     discordId: "user-1",
     characterName: "Cyrano",
     rosterName: "Alpha",
-    raidMeta: KAZEROS_HARD,
+    raidMeta: HORIZON_L2,
     statusType: "complete",
     effectiveGates: [],
   });
-  clearCharacterProgress(getStoredChar(docs));
-  assert.equal(getStoredRaid(docs, "kazeros").modeKey, "hard");
-
-  const normalResult = await factory.applyRaidSetForDiscordId({
-    discordId: "user-1",
-    characterName: "Cyrano",
-    rosterName: "Alpha",
-    raidMeta: KAZEROS_NORMAL,
-    statusType: "complete",
-    effectiveGates: [],
-  });
-  assert.equal(normalResult.updated, true);
-  assert.equal(getStoredRaid(docs, "kazeros").modeKey, "normal");
-
-  clearCharacterProgress(getStoredChar(docs));
-  const status = getStatusRaidsForCharacter(getStoredChar(docs)).find(
-    (raid) => raid.raidKey === "kazeros"
-  );
-  assert.equal(status.modeKey, "normal");
-  assert.equal(status.raidName, "Kazeros Normal");
-  assert.deepEqual(status.completedGateKeys, []);
+  const horizon = getStoredRaid(docs, "horizon");
+  assert.equal(horizon.modeKey, "hard");
+  assert.equal(horizon.pendingModeKey, undefined);
+  assert.equal(horizon.pendingModeAuto, undefined);
 });
 
 test("applyRaidSetForDiscordId: mode-switch wipes existing different-mode gates and stamps modeResetCount", async () => {

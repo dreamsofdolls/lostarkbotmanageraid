@@ -146,3 +146,51 @@ test("a gold choice made after the weekly reset, before the user rolled over, su
     expectations[label](doc);
   }
 });
+
+test("Gold & difficulty cancel clears an auto-queued off-mode revert so the new difficulty stays permanently", async () => {
+  const doc = makeMongooseUserDoc({ itemLevel: 1750, horizonModeKey: "nightmare" });
+  doc.accounts[0].characters[0].assignedRaids.serca = {
+    modeKey: "hard",
+    pendingModeKey: "nightmare",
+    pendingModeAuto: true,
+    G1: { difficulty: "Hard", completedDate: 1000 },
+    G2: { difficulty: "Hard", completedDate: 2000 },
+  };
+
+  const result = await saveBulkRaidModes({
+    ...WRITE_TARGET,
+    User: makeUserModel(doc),
+    decisions: parseGoldModeValues(["serca::cancel"]).decisions,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.results[0].outcomes[0].outcome, "cancelled");
+  const serca = doc.toObject().accounts[0].characters[0].assignedRaids.serca;
+  assert.equal(serca.modeKey, "hard");
+  assert.equal(serca.pendingModeKey, undefined);
+  assert.equal(serca.pendingModeAuto, undefined);
+});
+
+test("Gold & difficulty explicit change replaces an auto-queued revert with a user-queued pending mode", async () => {
+  const doc = makeMongooseUserDoc({ itemLevel: 1750, horizonModeKey: "nightmare" });
+  doc.accounts[0].characters[0].assignedRaids.serca = {
+    modeKey: "hard",
+    pendingModeKey: "nightmare",
+    pendingModeAuto: true,
+    G1: { difficulty: "Hard", completedDate: 1000 },
+    G2: { difficulty: "Hard", completedDate: 2000 },
+  };
+
+  const result = await saveBulkRaidModes({
+    ...WRITE_TARGET,
+    User: makeUserModel(doc),
+    decisions: parseGoldModeValues(["serca::normal"]).decisions,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.results[0].outcomes[0].outcome, "deferred");
+  const serca = doc.toObject().accounts[0].characters[0].assignedRaids.serca;
+  assert.equal(serca.modeKey, "hard");
+  assert.equal(serca.pendingModeKey, "normal");
+  assert.equal(serca.pendingModeAuto, undefined);
+});

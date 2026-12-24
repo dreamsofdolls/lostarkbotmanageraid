@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-24
+
+### Changed
+- Raid difficulty persistence across weekly resets: clearing a raid on a different difficulty during the week (via Bible Auto Sync, Local Sync, `/raid-set`, or the raid text monitor) now records that difficulty for the current week only while queuing an automatic revert (`pendingModeKey` + `pendingModeAuto`) back to the character's configured difficulty on Wednesday reset (or immediately if all gates are manually reset back to 0). The `/raid-status` Raid view stays visually unchanged without an `after reset` suffix for auto-reverts, while the Gold & difficulty view shows the revert target, explains the rule, and remains the sole place to change the permanent weekly difficulty.
+
 ## 2026-12-17
 
 ### Added

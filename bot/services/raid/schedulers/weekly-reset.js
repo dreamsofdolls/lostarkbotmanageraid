@@ -91,6 +91,7 @@ function applyPendingModeAfterGateClear(character, assignedRaids, raidKey) {
 
   if (!requirement || itemLevel < requirement.minItemLevel || hasPreservedClear) {
     delete plain.pendingModeKey;
+    delete plain.pendingModeAuto;
     assignedRaids[raidKey] = plain;
     return;
   }

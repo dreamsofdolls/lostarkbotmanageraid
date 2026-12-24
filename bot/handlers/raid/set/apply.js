@@ -2,7 +2,9 @@
 
 const {
   hasAssignedRaidModeChange,
+  preserveBaselineModeOnClear,
   resetAssignedRaidGates,
+  restorePendingModeIfCleared,
 } = require("../../../utils/raid/common/character/assigned-raids");
 const {
   COMPANION_SCOPE,
@@ -203,8 +205,10 @@ function createRaidSetApplyService({
     currentWeekStartMs,
   }) {
     const assignedRaids = ensureAssignedRaids(character);
+    const existingRaid = assignedRaids[raidMeta.raidKey] || {};
+    const previousModeKey = getStatusRaidModeKey(existingRaid, raidMeta.raidKey);
     const raidData = normalizeAssignedRaid(
-      assignedRaids[raidMeta.raidKey] || {},
+      existingRaid,
       selectedDifficulty,
       raidMeta.raidKey
     );
@@ -216,7 +220,7 @@ function createRaidSetApplyService({
           hadProgress: false,
           officialGateList: getGatesForRaid(raidMeta.raidKey),
         };
-    return { assignedRaids, raidData, shouldMarkDone, modeChange };
+    return { assignedRaids, raidData, previousModeKey, shouldMarkDone, modeChange };
   }
 
   function rejectSoloProgressConflict(result, companionScope, modeChange) {
@@ -242,7 +246,7 @@ function createRaidSetApplyService({
     return hasProgress;
   }
 
-  function applyModeTransition(result, mutation, raidMeta, selectedDifficulty) {
+  function applyModeTransition(result, mutation, character, raidMeta, selectedDifficulty) {
     if (mutation.modeChange.changed) {
       resetAssignedRaidGates(
         mutation.raidData,
@@ -251,7 +255,14 @@ function createRaidSetApplyService({
       );
       result.modeResetCount = mutation.modeChange.hadProgress ? 1 : 0;
     }
-    if (mutation.shouldMarkDone) mutation.raidData.modeKey = raidMeta.modeKey;
+    if (mutation.shouldMarkDone) {
+      preserveBaselineModeOnClear(mutation.raidData, raidMeta.raidKey, {
+        previousModeKey: mutation.previousModeKey,
+        nextModeKey: raidMeta.modeKey,
+        itemLevel: character.itemLevel,
+      });
+      mutation.raidData.modeKey = raidMeta.modeKey;
+    }
   }
 
   function rejectAlreadyAppliedState(result, mutation, gateKeys, selectedDifficulty, currentWeekStartMs) {
@@ -293,7 +304,13 @@ function createRaidSetApplyService({
       selectedDifficulty,
       now,
     });
-    if (mutation.shouldMarkDone) mutation.raidData.modeKey = raidMeta.modeKey;
+    if (mutation.shouldMarkDone) {
+      mutation.raidData.modeKey = raidMeta.modeKey;
+    } else {
+      mutation.raidData = restorePendingModeIfCleared(mutation.raidData, raidMeta.raidKey, {
+        itemLevel: character.itemLevel,
+      });
+    }
     mutation.assignedRaids[raidMeta.raidKey] = mutation.raidData;
     character.assignedRaids = mutation.assignedRaids;
     if (!character.name) character.name = getCharacterName(character);
@@ -357,7 +374,7 @@ function createRaidSetApplyService({
     if (rejectSoloProgressConflict(result, scope.companionScope, mutation.modeChange)) {
       return result;
     }
-    applyModeTransition(result, mutation, writeMeta, selectedDifficulty);
+    applyModeTransition(result, mutation, character, writeMeta, selectedDifficulty);
     const gateKeys = gateList.length > 0 ? gateList : getGateKeys(mutation.raidData);
     if (rejectAlreadyAppliedState(
       result,

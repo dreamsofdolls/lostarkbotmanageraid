@@ -103,9 +103,73 @@ function setAssignedRaidMode(assignedRaid, raidKey, modeKey, { completedDate = n
 
   plain.modeKey = normalizedModeKey;
   delete plain.pendingModeKey;
+  delete plain.pendingModeAuto;
   const label = toModeLabel(normalizedModeKey);
   resetAssignedRaidGates(plain, getGatesForRaid(raidKey), label, completedDate);
   return plain;
+}
+
+/**
+ * Keep the character's baseline raid difficulty queued for the next weekly
+ * reset when a mid-week clear switches modes. Gold & difficulty in
+ * /raid-status is the only place that changes the long-term setting; clears
+ * in another mode count for this week only and automatically revert on reset.
+ * @param {object} raidData - plain assigned-raid entry being mutated
+ * @param {string} raidKey - catalog raid key
+ * @param {{previousModeKey?: string|null, nextModeKey?: string|null, itemLevel?: number}} [options]
+ * @returns {object} mutated raidData
+ */
+function preserveBaselineModeOnClear(raidData, raidKey, {
+  previousModeKey = null,
+  nextModeKey = null,
+  itemLevel = 0,
+} = {}) {
+  const targetModeKey = normalizeRaidModeKey(raidKey, nextModeKey);
+  if (!raidData || !targetModeKey) return raidData;
+
+  const existingPending = normalizeRaidModeKey(raidKey, raidData.pendingModeKey);
+  if (existingPending === targetModeKey) {
+    delete raidData.pendingModeKey;
+    delete raidData.pendingModeAuto;
+    return raidData;
+  }
+  if (existingPending) return raidData;
+
+  const previous = normalizeRaidModeKey(raidKey, previousModeKey);
+  if (!previous || previous === targetModeKey) return raidData;
+
+  const requirement = getRequirementFor(raidKey, previous);
+  if (!requirement || (Number(itemLevel) || 0) < requirement.minItemLevel) {
+    return raidData;
+  }
+
+  raidData.pendingModeKey = previous;
+  raidData.pendingModeAuto = true;
+  return raidData;
+}
+
+/**
+ * Restore a queued pending mode immediately when a manual gate reset empties
+ * every gate of the raid back to 0 clears. Drops invalid or ineligible pending
+ * modes so stale metadata never lingers on an untouched raid.
+ * @param {object} assignedRaid - assigned-raid entry
+ * @param {string} raidKey - catalog raid key
+ * @param {{itemLevel?: number}} [options]
+ * @returns {object} updated assigned-raid entry
+ */
+function restorePendingModeIfCleared(assignedRaid, raidKey, { itemLevel = 0 } = {}) {
+  if (!assignedRaid?.pendingModeKey) return assignedRaid;
+  const plain = toPlainAssignedRaid(assignedRaid);
+  if (getCompletedGateKeys(plain).length > 0) return plain;
+
+  const pendingModeKey = normalizeRaidModeKey(raidKey, plain.pendingModeKey);
+  const requirement = pendingModeKey ? getRequirementFor(raidKey, pendingModeKey) : null;
+  if (!requirement || (Number(itemLevel) || 0) < requirement.minItemLevel) {
+    delete plain.pendingModeKey;
+    delete plain.pendingModeAuto;
+    return plain;
+  }
+  return setAssignedRaidMode(plain, raidKey, pendingModeKey);
 }
 
 function getAssignedRaidModeKey(assignedRaid, raidKey) {
@@ -213,7 +277,10 @@ function normalizeAssignedRaid(assignedRaid, fallbackDifficulty, raidKey) {
   const goldOverride = getGoldOverride(assignedRaid);
   if (goldOverride) normalized.goldOverride = goldOverride;
   const pendingModeKey = normalizeRaidModeKey(raidKey, assignedRaid?.pendingModeKey);
-  if (pendingModeKey) normalized.pendingModeKey = pendingModeKey;
+  if (pendingModeKey) {
+    normalized.pendingModeKey = pendingModeKey;
+    if (assignedRaid?.pendingModeAuto === true) normalized.pendingModeAuto = true;
+  }
   if (isRaidHidden(assignedRaid)) normalized.hidden = true;
   for (const gate of keys) {
     const source = assignedRaid?.[gate] || {};
@@ -319,7 +386,9 @@ module.exports = {
   isRaidHidden,
   normalizeAssignedRaid,
   normalizeRaidModeKey,
+  preserveBaselineModeOnClear,
   resetAssignedRaidGates,
+  restorePendingModeIfCleared,
   setAssignedRaidMode,
   toPlainAssignedRaid,
 };

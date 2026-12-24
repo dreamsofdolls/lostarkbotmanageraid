@@ -3,8 +3,10 @@
 const { normalizeDifficultyToModeKey } = require("../../bible/log-utils");
 const {
   hasAssignedRaidModeChange,
+  preserveBaselineModeOnClear,
   resetAssignedRaidGates,
 } = require("../../../../utils/raid/common/character/assigned-raids");
+const { getStatusRaidModeKey } = require("../../../../utils/raid/common/character");
 const {
   preserveManualRaidModePreference,
 } = require("../../../../domain/raid-catalog");
@@ -49,8 +51,10 @@ function createAutoManageReconciler({
       if (!raidMeta) continue;
 
       const difficultyLabel = toModeLabel(modeKey);
+      const storedRaid = assignedRaids[mapping.raidKey] || {};
+      const previousModeKey = getStatusRaidModeKey(storedRaid, mapping.raidKey);
       const existingRaid = normalizeAssignedRaid(
-        assignedRaids[mapping.raidKey] || {},
+        storedRaid,
         difficultyLabel,
         mapping.raidKey
       );
@@ -66,6 +70,11 @@ function createAutoManageReconciler({
       const modeChange = hasAssignedRaidModeChange(
         existingRaid, modeKey, difficultyLabel, officialGates, normalizeName
       );
+      preserveBaselineModeOnClear(existingRaid, mapping.raidKey, {
+        previousModeKey,
+        nextModeKey: modeKey,
+        itemLevel: character.itemLevel,
+      });
       if (modeChange) {
         resetAssignedRaidGates(existingRaid, officialGates, difficultyLabel);
       }
