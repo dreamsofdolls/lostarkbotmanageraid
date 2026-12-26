@@ -2,6 +2,7 @@
 
 const User = require("../../../models/user");
 const { mapWithConcurrency } = require("../../../utils/async/bounded-concurrency");
+const { selectLeanWhenSupported } = require("../../../utils/mongo-query");
 const { getRaidRequirementMap } = require("../../../domain/raid-catalog");
 
 const PARTY_PROPAGATION_CONCURRENCY = 4;
@@ -49,12 +50,10 @@ async function loadPartyRosterUsers(UserModel, participantNames) {
   let query = UserModel.find({
     "accounts.characters.name": { $in: participantNames },
   });
-  if (typeof query?.select === "function") query = query.select(TARGET_USER_SELECT);
   if (typeof query?.collation === "function") {
     query = query.collation({ locale: "en", strength: 2 });
   }
-  if (typeof query?.lean === "function") query = query.lean();
-  const users = await query;
+  const users = await selectLeanWhenSupported(query, TARGET_USER_SELECT);
   return Array.isArray(users) ? users : [];
 }
 

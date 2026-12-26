@@ -9,6 +9,9 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 ### Fixed
 - Support auto-whitelist: a public log whose approver DM failed on the LoaLogs side stays unseen, so a later Auto Sync retries it instead of dropping the support for 35 days.
 
+### Changed
+- Internal: the seven reads that repeated the select/lean check by hand go through `selectLeanWhenSupported`, and nine exports nothing imports are gone. No behavior change.
+
 ## 2026-12-24
 
 ### Changed

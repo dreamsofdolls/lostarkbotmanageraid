@@ -21,8 +21,8 @@ import * as VFS from "/sync/vendor/wa-sqlite/src/VFS.js";
 // turn sequential 4 KB SQLite B-tree page scans into 1 File.slice() IPC call
 // per 64 pages instead of 64 separate calls. The cache belongs to the open
 // handle entry and is discarded on jClose() so stale revisions never leak.
-export const DEFAULT_VFS_BLOCK_SIZE = 256 * 1024;
-export const DEFAULT_VFS_MAX_CACHED_BLOCKS = 64;
+const DEFAULT_VFS_BLOCK_SIZE = 256 * 1024;
+const DEFAULT_VFS_MAX_CACHED_BLOCKS = 64;
 
 export class FileBackedVFS extends FacadeVFS {
   // Two maps mirror MemoryVFS pattern: one keyed by SQLite filename

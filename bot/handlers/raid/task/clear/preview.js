@@ -8,6 +8,7 @@ const {
   getCharacterClass,
   getCharacterName,
 } = require("../../../../utils/raid/common/shared");
+const { selectLeanWhenSupported } = require("../../../../utils/mongo-query");
 const { resolveEditableTaskWriteAccess } = require("../write-access");
 const {
   findCharacterInUser,
@@ -71,9 +72,7 @@ const CLEAR_PREVIEW_USER_SELECT =
   "accounts.characters.class accounts.characters.className accounts.characters.sideTasks";
 
 function loadClearPreviewUserDoc(User, discordId) {
-  let query = User.findOne({ discordId });
-  if (typeof query?.select === "function") query = query.select(CLEAR_PREVIEW_USER_SELECT);
-  return typeof query?.lean === "function" ? query.lean() : query;
+  return selectLeanWhenSupported(User.findOne({ discordId }), CLEAR_PREVIEW_USER_SELECT);
 }
 
 function createClearPreviewHandler({

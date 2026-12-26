@@ -8,6 +8,7 @@ const {
   buildNoticeEmbed,
   editNotice,
 } = require("../../utils/raid/common/shared");
+const { selectLeanWhenSupported } = require("../../utils/mongo-query");
 const { findAccountByName, hasRosterAccounts } = require("../../utils/user-doc");
 const {
   newPickerSessionId,
@@ -151,15 +152,12 @@ function createEditRosterCommand({
     // Every edit-roster result is private, so acknowledge before Mongo and
     // reuse that same user document for both locale and roster state.
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    let userDocQuery = User.findOne({ discordId: callerId });
-    if (typeof userDocQuery?.select === "function") {
-      userDocQuery = userDocQuery.select(
-        "language accounts.accountName accounts.characters.name accounts.characters.charName " +
-        "accounts.characters.class accounts.characters.className accounts.characters.itemLevel " +
-        "accounts.characters.combatScore accounts.characters.bibleCid"
-      );
-    }
-    const userDoc = await (typeof userDocQuery?.lean === "function" ? userDocQuery.lean() : userDocQuery);
+    const userDoc = await selectLeanWhenSupported(
+      User.findOne({ discordId: callerId }),
+      "language accounts.accountName accounts.characters.name accounts.characters.charName " +
+      "accounts.characters.class accounts.characters.className accounts.characters.itemLevel " +
+      "accounts.characters.combatScore accounts.characters.bibleCid"
+    );
     const lang = await getUserLanguage(callerId, {
       UserModel: User,
       userDoc,

@@ -12,6 +12,7 @@ const {
   newPickerSessionId,
   resolveAdminMention,
 } = require("../../utils/raid/roster-picker");
+const { selectLeanWhenSupported } = require("../../utils/mongo-query");
 const { t, getUserLanguage } = require("../../services/i18n");
 const { describeBibleError } = require("../../services/auto-manage/bible/error-text");
 const { BIBLE_ERROR_KIND } = require("../../services/auto-manage/bible/error-kinds");
@@ -143,11 +144,7 @@ function createAddRosterCommand({
     const existingUserSelect =
       "language accounts.accountName accounts.characters.name accounts.characters.charName " +
       "accounts.characters.class accounts.characters.className";
-    const loadExistingUser = (id) => {
-      let query = User.findOne({ discordId: id });
-      if (typeof query?.select === "function") query = query.select(existingUserSelect);
-      return typeof query?.lean === "function" ? query.lean() : query;
-    };
+    const loadExistingUser = (id) => selectLeanWhenSupported(User.findOne({ discordId: id }), existingUserSelect);
     let lang;
     let existingUser = null;
     if (!targetsAnotherUser) {

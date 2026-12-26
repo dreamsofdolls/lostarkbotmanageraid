@@ -14,6 +14,7 @@ const {
   buildCompanionStateFilter,
   normalizeCompanionScope,
 } = require("./scope");
+const { selectLeanWhenSupported } = require("../../../utils/mongo-query");
 
 /**
  * State helpers for local-sync mode. The user picks ONE of two sync
@@ -249,13 +250,14 @@ async function recordLocalSyncSuccess(discordId, deps = {}) {
   const UserModel = requireUserModel("recordLocalSyncSuccess", deps);
   const scope = normalizeCompanionScope(deps.scope, { legacyDefault: true });
   if (!scope) throw new Error("recordLocalSyncSuccess: invalid companion scope");
-  let query = UserModel.findOneAndUpdate(
-    buildCompanionStateFilter(discordId, scope),
-    { $set: { lastLocalSyncAt: Date.now() } },
-    { returnDocument: "after" }
+  const updated = await selectLeanWhenSupported(
+    UserModel.findOneAndUpdate(
+      buildCompanionStateFilter(discordId, scope),
+      { $set: { lastLocalSyncAt: Date.now() } },
+      { returnDocument: "after" }
+    ),
+    "_id"
   );
-  if (typeof query?.select === "function") query = query.select("_id");
-  const updated = await (typeof query?.lean === "function" ? query.lean() : query);
   if (!updated) return { ok: false, reason: RESULT.conflict };
   return { ok: true, reason: RESULT.ok };
 }

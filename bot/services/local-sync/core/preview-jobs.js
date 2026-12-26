@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const LocalSyncPreview = require("../../../models/localSyncPreview");
+const { selectLeanWhenSupported } = require("../../../utils/mongo-query");
 const { assertPartyTargetFanout } = require("./party-policy");
 const { normalizeCompanionScope } = require("./scope");
 
@@ -165,29 +166,21 @@ async function createPreviewJob({
   });
 }
 
-function leanIfSupported(query) {
-  return typeof query?.lean === "function" ? query.lean() : query;
-}
-
 async function getPreviewJob(jobId, deps = {}) {
   const PreviewModel = deps.PreviewModel || LocalSyncPreview;
-  return leanIfSupported(PreviewModel.findOne({ jobId }));
+  return selectLeanWhenSupported(PreviewModel.findOne({ jobId }));
 }
 
 async function getPreviewJobForUser(jobId, discordId, deps = {}) {
   const PreviewModel = deps.PreviewModel || LocalSyncPreview;
-  let query = PreviewModel.findOne({ jobId, discordId });
-  if (deps.select && typeof query?.select === "function") {
-    query = query.select(deps.select);
-  }
-  return leanIfSupported(query);
+  return selectLeanWhenSupported(PreviewModel.findOne({ jobId, discordId }), deps.select);
 }
 
 async function getLatestPreviewJob(discordId, deps = {}) {
   const PreviewModel = deps.PreviewModel || LocalSyncPreview;
   let query = PreviewModel.findOne({ discordId });
   if (typeof query?.sort === "function") query = query.sort({ createdAt: -1 });
-  return leanIfSupported(query);
+  return selectLeanWhenSupported(query);
 }
 
 async function claimPreviewJob(jobId, discordId, deps = {}) {

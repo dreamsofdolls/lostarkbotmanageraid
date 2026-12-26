@@ -221,7 +221,6 @@ function createPendingMessageDeleteService({
   });
 
   return {
-    PENDING_DELETE_TICK_MS,
     scheduleMessageDelete,
     sweepDuePendingDeletes,
     startPendingMessageDeleteScheduler: (client) => runner.start(client),
@@ -230,8 +229,5 @@ function createPendingMessageDeleteService({
 }
 
 module.exports = {
-  PENDING_DELETE_TICK_MS,
-  TERMINAL_DISCORD_ERROR_CODES,
-  isTerminalDiscordError,
   createPendingMessageDeleteService,
 };

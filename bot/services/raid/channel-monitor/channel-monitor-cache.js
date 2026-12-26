@@ -1,5 +1,7 @@
 "use strict";
 
+const { selectLeanWhenSupported } = require("../../../utils/mongo-query");
+
 function createMonitorChannelCache({ GuildConfig, getAnnouncementsConfig = null }) {
   const monitorChannelCache = new Map();
   const whisperAckCache = new Map();
@@ -8,11 +10,10 @@ function createMonitorChannelCache({ GuildConfig, getAnnouncementsConfig = null 
 
   async function loadMonitorChannelCache() {
     try {
-      let query = GuildConfig.find({});
-      if (typeof query?.select === "function") {
-        query = query.select("guildId raidChannelId announcements.whisperAck");
-      }
-      const configs = await (typeof query?.lean === "function" ? query.lean() : query);
+      const configs = await selectLeanWhenSupported(
+        GuildConfig.find({}),
+        "guildId raidChannelId announcements.whisperAck"
+      );
       monitorChannelCache.clear();
       whisperAckCache.clear();
       for (const config of configs) {

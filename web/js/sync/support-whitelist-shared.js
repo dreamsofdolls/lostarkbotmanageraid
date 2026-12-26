@@ -10,8 +10,8 @@
 
 // LOA Logs buffedBy IDs for Bard's two separate identity columns:
 // Z1 = Serenade of Courage (5%/10%/15%), Z2 = Major Chord (1/2/3 bar).
-export const BARD_Z1_BUFF_IDS = Object.freeze(["211400", "211410", "211420"]);
-export const BARD_Z2_BUFF_IDS = Object.freeze(["214022", "214025", "214028"]);
+const BARD_Z1_BUFF_IDS = Object.freeze(["211400", "211410", "211420"]);
+const BARD_Z2_BUFF_IDS = Object.freeze(["214022", "214025", "214028"]);
 
 export const ANONYMOUS_NAME_RE = /#\d+\s*$/;
 
@@ -28,14 +28,14 @@ export const ELIGIBLE_RAID_MODES = Object.freeze(new Set([
 // Positive support-spec map for every support class. Counting by class alone
 // breaks when a DPS Paladin/Artist/Valkyrie/Bard sits beside a real support,
 // and an "Unknown" spec on a support class fails closed.
-export const SUPPORT_SPECS_BY_CLASS = Object.freeze({
+const SUPPORT_SPECS_BY_CLASS = Object.freeze({
   bard: Object.freeze({ canonicalClass: "Bard", specs: new Set(["desperate salvation"]) }),
   paladin: Object.freeze({ canonicalClass: "Paladin", specs: new Set(["blessed aura"]) }),
   artist: Object.freeze({ canonicalClass: "Artist", specs: new Set(["full bloom"]) }),
   valkyrie: Object.freeze({ canonicalClass: "Valkyrie", specs: new Set(["liberator"]) }),
 });
 
-export const KNOWN_DPS_SPECS_ON_SUPPORT_CLASSES = Object.freeze(new Set([
+const KNOWN_DPS_SPECS_ON_SUPPORT_CLASSES = Object.freeze(new Set([
   "true courage",
   "judgment",
   "recurrence",
