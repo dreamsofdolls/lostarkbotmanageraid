@@ -3,7 +3,7 @@
 /**
  * bot/models/RaidLogEmoji.js
  * The /raid-log icons: the segments of a score bar and the support buffs
- * Brand, Atk and Identity. The map starts empty; `bootstrapRaidLogEmoji`
+ * Brand, Atk, Identity and Hyper. The map starts empty; `bootstrapRaidLogEmoji`
  * fills it from `assets/raid-log-icons/` at startup, keyed by file name.
  *
  * A segment is `bar<tier><l|m|r><quarters>`: the tier's lowest percent, the
@@ -12,7 +12,7 @@
  */
 
 const RAID_LOG_EMOJI_MAP = {};
-const ICON_NAME = /^(?:brand|atk|identity|bar\d*[lmr][0-4])$/;
+const ICON_NAME = /^(?:brand|atk|identity|hyper|bar\d*[lmr][0-4])$/;
 
 /**
  * @param {string} name

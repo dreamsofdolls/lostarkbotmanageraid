@@ -5,12 +5,12 @@ const { BIBLE_ORIGIN } = require("../bible-endpoint");
 
 /**
  * The public address of a log. Bible's id goes into a link, so anything but a plain id is refused.
- * Ids have 7 characters today; 36, a UUID, is the longest that still fits the cards' fields.
+ * Ids have 7 characters today; two support logs with ids over 32 would not fit a card's field.
  * @param {unknown} id
  * @returns {{ id: string, url: string }}
  */
 function publicLogLink(id) {
-  if (!/^[A-Za-z0-9_-]{1,36}$/.test(id)) throw new RaidLogError("unavailable");
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) throw new RaidLogError("unavailable");
   return { id: String(id), url: `${BIBLE_ORIGIN}/logs/${id}` };
 }
 

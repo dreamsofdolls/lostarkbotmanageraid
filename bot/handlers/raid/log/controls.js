@@ -51,9 +51,10 @@ function pagedChoices(choices, page, lang, size = PAGE_SIZE) {
 /**
  * @param {object} state session on a card with runs
  * @param {number} pages how many pages the card has
- * @returns {ActionRowBuilder} back to the picker, previous and next page, refresh
+ * @param {string|null} mode the score mode the card shows, or null where it changes nothing
+ * @returns {ActionRowBuilder} back to the picker, previous and next page, refresh, and the mode switch
  */
-function buildPageRow(state, pages) {
+function buildPageRow(state, pages, mode) {
   const button = (action, emoji) => new ButtonBuilder().setCustomId(raidLogCustomId(state, action))
     .setEmoji(emoji).setStyle(ButtonStyle.Secondary);
   return new ActionRowBuilder().addComponents(
@@ -61,6 +62,7 @@ function buildPageRow(state, pages) {
     button("prev", "◀️").setDisabled(state.runPage === 0),
     button("next", "▶️").setDisabled(state.runPage >= pages - 1),
     button("refresh", "🔄").setLabel(t("raid-log.card.refresh", state.lang)),
+    ...(mode ? [button("mode", "🔀").setLabel(mode)] : []),
   );
 }
 

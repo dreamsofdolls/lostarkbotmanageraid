@@ -20,7 +20,7 @@ const RECENT = {
 };
 const actionsOf = payload => payload.components.map(row => row.toJSON().components.map(c => c.custom_id.split(":").at(-1)));
 const PICKER_ACTIONS = [["search", "recent_open"], ["character"]];
-const RECENT_ACTIONS = [["picker", "prev", "next", "refresh"]];
+const RECENT_ACTIONS = [["picker", "prev", "next", "refresh", "mode"]];
 
 async function openRecent(result = RECENT) {
   const f = fixture({ accounts });
@@ -51,9 +51,19 @@ test("Log gần đây reads the caller's roster again, shows a loading card, the
       "🟣 **80** · **[G1](https://lostark.bible/logs/g1)** · 1.06B DPS · 1:30",
       "🌸 **99** · **[G2](https://lostark.bible/logs/new)** · 1.06B DPS · 1:30"]],
     ["⚔️ Kazeros Hard", [`-# Altchar · ${when(3)}`,
-      "🟣 **82** · **[G1](https://lostark.bible/logs/alt)** · 51.1% rCon · 1:30", "-# Brand 93% Atk 96% Identity 80% ⚡ 32%"]],
+      "🟣 **82** · **[G1](https://lostark.bible/logs/alt)** · 51.1% rCon · 1:30", "-# Brand 93% Atk 96% Identity 80% Hyper 32%"]],
   ]);
   assert.deepEqual(actionsOf(f.payload), RECENT_ACTIONS);
+});
+
+test("the mode button rescores the dealers of the recent card without asking Bible", async () => {
+  const f = await openRecent();
+  f.events.length = 0;
+  await f.click(f.owner("mode"));
+  assert.deepEqual(f.events.filter(event => event !== "edit"), ["ack-update"]);
+  const scores = card(f).fields.flatMap(({ value }) => [...value.matchAll(/\*\*(\d+)\*\*/g)].map(match => match[1]));
+  assert.deepEqual(scores, ["98", "98", "82"], "both gates of the dealer change, the support keeps its score");
+  assert.equal(control(f, "mode").label, "Normalized");
 });
 
 test("the arrows turn pages without asking Bible, refresh asks again from page one, and back returns to the picker", async () => {

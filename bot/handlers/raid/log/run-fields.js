@@ -13,14 +13,18 @@ const { parseTier } = require("../../../services/raid-log/parse-tiers");
 const { scoreLog, groupRuns } = require("../../../services/raid-log/runs");
 const { formatCompact, percentOf, formatPercent, formatShare, formatClock } = require("../../../services/raid-log/format");
 
+// Bible's own names of its two score modes, by whether the mode is Bracketed.
+const modeName = bracketed => (bracketed ? "Bracketed" : "Normalized");
+
 // Four runs of two support logs reach about 4200 of an embed's 6000 characters.
 const RUNS_PER_PAGE = 4;
-const LOG_BAR_CELLS = 6;
+// A cell takes about 37 characters; a sixth one puts two full support logs over a field's 1024.
+const LOG_BAR_CELLS = 5;
 // Bible lists a support's uptimes as Atk, Brand, Identity, Hyper; `at` is the place in that list.
-// The label stands in for an icon that is not uploaded, and Hyper has none.
+// The label stands in for an icon that is not uploaded.
 const UPTIMES = [
   { icon: "brand", label: "Brand", at: 1 }, { icon: "atk", label: "Atk", at: 0 },
-  { icon: "identity", label: "Identity", at: 2 }, { icon: "hyper", label: "⚡", at: 3 },
+  { icon: "identity", label: "Identity", at: 2 }, { icon: "hyper", label: "Hyper", at: 3 },
 ];
 
 /**
@@ -39,8 +43,8 @@ function scoreBar(percent, cells) {
   return icons.every(Boolean) ? icons.join("") : tier.emoji;
 }
 
-function logLines(entry) {
-  const { support, percent } = scoreLog(entry);
+function logLines(entry, bracketed) {
+  const { support, percent } = scoreLog(entry, bracketed);
   const line = [
     `${scoreBar(percent, LOG_BAR_CELLS)} **${percent ?? "-"}**`,
     `**[${entry.gate || "Log"}](${entry.url})**`,
@@ -56,20 +60,21 @@ function logLines(entry) {
 
 /**
  * @param {object[]} run logs of one raid run, newest first
- * @param {string} lang
+ * @param {{ lang: string, bracketed: boolean }} state panel session
  * @param {boolean} [named] whether to name the character, for a card over several of them
  * @returns {{ name: string, value: string }} embed field with the gates in the order they were cleared
  */
-function runField(run, lang, named = false) {
+function runField(run, { lang, bracketed }, named = false) {
   const [newest] = run;
+  const unscored = run.map(entry => scoreLog(entry, bracketed)).some(({ support, percent }) => !support && percent === null);
   const about = [
     named && `${getClassEmoji(newest.className)} ${newest.character}`.trim(),
     `<t:${Math.floor(newest.timestamp / 1000)}:R>`,
-    run.some(entry => scoreLog(entry).normalized) && t("raid-log.card.normalized", lang),
+    unscored && t("raid-log.card.unscored", lang, { mode: modeName(bracketed) }),
   ].filter(Boolean).join(" · ");
   return {
     name: `⚔️ ${newest.raidLabel} ${newest.difficulty}`.trim(),
-    value: [`-# ${about}`, ...run.toReversed().flatMap(logLines)].join("\n"),
+    value: [`-# ${about}`, ...run.toReversed().flatMap(entry => logLines(entry, bracketed))].join("\n"),
   };
 }
 
@@ -88,4 +93,4 @@ function pageOfRuns(logs, page, lang) {
   };
 }
 
-module.exports = { scoreBar, runField, pageOfRuns };
+module.exports = { modeName, scoreBar, runField, pageOfRuns };

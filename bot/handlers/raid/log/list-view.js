@@ -9,13 +9,13 @@
 const { ActionRowBuilder, StringSelectMenuBuilder } = require("discord.js");
 const { t } = require("../../../services/i18n");
 const { getClassEmoji } = require("../../../models/Class");
-const { parseCustomEmoji } = require("../../../utils/discord/emoji");
+const { customEmojiUrl } = require("../../../utils/discord/emoji");
 const { truncateSelectText } = require("../../../utils/discord/select-options");
 const { parseTier } = require("../../../services/raid-log/parse-tiers");
-const { summarizeRaids } = require("../../../services/raid-log/runs");
+const { hasDealerLogs, summarizeRaids } = require("../../../services/raid-log/runs");
 const { formatPercent, formatWhen } = require("../../../services/raid-log/format");
 const { ALL_RAIDS, OLDER_LOGS, cardMessage, raidLogCustomId, pagedChoices, buildPageRow } = require("./controls");
-const { scoreBar, runField, pageOfRuns } = require("./run-fields");
+const { modeName, scoreBar, runField, pageOfRuns } = require("./run-fields");
 
 // The raid menu keeps room for "every raid" and "load older" beside previous and next.
 const RAID_PAGE_SIZE = 21;
@@ -33,14 +33,14 @@ function profileText({ className }, { spec, itemLevel, combatPower }, lang) {
 }
 
 function bestLine({ raidLabel, best }) {
-  return `${scoreBar(best.percent, BEST_BAR_CELLS)} **${best.percent}** ${raidLabel}${best.normalized ? " (Normalized)" : ""}`;
+  return `${scoreBar(best, BEST_BAR_CELLS)} **${best}** ${raidLabel}`;
 }
 
 function raidMenu(state, raids) {
   const { catalog, raidKey: chosen, lang } = state;
   const options = raids.map(({ raidKey, raidLabel, count, latest, best }) => ({
-    label: truncateSelectText(t("raid-log.list.raidOption", lang, { raid: raidLabel, count, best: formatPercent(best.percent) }), 100),
-    value: raidKey, emoji: { name: parseTier(best.percent).emoji }, default: raidKey === chosen,
+    label: truncateSelectText(t("raid-log.list.raidOption", lang, { raid: raidLabel, count, best: formatPercent(best) }), 100),
+    value: raidKey, emoji: { name: parseTier(best).emoji }, default: raidKey === chosen,
     description: t("raid-log.list.raidOptionDetail", lang, { when: formatWhen(latest) }),
   }));
   const older = { label: t("raid-log.list.loadMore", lang), value: OLDER_LOGS, emoji: { name: "⏬" }, description: t("raid-log.list.loadMoreDetail", lang) };
@@ -53,25 +53,26 @@ function raidMenu(state, raids) {
 }
 
 /**
- * @param {object} state session in the list stage: `catalog`, `raidKey` (null for every raid), `raidPage`, `runPage`
+ * @param {object} state session in the list stage: `catalog`, `raidKey` (null for every raid), `raidPage`, `runPage`, `bracketed`
  * @param {{ EmbedBuilder: Function, UI: object }} builders
  * @returns {object} message payload
  */
 function buildListView(state, { EmbedBuilder, UI }) {
-  const { catalog: { profile, logs }, raidKey, lang } = state;
-  const raids = summarizeRaids(logs);
-  const bests = raids.filter(raid => raid.best.percent !== null).sort((a, b) => b.best.percent - a.best.percent).slice(0, BEST_RAIDS);
+  const { catalog: { profile, logs }, raidKey, bracketed, lang } = state;
+  const raids = summarizeRaids(logs, bracketed);
+  const bests = raids.filter(raid => raid.best !== null).sort((a, b) => b.best - a.best).slice(0, BEST_RAIDS);
+  const mode = hasDealerLogs(logs) ? modeName(bracketed) : null;
+  const bestTitle = [`🏆 ${t("raid-log.list.best", lang, { count: logs.length })}`, mode].filter(Boolean).join(" · ");
   const { runs, pages, footer } = pageOfRuns(raidKey === null ? logs : logs.filter(entry => entry.raidKey === raidKey), state.runPage, lang);
-  const icon = parseCustomEmoji(getClassEmoji(profile.className));
-  const card = new EmbedBuilder().setColor(parseTier(bests[0]?.best.percent).color ?? UI.colors.neutral)
+  const card = new EmbedBuilder().setColor(parseTier(bests[0]?.best).color ?? UI.colors.neutral)
     .setTitle(`📜 ${t("raid-log.list.title", lang, { character: profile.name })}`)
     .setDescription(profileText(profile, logs[0], lang))
+    .setThumbnail(customEmojiUrl(getClassEmoji(profile.className)))
     .addFields(
-      ...(bests.length ? [{ name: `🏆 ${t("raid-log.list.best", lang, { count: logs.length })}`, value: bests.map(bestLine).join("\n") }] : []),
-      ...runs.map(run => runField(run, lang)),
+      ...(bests.length ? [{ name: bestTitle, value: bests.map(bestLine).join("\n") }] : []),
+      ...runs.map(run => runField(run, state)),
     ).setFooter(footer);
-  if (icon) card.setThumbnail(`https://cdn.discordapp.com/emojis/${icon.id}.png`);
-  return cardMessage(card, [buildPageRow(state, pages), raidMenu(state, raids)]);
+  return cardMessage(card, [buildPageRow(state, pages, mode), raidMenu(state, raids)]);
 }
 
 module.exports = { buildListView };

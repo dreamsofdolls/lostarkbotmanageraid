@@ -3,15 +3,26 @@
 const { randomBytes } = require("node:crypto");
 const { getCachedUserLanguage, getUserLanguage, t } = require("../../services/i18n");
 const { RaidLogError, raidLogErrorCode } = require("../../services/raid-log/errors");
+const { parseCharacterName } = require("../../services/raid-log/source");
 const { buildWaitingComponents, cardMessage, ALL_RAIDS, OLDER_LOGS, PAGE_STEPS } = require("./log/controls");
-const { rosterChoices, buildLogPicker, buildLogSearchModal } = require("./log/picker");
+const { rosterChoices, buildLogPicker, buildOpeningCard, buildLogSearchModal } = require("./log/picker");
 const { buildRaidLogNotice, buildRevokedNotice } = require("./log/notices");
 const { buildRecentLoading, buildRecentView } = require("./log/recent-view");
 const { buildListView } = require("./log/list-view");
 
 // The card of each stage: the picker, the roster's recent logs, one character's logs.
 const VIEWS = { picker: buildLogPicker, recent: buildRecentView, list: buildListView };
-const RUN_PAGE_STEPS = { prev: -1, next: 1 };
+// The session fields each control of a card with runs changes.
+const RUN_CHANGES = {
+  prev: ({ runPage }) => ({ runPage: runPage - 1 }),
+  next: ({ runPage }) => ({ runPage: runPage + 1 }),
+  mode: ({ bracketed }) => ({ bracketed: !bracketed }),
+};
+// The character whose logs a click on the picker opens. A typed name is checked before a public card shows it.
+const OPENED_NAME = {
+  character: (state, { values: [value] }) => state.choices[Number(value)]?.name,
+  submit: (state, { fields }) => parseCharacterName(fields.getTextInputValue("character")),
+};
 // Errors meaning the character stopped sharing logs: the panel becomes a lock card.
 const REVOKING_CODES = new Set(["logs_private", "no_logs", "character_mismatch"]);
 // Why a click on a panel is refused. The first rule that rejects decides the notice; the missing-session
@@ -108,7 +119,7 @@ function createRaidLogCommand({
       state = {
         id: randomBytes(8).toString("hex"), revision: 0, expires: now() + sessionMs, busy: true,
         guildId: interaction.guildId, channelId: interaction.channelId,
-        stage: "picker", ownerId: interaction.user.id, lang, page: 0,
+        stage: "picker", ownerId: interaction.user.id, lang, page: 0, bracketed: true,
         choices: rosterChoices(userDoc?.accounts), rosterUnavailable,
       };
       remember(state);
@@ -155,46 +166,36 @@ function createRaidLogCommand({
     const accounts = (await loadCaller(state.ownerId))?.accounts;
     // The loading card has no controls; busy stays held until the result replaces it.
     await interaction.editReply(buildRecentLoading(state, recentLogs.countCandidates(accounts), builders));
-    try {
-      const recent = await recentLogs.load(state.ownerId, accounts, { refresh });
-      await advance(interaction, state, { stage: "recent", recent, runPage: 0 });
-    } catch (error) {
-      // Put the card the loading card replaced back, controls included, before the notice.
-      await interaction.editReply(cardOf(state)).catch(restoreError => {
-        log.warn(`[raid-log] recent card restore failed: ${restoreError.message}`);
-      });
-      // Mark the error so handleRaidLogComponent skips its redundant restore editReply.
-      error.cardRestored = true;
-      throw error;
-    }
+    const recent = await recentLogs.load(state.ownerId, accounts, { refresh });
+    await advance(interaction, state, { stage: "recent", recent, runPage: 0 });
   }
 
-  const turnPage = (interaction, state, action) => advance(interaction, state, { runPage: state.runPage + RUN_PAGE_STEPS[action] });
+  const changeRecent = (interaction, state, action) => advance(interaction, state, RUN_CHANGES[action](state));
   const recentActions = {
-    picker: toPicker, prev: turnPage, next: turnPage,
+    picker: toPicker, prev: changeRecent, next: changeRecent, mode: changeRecent,
     refresh: (interaction, state) => showRecent(interaction, state, true),
   };
 
-  // The session fields a control of one character's card changes.
-  async function listChanges(state, action, value) {
-    if (action !== "raid") return { runPage: state.runPage + RUN_PAGE_STEPS[action] };
+  // The session fields an entry of the raid menu changes.
+  async function raidChanges(state, value) {
     if (value === OLDER_LOGS) return { catalog: await logCatalog.more(state.catalog) };
     const step = PAGE_STEPS.get(value);
     if (step) return { raidPage: state.raidPage + step };
     return { raidKey: value === ALL_RAIDS ? null : value, runPage: 0 };
   }
+  const listChanges = { ...RUN_CHANGES, raid: raidChanges };
   // Every change checks that the character still shares logs. Older logs load beside
   // that check, and a character that went private wins over whatever they returned.
   async function changeList(interaction, state, action) {
     const [verified, changes] = await Promise.allSettled([
-      logCatalog.verify(state.catalog), listChanges(state, action, interaction.values?.[0]),
+      logCatalog.verify(state.catalog), listChanges[action](state, interaction.values?.[0]),
     ]);
     const failed = [verified, changes].find(({ status }) => status === "rejected");
     if (failed) throw failed.reason;
     await advance(interaction, state, changes.value);
   }
   const listActions = {
-    picker: toPicker, prev: changeList, next: changeList, raid: changeList,
+    picker: toPicker, prev: changeList, next: changeList, mode: changeList, raid: changeList,
     // Refresh reads the newest logs, which is the same check.
     refresh: async (interaction, state) => {
       const catalog = await logCatalog.refresh(state.catalog);
@@ -216,7 +217,7 @@ function createRaidLogCommand({
     }));
     const rejection = PANEL_REJECTIONS.find(({ rejects }) => rejects({ state, interaction, revision, now }));
     if (rejection) return reject(rejection.code);
-    const { components } = cardOf(state);
+    const { embeds: [card], components } = cardOf(state);
     // Each stage has its own actions. The search box is a modal, so its answer is not a control of the card.
     const offered = Object.hasOwn(stageActions[state.stage], action)
       && (action === "submit" || offersControl(components, action, interaction.values?.[0]));
@@ -229,13 +230,12 @@ function createRaidLogCommand({
     try {
       if (action !== "search") {
         // Acknowledge and show progress in one request, before any DB/Bible work.
-        // The card's controls stay locked until the result replaces them.
-        const waiting = `${t("raid-log.waiting", state.lang)}\n-# ${t("raid-log.waitingHint", state.lang)}`;
-        await interaction.update({
-          content: waiting,
-          components: buildWaitingComponents(components, interaction),
-          allowedMentions: { parse: [] },
-        });
+        // The card says so in its own place, with its controls locked, until the result replaces it.
+        const name = OPENED_NAME[action]?.(state, interaction);
+        const waiting = name
+          ? buildOpeningCard(state, name, builders)
+          : card.setFooter({ text: `⏳ ${t("raid-log.waiting", state.lang)}` });
+        await interaction.update(cardMessage(waiting, buildWaitingComponents(components, interaction)));
         waitingShown = true;
       }
       await stageActions[state.stage][action](interaction, state, action);
@@ -248,10 +248,10 @@ function createRaidLogCommand({
         const { name: character, className } = state.catalog.profile;
         await interaction.editReply(cardMessage(buildRevokedNotice(code, { EmbedBuilder, lang: state.lang, character, className })));
       } else {
-        // The session stayed on the card it showed, so its controls come back as they were.
-        if (waitingShown && !error.cardRestored) {
-          await interaction.editReply({ content: null, components }).catch(cleanupError => {
-            log.warn(`[raid-log] waiting notice cleanup: ${cleanupError.message}`);
+        // The session stayed on the card it showed, so that card comes back whole.
+        if (waitingShown) {
+          await interaction.editReply(cardOf(state)).catch(restoreError => {
+            log.warn(`[raid-log] card restore failed: ${restoreError.message}`);
           });
         }
         const payload = privateNotice(code, { lang: state.lang });

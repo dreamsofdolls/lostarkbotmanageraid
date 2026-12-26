@@ -13,18 +13,27 @@ const RUN_WINDOW_MS = 12 * 60 * 60 * 1000;
 // A run fills one embed field, and two support logs take most of its 1024 characters.
 const LOGS_PER_RUN = 2;
 
+// Bible gives rContribution figures to support logs only.
+const isSupport = ({ contributionPercentile, rContribution }) => contributionPercentile != null || rContribution != null;
+
 /**
- * The percentile a log is judged by. Bible gives rContribution figures to support logs only, and
- * leaves the bracketed percentile out of some raids; the normalized one then stands in.
+ * The percentile a log is judged by. Bible's log lists have no Normalized figure for supports, so
+ * the mode changes a dealer's score alone.
  * @param {object} entry catalog log
- * @returns {{ support: boolean, percent: number|null, normalized: boolean }}
+ * @param {boolean} bracketed Bible's Bracketed mode, else Normalized
+ * @returns {{ support: boolean, percent: number|null }} `percent` is null where Bible has no score in that mode
  */
-function scoreLog({ contributionPercentile, rContribution, percentile, normalizedPercentile }) {
-  const support = contributionPercentile != null || rContribution != null;
-  const normalized = !support && percentile == null && normalizedPercentile != null;
-  const dealer = normalized ? normalizedPercentile : percentile;
-  return { support, percent: percentOf(support ? contributionPercentile : dealer), normalized };
+function scoreLog(entry, bracketed) {
+  const support = isSupport(entry);
+  const dealer = bracketed ? entry.percentile : entry.normalizedPercentile;
+  return { support, percent: percentOf(support ? entry.contributionPercentile : dealer) };
 }
+
+/**
+ * @param {object[]} logs catalog logs
+ * @returns {boolean} whether any score among them depends on the mode
+ */
+const hasDealerLogs = logs => logs.some(entry => !isSupport(entry));
 
 // Logs are read newest first, so within a run each next log is an earlier gate.
 function continuesRun(run, entry) {
@@ -51,22 +60,23 @@ function groupRuns(logs) {
 
 /**
  * @param {object[]} logs catalog logs, newest first
- * @returns {{ raidKey: string, raidLabel: string, count: number, latest: number, best: object }[]}
+ * @param {boolean} bracketed Bible's Bracketed mode, else Normalized
+ * @returns {{ raidKey: string, raidLabel: string, count: number, latest: number, best: number|null }[]}
  *   one summary per raid in the order of its newest log; `best` is its highest score
  */
-function summarizeRaids(logs) {
+function summarizeRaids(logs, bracketed) {
   const raids = new Map();
   for (const entry of logs) {
-    const score = scoreLog(entry);
+    const { percent } = scoreLog(entry, bracketed);
     const raid = raids.get(entry.raidKey);
     if (!raid) {
-      raids.set(entry.raidKey, { raidKey: entry.raidKey, raidLabel: entry.raidLabel, count: 1, latest: entry.timestamp, best: score });
+      raids.set(entry.raidKey, { raidKey: entry.raidKey, raidLabel: entry.raidLabel, count: 1, latest: entry.timestamp, best: percent });
       continue;
     }
     raid.count += 1;
-    if ((score.percent ?? -1) > (raid.best.percent ?? -1)) raid.best = score;
+    if ((percent ?? -1) > (raid.best ?? -1)) raid.best = percent;
   }
   return [...raids.values()];
 }
 
-module.exports = { scoreLog, groupRuns, summarizeRaids };
+module.exports = { scoreLog, hasDealerLogs, groupRuns, summarizeRaids };

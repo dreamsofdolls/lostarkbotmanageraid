@@ -32,7 +32,7 @@ test("other members cannot use any control, ask Bible or change the message", as
     await f.click(f.owner("next"));
     const before = JSON.stringify(f.payload);
     f.events.length = 0;
-    const attempts = [["picker"], ["prev"], ["next"], ["refresh"], ["raid", "kazeros"], ["raid", "__all"], ["raid", "__more"]];
+    const attempts = [["picker"], ["prev"], ["next"], ["refresh"], ["mode"], ["raid", "kazeros"], ["raid", "__all"], ["raid", "__more"]];
     for (const [action, value] of attempts) {
       await f.click(f.component(action, value));
       const [event, payload] = f.events.at(-1);
@@ -57,7 +57,7 @@ test("a character that is private from the start never gets a card", async () =>
 test("every control of the list ends in a lock card once the logs are private, gone or someone else's", async t => {
   withClassIcons(t, { Bard: "<:bard:1>" });
   for (const code of ["logs_private", "no_logs", "character_mismatch"]) {
-    for (const [action, value] of [["next"], ["raid", "kazeros"], ["raid", "__more"], ["refresh"]]) {
+    for (const [action, value] of [["next"], ["mode"], ["raid", "kazeros"], ["raid", "__more"], ["refresh"]]) {
       const f = fixture({ logs: LOGS, hasMore: true, profile: { name: "Qiylyn", className: "Bard" } });
       await f.run();
       f.verifyFailure = new RaidLogError(code);
@@ -80,21 +80,21 @@ test("a passing failure keeps the card and its controls, and the same click work
   const f = fixture({ logs: LOGS });
   await f.run();
   const next = f.owner("next");
-  const before = f.payload.components;
+  const before = { components: f.payload.components, card: card(f) };
   f.verifyFailure = new RaidLogError("timeout");
   await f.click(next);
-  assert.equal(f.payload.content, null, "no waiting line is left behind");
-  assert.deepEqual(f.payload.components, before);
+  assert.deepEqual(card(f), before.card, "no waiting line is left behind");
+  assert.deepEqual(f.payload.components, before.components);
   const [event, payload] = f.events.at(-1);
   assert.equal(event, "followUp");
   assert.equal(payload.flags, MessageFlags.Ephemeral);
   assert.deepEqual(payload.allowedMentions, { parse: [] });
   assert.match(noticeText(payload), /Bible phản hồi quá lâu/);
   f.verifyFailure = null;
-  // The waiting line reaches Discord and the new card does not: the session stays on the card still shown.
+  // The waiting card reaches Discord and the new one does not: the session stays on the page it showed.
   f.beforeVerify = async () => { f.failEdit = true; };
   await f.click(next);
-  assert.equal(pageOf(f), "1");
+  assert.match(card(f).footer.text, /^⏳/);
   f.beforeVerify = null;
   f.failEdit = false;
   await f.click(next);
@@ -104,15 +104,15 @@ test("a passing failure keeps the card and its controls, and the same click work
 test("while a click runs the card shows waiting with every control locked, and a second click is refused", async () => {
   const f = fixture({ logs: LOGS });
   await f.run();
-  const before = f.payload;
+  const before = { ...f.payload, card: card(f) };
   let release, enter;
   const entered = new Promise(resolve => { enter = resolve; });
   f.beforeVerify = () => new Promise(resolve => { release = resolve; enter(); });
   const second = f.owner("refresh");
   const pending = f.click(f.owner("next"));
   await entered;
-  assert.match(f.payload.content, /⏳.*Đã nhận yêu cầu/);
-  assert.equal(f.payload.embeds, before.embeds);
+  assert.equal(f.payload.content, null, "nothing is pushed in above the card");
+  assert.deepEqual(card(f), { ...before.card, footer: { text: "⏳ Bảng tự cập nhật khi xong" } });
   assert.deepEqual(flat(f.payload.components).map(c => c.custom_id), flat(before.components).map(c => c.custom_id));
   assert.ok(flat(f.payload.components).every(c => c.disabled));
   await f.click(second);

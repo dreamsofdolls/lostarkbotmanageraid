@@ -27,17 +27,53 @@ test("a character's card shows the class, the best score per raid and each run w
   assert.equal(title, "📜 Log của Qiylyn");
   assert.equal(description, "<:aeromancer:111111111111111111> **Aeromancer** · Wind Fury\n-# 1775 · CP 6911 · server NA");
   assert.equal(thumbnail.url, "https://cdn.discordapp.com/emojis/111111111111111111.png");
-  assert.equal(color, 0xa335ee, "the colour of the best score");
+  assert.equal(color, 0x1eff00, "the colour of the best score");
   assert.equal(image, undefined);
   assert.deepEqual(fields.map(({ name, value }) => [name, value.split("\n")]), [
-    ["🏆 Điểm cao nhất trong 3 log", ["🟣 **90** Serca (Normalized)", "🟢 **42** Kazeros"]],
-    ["⚔️ Serca Hard", [`-# ${when(1)} · điểm Normalized`,
-      "🟣 **80** · **[G1](https://lostark.bible/logs/s1)** · 1.06B DPS · 1:30 · 🚌",
-      "🟣 **90** · **[G2](https://lostark.bible/logs/s2)** · 1.06B DPS · 1:30 · 💀"]],
+    ["🏆 Điểm cao nhất trong 3 log · Bracketed", ["🟢 **42** Kazeros"]],
+    ["⚔️ Serca Hard", [`-# ${when(1)} · chưa có điểm Bracketed`,
+      "⚪ **-** · **[G1](https://lostark.bible/logs/s1)** · 1.06B DPS · 1:30 · 🚌",
+      "⚪ **-** · **[G2](https://lostark.bible/logs/s2)** · 1.06B DPS · 1:30 · 💀"]],
     ["⚔️ Kazeros Hard", [`-# ${when(30)}`, "🟢 **42** · **[G2](https://lostark.bible/logs/k2)** · 925M DPS · 1:30"]],
   ]);
   assert.match(footer.text, /^Trang 1\/1 · .*Bible/);
   assert.equal(f.payload.files, undefined);
+});
+
+test("one button switches every score between Bracketed and Normalized, keeps the page and filter, and lasts for the session", async () => {
+  const logs = [
+    ...Array.from({ length: 5 }, (_, i) => logEntry(`s${i}`, i * 24, { ...SERCA, percentile: null, normalizedPercentile: 0.9 })),
+    logEntry("k", 200, { percentile: 0.42, normalizedPercentile: 0.6 }),
+  ];
+  const f = fixture({ logs });
+  await f.run();
+  await f.click(f.owner("raid", "serca"));
+  await f.click(f.owner("next"));
+  assert.equal(control(f, "mode").label, "Bracketed");
+  f.events.length = 0;
+  await f.click(f.owner("mode"));
+  assert.equal(eventCount(f, "verify"), 1, "the switch checks privacy like every change of the card");
+  assert.equal(control(f, "mode").label, "Normalized");
+  assert.deepEqual(linkedLogs(f), ["s4"]);
+  assert.deepEqual(card(f).fields.map(({ name, value }) => [name, value.split("\n").at(0)]), [
+    ["🏆 Điểm cao nhất trong 6 log · Normalized", "🟣 **90** Serca"], ["⚔️ Serca Hard", `-# ${when(96)}`],
+  ]);
+  assert.deepEqual(control(f, "raid").options.map(option => option.label), ["Tất cả raid · 6 log", "Serca · 5 log · tốt nhất 90%", "Kazeros · 1 log · tốt nhất 60%"]);
+  await f.click(f.owner("refresh"));
+  assert.equal(control(f, "mode").label, "Normalized");
+  await f.click(f.owner("picker"));
+  await f.search();
+  assert.equal(control(f, "mode").label, "Normalized");
+  await f.click(f.owner("mode"));
+  assert.equal(control(f, "mode").label, "Bracketed");
+});
+
+test("a support's card has no mode button, because its score is the same in both", async () => {
+  const f = fixture({ logs: [logEntry("s", 1, support), logEntry("unranked", 30, { ...support, contributionPercentile: null })] });
+  await f.run();
+  assert.equal(control(f, "mode"), undefined);
+  assert.equal(card(f).fields[0].name, "🏆 Điểm cao nhất trong 2 log");
+  assert.equal(card(f).fields[2].value.split("\n")[0], `-# ${when(30)}`, "a missing score is not blamed on the mode");
 });
 
 test("a support log shows rCon and the four uptimes with their icons and a percent sign", async t => {
@@ -45,8 +81,8 @@ test("a support log shows rCon and the four uptimes with their icons and a perce
   const f = fixture({ logs: [logEntry("s", 1, support)], profile: { name: "Canameo", className: "Bard" } });
   await f.run();
   assert.deepEqual(card(f).fields[1].value.split("\n").slice(1), [
-    `${["bar75l4", "bar75m4", "bar75m4", "bar75m4", "bar75m4", "barr0"].map(emoji).join("")} **82** · **[G2](https://lostark.bible/logs/s)** · 53.7% rCon · 1:30`,
-    `-# ${emoji("brand")} 93% ${emoji("atk")} 96% ${emoji("identity")} 80% ⚡ 32%`,
+    `${["bar75l4", "bar75m4", "bar75m4", "bar75m4", "barr0"].map(emoji).join("")} **82** · **[G2](https://lostark.bible/logs/s)** · 53.7% rCon · 1:30`,
+    `-# ${emoji("brand")} 93% ${emoji("atk")} 96% ${emoji("identity")} 80% ${emoji("hyper")} 32%`,
   ]);
 });
 
@@ -63,18 +99,18 @@ test("figures Bible left out read -, and an unknown boss keeps its own name", as
   assert.equal(thumbnail, undefined);
   assert.deepEqual([fields[1].name, fields[1].value.split("\n")[1]], ["⚔️ Unknown boss", "⚪ **-** · **[Log](https://lostark.bible/logs/bare)** · - DPS · 1:30"]);
   assert.equal(fields[2].value.split("\n").length, 2, "no uptime line without uptimes");
-  assert.equal(fields[3].value.split("\n")[2], "-# Brand 90% Atk - Identity 80% ⚡ -");
+  assert.equal(fields[3].value.split("\n")[2], "-# Brand 90% Atk - Identity 80% Hyper -");
 });
 
 test("a bar fills by quarters, and the tier's dot stands in until every segment is uploaded", t => {
-  assert.equal(scoreBar(93, 6), "🟣");
+  assert.equal(scoreBar(93, 5), "🟣");
   withRaidLogIcons(t);
   const names = (percent, cells) => [...scoreBar(percent, cells).matchAll(/<:(bar[^_]+)_/g)].map(match => match[1]);
   assert.deepEqual(names(100, 4), ["bar99l4", "bar99m4", "bar99m4", "bar99r4"]);
   assert.deepEqual(names(59, 4), ["bar50l4", "bar50m4", "bar50m1", "barr0"]);
   assert.deepEqual(names(0, 4), ["bar0l1", "barm0", "barm0", "barr0"], "a ranked log never looks unranked");
   assert.deepEqual(names(null, 4), ["barl0", "barm0", "barm0", "barr0"]);
-  const used = new Set([4, 6].flatMap(cells => [null, ...Array(101).keys()].flatMap(percent => {
+  const used = new Set([4, 5].flatMap(cells => [null, ...Array(101).keys()].flatMap(percent => {
     assert.equal(names(percent, cells).length, cells, `${percent} in ${cells} cells has every icon`);
     return names(percent, cells);
   })));
@@ -83,9 +119,9 @@ test("a bar fills by quarters, and the tier's dot stands in until every segment 
 
 test("the fullest card stays inside Discord's limits in every language", async t => {
   withRaidLogIcons(t);
-  withClassIcons(t, { Bard: "<:shadow_hunter_a1b2c3:12345678901234567890>" });
+  withClassIcons(t, { Bard: "<:devil_hunter_female_a1b2c3:1234567890123456789>" });
   const raids = [SERCA, HORIZON, { raidKey: "belgardin", raidLabel: "Belgardin" }, { raidKey: "armoche", raidLabel: "Act 4" }, {}];
-  const logs = Array.from({ length: 40 }, (_, i) => logEntry(String(i).padStart(36, "a"), i, { ...raids[Math.floor(i / 2) % 5], ...support, gate: i % 2 ? "G1" : "G2",
+  const logs = Array.from({ length: 40 }, (_, i) => logEntry(String(i).padStart(32, "a"), i, { ...raids[Math.floor(i / 2) % 5], ...support, gate: i % 2 ? "G1" : "G2",
     difficulty: "Nightmare", character: "Abcdefghijklmnop", className: "Bard", duration: 754_000, isDead: true, isBus: true }));
   const accounts = [{ accountName: "Main", characters: [{ name: "Abcdefghijklmnop", class: "Bard", itemLevel: 1760 }] }];
   const recent = { entries: logs.slice(0, 25), private: Array(12).fill("Abcdefghijklmnop"), characters: 24, capped: true, timedOut: true };

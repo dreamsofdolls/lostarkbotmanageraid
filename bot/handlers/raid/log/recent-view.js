@@ -8,8 +8,9 @@
 
 const { t } = require("../../../services/i18n");
 const { MAX_RECENT_CHARACTERS } = require("../../../services/raid-log/recent");
+const { hasDealerLogs } = require("../../../services/raid-log/runs");
 const { cardMessage, buildPageRow } = require("./controls");
-const { runField, pageOfRuns } = require("./run-fields");
+const { modeName, runField, pageOfRuns } = require("./run-fields");
 
 const MAX_PRIVATE_NAMES = 10;
 
@@ -46,17 +47,17 @@ function buildRecentLoading(state, count, { EmbedBuilder, UI }) {
 }
 
 /**
- * @param {object} state session in the recent stage: `recent` from the recent service, and `runPage`
+ * @param {object} state session in the recent stage: `recent` from the recent service, `runPage` and `bracketed`
  * @param {{ EmbedBuilder: Function, UI: object }} builders
  * @returns {object} message payload
  */
 function buildRecentView(state, { EmbedBuilder, UI }) {
-  const { recent, lang } = state;
+  const { recent, bracketed, lang } = state;
   const { runs, pages, footer } = pageOfRuns(recent.entries, state.runPage, lang);
   const description = [!runs.length && t("raid-log.recent.empty", lang), coverageLine(recent, lang)].filter(Boolean).join("\n");
-  const card = recentCard(EmbedBuilder, UI, lang, description).addFields(runs.map(run => runField(run, lang, true)));
+  const card = recentCard(EmbedBuilder, UI, lang, description).addFields(runs.map(run => runField(run, state, true)));
   if (runs.length) card.setFooter(footer);
-  return cardMessage(card, [buildPageRow(state, pages)]);
+  return cardMessage(card, [buildPageRow(state, pages, hasDealerLogs(recent.entries) ? modeName(bracketed) : null)]);
 }
 
 module.exports = { buildRecentLoading, buildRecentView };

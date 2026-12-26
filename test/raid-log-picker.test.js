@@ -8,7 +8,8 @@ const { createRaidInteractionRouter } = require("../bot/app/interaction-router-r
 const { RaidLogError } = require("../bot/services/raid-log/errors");
 const { getClassEmoji } = require("../bot/models/Class");
 const { parseCustomEmoji } = require("../bot/utils/discord/emoji");
-const { fixture, card, eventCount, noticeText, withClassIcons } = require("./helpers/raid-log-fixture");
+const { fixture, card, eventCount, noticeText, lastNotice, withClassIcons, withEmojis } = require("./helpers/raid-log-fixture");
+const { ARTIST_EMOJI_MAP } = require("../bot/models/ArtistEmoji");
 const { silentLog } = require("./helpers/silent-log");
 
 const accounts = [
@@ -53,10 +54,56 @@ test("roster card lists saved characters with class icon, roster and item level 
     assert.deepEqual(choices[0].emoji, parseCustomEmoji(getClassEmoji("Wardancer")));
     assert.equal(choices[1].emoji, undefined);
     assert.equal(controls(f)[1].placeholder, { vi: "Chọn nhân vật trong roster", en: "Choose a roster character", jp: "ロスターのキャラクターを選択" }[lang]);
-    assert.deepEqual(card(f).fields.map(field => field.name.split(" ")[0]), ["🔎", "👤", "🕘"]);
-    assert.match(card(f).fields[1].value, /2/);
     assert.doesNotMatch(JSON.stringify(f.payload), /raid-log\.|\{\w+\}/);
   }
+});
+
+test("the opening card shows Artist and each roster as its class icons, highest item level first", async t => {
+  withClassIcons(t, { Bard: "<:bard:1>", Wardancer: "<:wardancer:2>", Artist: "<:artist:3>" });
+  withEmojis(t, ARTIST_EMOJI_MAP, { note: "<:note_a1b2c3:444444444444444444>" });
+  const saved = [
+    { accountName: "Main", characters: [
+      { name: "Low", class: "Bard", itemLevel: 1700 }, { name: "Top", class: "Wardancer", itemLevel: 1775 }, { name: "Odd", class: "Unknown", itemLevel: 1710 },
+    ] },
+    { accountName: "Alts", characters: [{ name: "Solo", class: "Artist", itemLevel: 1640 }] },
+  ];
+  const expected = {
+    vi: ["Cậu muốn xem log của ai nào?\n-# 4 nhân vật trong 2 roster", "-# cao nhất Top · 1775"],
+    en: ["Whose logs would you like to see?\n-# Saved characters: 4 · rosters: 2", "-# highest Top · 1775"],
+    jp: ["どなたのログをご覧になりますの？\n-# ロスター 2 つ、4 人", "-# 最高 Top · 1775"],
+  };
+  for (const lang of ["vi", "en", "jp"]) {
+    const f = fixture({ lang, accounts: saved }); await f.open();
+    const { description, fields, thumbnail } = card(f);
+    assert.equal(thumbnail.url, "https://cdn.discordapp.com/emojis/444444444444444444.png");
+    assert.equal(description, expected[lang][0]);
+    assert.deepEqual(fields.map(({ name }) => name), ["👤 Main", "👤 Alts"]);
+    assert.deepEqual(fields[0].value.split("\n"), ["<:wardancer:2> <:bard:1>", expected[lang][1]]);
+    assert.deepEqual(controls(f)[1].options.map(option => option.label), ["Low", "Top", "Odd", "Solo"], "the menu keeps the saved order");
+    assert.doesNotMatch(JSON.stringify(f.payload), /raid-log\.|\{\w+\}/);
+  }
+});
+
+test("the opening card stays inside Discord's limits with full rosters and says what it left out", async t => {
+  withClassIcons(t, { "Shadow Hunter": `<:${"x".repeat(26)}:12345678901234567890>` });
+  const accounts20 = Array.from({ length: 8 }, (_, r) => ({ accountName: `Roster number ${r} of eight`, characters: Array.from({ length: 20 }, (__, i) => ({ name: `Abcdefghijklmn${i}`, class: "Shadow Hunter", itemLevel: 1700 + i })) }));
+  for (const lang of ["vi", "en", "jp"]) {
+    const f = fixture({ lang, accounts: accounts20 }); await f.open();
+    const { title, description, footer, fields } = card(f);
+    assert.equal(fields.length, 5);
+    assert.deepEqual(description.match(/\d+/g).sort(), ["160", "3", "8"], "characters, rosters left to the menu, rosters");
+    assert.match(fields[0].value, /> \+2\n-# .*Abcdefghijklmn19 · 1719$/);
+    const total = [title, description, footer.text, ...fields.flatMap(({ name, value }) => [name, value])].join("").length;
+    assert.ok(total <= 6000, `${lang}: ${total}`);
+  }
+});
+
+test("without class or Artist icons the opening card still names each roster", async () => {
+  const f = fixture({ accounts }); await f.open();
+  assert.equal(card(f).thumbnail, undefined);
+  assert.deepEqual(card(f).fields.map(({ name, value }) => [name, value]), [
+    ["👤 Main roster", "-# cao nhất Qiylyn · 1760"], ["👤 Second roster", "-# cao nhất Altchar · 1700"],
+  ]);
 });
 
 test("production loader queries only the invoking Discord ID and reuses that document for language", async () => {
@@ -208,7 +255,10 @@ test("picking a saved character shows it in the menu and locks the card until th
   const pending = f.click(f.owner("character", "1"));
   await entered;
   const waiting = flat(f.payload.components);
-  assert.match(f.payload.content, /⏳.*Đã nhận yêu cầu/);
+  assert.equal(f.payload.content, null, "nothing is pushed in above the card");
+  assert.equal(card(f).title, "📜 Tra log");
+  assert.equal(card(f).description, "⏳ Tớ đang lấy log của **Altchar**…\n-# Bảng tự cập nhật khi xong");
+  assert.equal(card(f).fields, undefined);
   assert.deepEqual(waiting.map(c => c.custom_id), pickerControls.map(c => c.custom_id));
   assert.ok(waiting.every(c => c.disabled), "search, recent logs and the roster menu are locked");
   const menu = waiting.find(c => c.custom_id.endsWith(":character"));
@@ -220,10 +270,31 @@ test("picking a saved character shows it in the menu and locks the card until th
 
   // A failed open puts the picker back as it was: live, with its placeholder.
   const g = fixture({ accounts }); await g.open();
-  const before = g.payload.components;
+  const before = { components: g.payload.components, card: card(g) };
   g.openFailure = new RaidLogError("timeout");
   await g.click(g.owner("character", "0"));
   assert.equal(g.payload.content, null);
-  assert.deepEqual(g.payload.components, before);
+  assert.deepEqual(g.payload.components, before.components);
+  assert.deepEqual(card(g), before.card);
   assert.ok(flat(g.payload.components).every(c => !c.disabled));
+});
+
+test("the search box names the character it is loading, and a name that cannot be one never reaches the card", async () => {
+  const f = fixture({ accounts }); await f.open(); await f.click(f.owner("search"));
+  let release, enter;
+  const entered = new Promise(resolve => { enter = resolve; });
+  f.beforeOpen = () => new Promise(resolve => { release = resolve; enter(); });
+  const pending = f.click(f.owner("submit", "  Qiylyn "));
+  await entered;
+  assert.match(card(f).description, /^⏳ Tớ đang lấy log của \*\*Qiylyn\*\*…/);
+  release();
+  await pending;
+  assert.ok(listed(f));
+
+  const g = fixture({ accounts }); await g.open(); await g.click(g.owner("search"));
+  const before = JSON.stringify(g.payload); g.events.length = 0;
+  await g.click(g.owner("submit", "[x](https://evil.example)"));
+  assert.deepEqual(g.events.map(([event]) => event), ["reply"], "refused before the card changes");
+  assert.match(lastNotice(g), /chưa hợp lệ/);
+  assert.equal(JSON.stringify(g.payload), before);
 });

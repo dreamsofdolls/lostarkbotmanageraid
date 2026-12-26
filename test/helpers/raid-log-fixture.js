@@ -109,7 +109,8 @@ function fixture({ lang = "vi", accounts = [], logs = DEFAULT_LOGS, profile = { 
   };
 }
 const control = (f, action) => f.payload.components.flatMap(row => row.toJSON().components).find(c => c.custom_id.endsWith(`:${action}`));
-const card = f => f.payload.embeds[0].toJSON();
+// The embed as Discord receives it.
+const card = f => JSON.parse(JSON.stringify(f.payload.embeds[0]));
 // The ids of the logs the card links, top to bottom.
 const linkedLogs = f => [...JSON.stringify(card(f).fields || []).matchAll(/bible\/logs\/([A-Za-z0-9_-]+)/g)].map(match => match[1]);
 // How often the fake catalog or service was asked for `name`.
