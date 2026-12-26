@@ -59,7 +59,7 @@ export function normalizeText(value) {
  * @param {unknown} value
  * @returns {number | null}
  */
-export function parseNonNegativeInt(value) {
+function parseNonNegativeInt(value) {
   const num = Number(value);
   return Number.isSafeInteger(num) && num >= 0 ? num : null;
 }
