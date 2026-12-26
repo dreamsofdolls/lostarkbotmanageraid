@@ -60,8 +60,7 @@ export function normalizeText(value) {
  * @returns {number | null}
  */
 function parseNonNegativeInt(value) {
-  const num = Number(value);
-  return Number.isSafeInteger(num) && num >= 0 ? num : null;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 /**
@@ -102,9 +101,9 @@ function clampWithinTolerance(rawDmg, denom) {
  */
 function sumSpecialSkillDamage(skills) {
   if (!skills || typeof skills !== "object") return null;
-  const isPlainObject = Object.prototype.toString.call(skills) === "[object Object]";
-  if (!Array.isArray(skills) && !isPlainObject) return null;
-  const entries = Array.isArray(skills) ? skills : Object.values(skills);
+  const isArray = Array.isArray(skills);
+  if (!isArray && Object.prototype.toString.call(skills) !== "[object Object]") return null;
+  const entries = isArray ? skills : Object.values(skills);
 
   let total = 0;
   for (const skill of entries) {
@@ -125,8 +124,7 @@ function sumSpecialSkillDamage(skills) {
 }
 
 function extractBardZFromDamageStats(damageStats, denom) {
-  if (!Number.isSafeInteger(denom) || denom <= 0) return null;
-  const buffedBy = damageStats?.buffedBy;
+  const buffedBy = damageStats.buffedBy;
   if (!buffedBy || typeof buffedBy !== "object") return null;
 
   const readGroup = (ids) => {

@@ -108,10 +108,6 @@ function validatePublicSupportName(rawName) {
   return VALID_SUPPORT_NAME_RE.test(normalized) ? normalized : "";
 }
 
-function buildDpsRowFromEntity(entity, { includeBardZ }) {
-  return buildDpsRowFromDamageStats(entity?.damageStats, entity?.skills, { includeBardZ });
-}
-
 function parseLogTimestampMs(rawTimestamp) {
   if (rawTimestamp instanceof Date) {
     const ms = rawTimestamp.getTime();
@@ -163,7 +159,7 @@ function extractCandidateFromParty(
   if (!supportName) return null;
 
   const includeBardZ = canonicalClass === "Bard";
-  const dpsRows = dpsEntities.map((dps) => buildDpsRowFromEntity(dps, { includeBardZ }));
+  const dpsRows = dpsEntities.map((dps) => buildDpsRowFromDamageStats(dps?.damageStats, dps?.skills, { includeBardZ }));
   if (dpsRows.some((row) => row === null)) return null;
 
   const supportDeaths = countSupportDeaths(playerDeathRows, supportName);

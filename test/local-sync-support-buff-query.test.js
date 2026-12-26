@@ -5,7 +5,6 @@ const BASE_ENTITY_COLS = Object.freeze([
   "encounter_id", "name", "class", "spec", "entity_type", "is_dead",
   "dps", "damage_stats", "skills",
 ]);
-const BARD_ENTITY_COLS = BASE_ENTITY_COLS;
 const DEFAULT_SCHEMA_COLS = Object.freeze({
   encounter: ["id", "misc"],
   encounter_preview: ["id", "current_boss", "fight_start", "difficulty", "cleared"],
@@ -29,7 +28,6 @@ function createSqliteStub({
   previews = [],
   encounters = [],
   entities = [],
-  damageStats = [],
   entityBlobs = [],
   onSql = null,
 } = {}) {
@@ -38,15 +36,12 @@ function createSqliteStub({
     ["encounter", encounterCols],
     ["encounter_preview", previewCols],
   ]);
-  const resolvedBlobs = entityBlobs.length > 0
-    ? entityBlobs
-    : damageStats.map(([encId, name, dsBlob, skillsBlob = "{}"]) => [encId, name, dsBlob, skillsBlob]);
-  const deathOnlyRows = resolvedBlobs.map(([encId, name, dsBlob]) => [encId, name, dsBlob]);
+  const deathOnlyRows = entityBlobs.map(([encId, name, dsBlob]) => [encId, name, dsBlob]);
   // Ordered routes: blob queries target "entity" too, so match them before generic entity rows.
   const queryRoutes = [
     { match: (sql) => sql.includes('FROM "encounter_preview"'), rows: previews },
     { match: (sql) => sql.includes('FROM "encounter" WHERE "id" IN'), rows: encounters },
-    { match: (sql) => sql.includes('FROM "entity"') && sql.includes('"damage_stats"') && sql.includes('"skills"'), rows: resolvedBlobs },
+    { match: (sql) => sql.includes('FROM "entity"') && sql.includes('"damage_stats"') && sql.includes('"skills"'), rows: entityBlobs },
     { match: (sql) => sql.includes('FROM "entity"') && sql.includes('"damage_stats"'), rows: deathOnlyRows },
     { match: (sql) => sql.includes('FROM "entity"'), rows: entities },
   ];
@@ -106,13 +101,13 @@ test("extractSupportCandidatesFromEncounter handles DPS Paladin beside a real su
     miscJson,
     entities: [
       { name: "SupValk", className: "Valkyrie", spec: "Liberator", dps: 10_000_000 },
-      { name: "DpsPally", className: "Paladin", spec: "Judgment", dps: 120_000_000, damageStats: { damageDealt: 10_000, hyperAwakeningDamage: 0, debuffedBySupport: 9_873, buffedBySupport: 9_698, buffedByIdentity: 7_900 }, skills: {} },
-      { name: "DpsOne", className: "Deathblade", spec: "Surge", dps: 115_000_000, damageStats: { damageDealt: 10_000, hyperAwakeningDamage: 0, debuffedBySupport: 9_899, buffedBySupport: 9_737, buffedByIdentity: 8_094 }, skills: {} },
-      { name: "DpsTwo", className: "Breaker", spec: "Asura", dps: 110_000_000, damageStats: { damageDealt: 10_000, hyperAwakeningDamage: 0, debuffedBySupport: 9_801, buffedBySupport: 9_713, buffedByIdentity: 8_551 }, skills: {} },
+      { name: "DpsPally", className: "Paladin", spec: "Judgment", dps: 120_000_000 },
+      { name: "DpsOne", className: "Deathblade", spec: "Surge", dps: 115_000_000 },
+      { name: "DpsTwo", className: "Breaker", spec: "Asura", dps: 110_000_000 },
       { name: "SupPally", className: "Paladin", spec: "Blessed Aura", dps: 9_000_000 },
-      { name: "MysteryBard", className: "Bard", spec: "Unknown", dps: 90_000_000, damageStats: { damageDealt: 10_000, hyperAwakeningDamage: 0, debuffedBySupport: 9_500, buffedBySupport: 9_500, buffedByIdentity: 7_500 }, skills: {} },
-      { name: "DpsThree", className: "Sorceress", spec: "Igniter", dps: 95_000_000, damageStats: { damageDealt: 10_000, hyperAwakeningDamage: 0, debuffedBySupport: 9_500, buffedBySupport: 9_500, buffedByIdentity: 7_500 }, skills: {} },
-      { name: "DpsFour", className: "Soulfist", spec: "Energy Overflow", dps: 92_000_000, damageStats: { damageDealt: 10_000, hyperAwakeningDamage: 0, debuffedBySupport: 9_500, buffedBySupport: 9_500, buffedByIdentity: 7_500 }, skills: {} },
+      { name: "MysteryBard", className: "Bard", spec: "Unknown", dps: 90_000_000 },
+      { name: "DpsThree", className: "Sorceress", spec: "Igniter", dps: 95_000_000 },
+      { name: "DpsFour", className: "Soulfist", spec: "Energy Overflow", dps: 92_000_000 },
     ],
   });
 
@@ -122,13 +117,7 @@ test("extractSupportCandidatesFromEncounter handles DPS Paladin beside a real su
     className: "Valkyrie",
     spec: "Liberator",
   });
-  assert.equal(candidates[0].dpsRows.length, 3);
-  assert.deepEqual(candidates[0].dpsRows[0], {
-    totalDmg: 10_000,
-    brandDmg: 9_873,
-    buffAtkDmg: 9_698,
-    identityDmg: 7_900,
-  });
+  assert.deepEqual(candidates[0]._dpsRawNames, ["DpsPally", "DpsOne", "DpsTwo"]);
 });
 
 test("querySupportBuffCandidates skips databases missing damage_stats/skills and extracts eligible Hard/NM encounters", async () => {
@@ -258,7 +247,6 @@ test("querySupportBuffCandidates decompresses gzipped damage_stats and skills fo
   };
 
   const sqlite = createSqliteStub({
-    entityCols: BARD_ENTITY_COLS,
     previews: [[22343, "Kazeros", "Hard", 2000]],
     encounters: [[22343, JSON.stringify({ partyInfo: { 0: ["Melody", "D1", "D2", "D3"] } })]],
     entityBlobs: Object.entries(damageStatsByChar).map(([name, blob]) => [22343, name, blob, gzipSkills]),
@@ -332,7 +320,6 @@ test("querySupportBuffCandidates counts Belgardin Normal, and drops Act 4 Hard a
 
 test("Local Reader (Phase 1) and public extractor (Phase 2) agree on raid modes, support specs, and Bard Z1/Z2 overflow bounds", async () => {
   const {
-    extractSupportCandidatesFromEncounter,
     querySupportBuffCandidates,
   } = await import("../web/js/sync/support-buff-query.js");
   const {
@@ -355,19 +342,24 @@ test("Local Reader (Phase 1) and public extractor (Phase 2) agree on raid modes,
   ];
 
   for (const rc of raidCases) {
-    const localOut = extractSupportCandidatesFromEncounter({
-      encounterId: 1,
-      raidKey: rc.raidKey,
-      difficulty: rc.difficulty.toLowerCase(),
-      gate: "G1",
-      clearedAtMs: 1_765_000_000_000,
-      miscJson: JSON.stringify({ partyInfo: { 0: ["Aurelia", "D1", "D2", "D3"] } }),
+    const localSqlite = createSqliteStub({
+      previews: [[1, rc.boss, rc.difficulty, 2000]],
+      encounters: [[1, JSON.stringify({ partyInfo: { 0: ["Aurelia", "D1", "D2", "D3"] } })]],
       entities: [
-        { name: "Aurelia", className: "Paladin", spec: "Blessed Aura", dps: 10 },
-        { name: "D1", className: "Slayer", spec: "Punisher", dps: 100, damageStats: { damageDealt: 1000, hyperAwakeningDamage: 0, debuffedBySupport: 980, buffedBySupport: 960, buffedByIdentity: 800 }, skills: {} },
-        { name: "D2", className: "Breaker", spec: "Asura", dps: 100, damageStats: { damageDealt: 1000, hyperAwakeningDamage: 0, debuffedBySupport: 980, buffedBySupport: 960, buffedByIdentity: 800 }, skills: {} },
-        { name: "D3", className: "Souleater", spec: "Night's Edge", dps: 100, damageStats: { damageDealt: 1000, hyperAwakeningDamage: 0, debuffedBySupport: 980, buffedBySupport: 960, buffedByIdentity: 800 }, skills: {} },
+        [1, "Aurelia", "Paladin", "Blessed Aura", 10, 0],
+        [1, "D1", "Slayer", "Punisher", 100, 0],
+        [1, "D2", "Breaker", "Asura", 100, 0],
+        [1, "D3", "Souleater", "Night's Edge", 100, 0],
       ],
+      entityBlobs: [
+        [1, "D1", makeDefaultDamageStats(), "{}"],
+        [1, "D2", makeDefaultDamageStats(), "{}"],
+        [1, "D3", makeDefaultDamageStats(), "{}"],
+      ],
+    });
+    const localRes = await querySupportBuffCandidates(localSqlite, 1, {
+      currentWeekStartMs: 1000,
+      resolveRaidGate: () => ({ raidKey: rc.raidKey, difficulty: rc.difficulty.toLowerCase(), gate: "G1" }),
     });
     const pubOut = extractPublicSupportCandidates({
       isBus: false,
@@ -388,8 +380,11 @@ test("Local Reader (Phase 1) and public extractor (Phase 2) agree on raid modes,
       encounterId: "enc1",
       resolveRaidGate: () => ({ raidKey: rc.raidKey, gate: "G1" }),
     });
-    assert.equal(localOut.length === 1, rc.expected, `local ${rc.raidKey}::${rc.difficulty}`);
+    assert.equal(localRes.candidates.length === 1, rc.expected, `local ${rc.raidKey}::${rc.difficulty}`);
     assert.equal(pubOut.eligible && pubOut.candidates.length === 1, rc.expected, `public ${rc.raidKey}::${rc.difficulty}`);
+    if (rc.expected) {
+      assert.deepEqual(localRes.candidates[0].dpsRows, pubOut.candidates[0].dpsRows);
+    }
   }
 
   // Overflowed Bard Z1 sum (b1 + b2 + b3 > effectiveDenom) is rejected by BOTH Phase 1 and Phase 2.
@@ -424,7 +419,6 @@ test("Local Reader (Phase 1) and public extractor (Phase 2) agree on raid modes,
 
   const overflowJson = JSON.stringify(overflowDamageStats);
   const sqliteOverflow = createSqliteStub({
-    entityCols: BARD_ENTITY_COLS,
     previews: [[40001, "KazerosBoss", "Hard", 2000]],
     encounters: [[40001, JSON.stringify({ partyInfo: { 0: ["BardSup", "D1", "D2", "D3"] } })]],
     entityBlobs: [
@@ -463,7 +457,6 @@ test("candidate blob query filters SQL by DPS names only, escapes quotes, and st
   });
 
   const sqlite = createSqliteStub({
-    entityCols: BARD_ENTITY_COLS,
     previews: [[50001, "Kazeros", "Hard", 2000]],
     encounters: [[50001, JSON.stringify({
       partyInfo: {
@@ -674,13 +667,17 @@ test("Local Reader matches Bible special-damage denominator for Paladin clears a
   assert.equal(localRes.candidates[0].dpsRows[0].totalDmg, 183_904_709_059);
   assert.equal(((localRes.candidates[0].dpsRows[0].buffAtkDmg / localRes.candidates[0].dpsRows[0].totalDmg) * 100).toFixed(1), "97.2");
 
-  // Corrupt gzip, SQL NULL, and malformed negative special damage must all fail closed.
-  const badBlobs = [
-    ["null skills blob", null],
-    ["corrupt gzip skills blob", new Uint8Array([0x1f, 0x8b, 0x00, 0xff])],
-    ["malformed negative special totalDamage", JSON.stringify({ 1: { totalDamage: -10, special: true } })],
+  // Corrupt gzip, SQL NULL, malformed special damage, and null/string/bool buff values must all fail closed.
+  const badCases = [
+    ["null skills blob", gzStats, null],
+    ["corrupt gzip skills blob", gzStats, new Uint8Array([0x1f, 0x8b, 0x00, 0xff])],
+    ["malformed negative special totalDamage", gzStats, JSON.stringify({ 1: { totalDamage: -10, special: true } })],
+    ["null special totalDamage", gzStats, JSON.stringify({ 1: { totalDamage: null, special: true } })],
+    ["null debuffedBySupport", makeDefaultDamageStats({ debuffedBySupport: null }), "{}"],
+    ["empty string buffedBySupport", makeDefaultDamageStats({ buffedBySupport: "" }), "{}"],
+    ["boolean buffedByIdentity", makeDefaultDamageStats({ buffedByIdentity: false }), "{}"],
   ];
-  for (const [label, badSkillsBlob] of badBlobs) {
+  for (const [label, badStatsBlob, badSkillsBlob] of badCases) {
     const badSqlite = createSqliteStub({
       previews: [[60002, "Abyss Lord Kazeros", "Hard", 2000]],
       encounters: [[60002, JSON.stringify({ partyInfo: { 0: ["SupPal", "D1", "D2", "D3"] } })]],
@@ -691,7 +688,7 @@ test("Local Reader matches Bible special-damage denominator for Paladin clears a
         [60002, "D3", "Gunslinger", "Time to Hunt", 120_000_000, 0],
       ],
       entityBlobs: [
-        [60002, "D1", gzStats, badSkillsBlob],
+        [60002, "D1", badStatsBlob, badSkillsBlob],
         [60002, "D2", gzStats, gzSkills],
         [60002, "D3", gzStats, gzSkills],
       ],

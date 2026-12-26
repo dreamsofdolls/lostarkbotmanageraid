@@ -154,9 +154,54 @@ function parsePartyLists(miscJson) {
   return Object.values(partyInfo).filter(Array.isArray);
 }
 
+function extractCandidateFromParty(memberNames, entityByName, meta) {
+  if (memberNames.length !== 4) return null;
+  const uniqueKeys = new Set();
+  const members = [];
+  for (const rawName of memberNames) {
+    const key = normalizeText(rawName);
+    const entity = key && !uniqueKeys.has(key) ? entityByName.get(key) : null;
+    if (!entity) return null;
+    uniqueKeys.add(key);
+    members.push(entity);
+  }
+
+  const supports = [];
+  const dpsMembers = [];
+  for (const member of members) {
+    const classified = classifyPartyMemberRole(member.className, member.spec);
+    if (classified.role === "ambiguous") return null;
+    if (classified.role === "support") {
+      supports.push({ member, canonicalClass: classified.canonicalClass });
+    } else {
+      dpsMembers.push(member);
+    }
+  }
+  if (supports.length !== 1 || dpsMembers.length !== 3) return null;
+
+  const supportName = String(supports[0].member.name || "").trim();
+  if (!supportName || ANONYMOUS_NAME_RE.test(supportName)) return null;
+
+  if (dpsMembers.some((member) => !Number.isFinite(Number(member.dps)) || Number(member.dps) <= 0)) {
+    return null;
+  }
+
+  return {
+    ...meta,
+    support: {
+      name: supportName,
+      className: supports[0].canonicalClass,
+      spec: String(supports[0].member.spec || "").trim(),
+    },
+    dpsRows: [],
+    _dpsRawNames: dpsMembers.map((member) => String(member.name || "")),
+  };
+}
+
 /**
- * Extract qualifying support candidates from one cleared encounter's
- * encounter.misc JSON and entity player rows.
+ * Extract qualifying 4-player support parties from one cleared encounter's
+ * encounter.misc JSON and entity player metadata rows. Buff rows are filled
+ * in the second pass from each candidate DPS's damage_stats + skills blobs.
  * @param {{
  *   encounterId: number | string,
  *   raidKey: string,
@@ -170,14 +215,11 @@ function parsePartyLists(miscJson) {
  *     spec: string,
  *     isDead?: number | boolean,
  *     dps: number,
- *     damageStats?: object,
- *     skills?: Record<string, object> | object[],
  *   }>
  * }} encounter
- * @param {{ deferBuffStats?: boolean }} [options]
  * @returns {Array<object>}
  */
-export function extractSupportCandidatesFromEncounter(encounter, { deferBuffStats = false } = {}) {
+export function extractSupportCandidatesFromEncounter(encounter) {
   const raidKey = normalizeText(encounter?.raidKey);
   const difficulty = normalizeText(encounter?.difficulty);
   const gate = String(encounter?.gate || "").trim().toUpperCase();
@@ -192,90 +234,16 @@ export function extractSupportCandidatesFromEncounter(encounter, { deferBuffStat
     if (key && !entityByName.has(key)) entityByName.set(key, row);
   }
 
-  const candidates = [];
-  for (const memberNames of parties) {
-    if (memberNames.length !== 4) continue;
-    const uniqueKeys = new Set();
-    const members = [];
-    let complete = true;
-    for (const rawName of memberNames) {
-      const key = normalizeText(rawName);
-      if (!key || uniqueKeys.has(key)) {
-        complete = false;
-        break;
-      }
-      const entity = entityByName.get(key);
-      if (!entity) {
-        complete = false;
-        break;
-      }
-      uniqueKeys.add(key);
-      members.push(entity);
-    }
-    if (!complete) continue;
-
-    const supports = [];
-    const dpsMembers = [];
-    let hasAmbiguous = false;
-    for (const member of members) {
-      const classified = classifyPartyMemberRole(member.className, member.spec);
-      if (classified.role === "ambiguous") {
-        hasAmbiguous = true;
-        break;
-      }
-      if (classified.role === "support") {
-        supports.push({ member, canonicalClass: classified.canonicalClass });
-      } else {
-        dpsMembers.push(member);
-      }
-    }
-    if (hasAmbiguous || supports.length !== 1 || dpsMembers.length !== 3) continue;
-
-    const supportName = String(supports[0].member.name || "").trim();
-    if (!supportName || ANONYMOUS_NAME_RE.test(supportName)) continue;
-
-    const includeBardZ = supports[0].canonicalClass === "Bard";
-    const dpsRows = [];
-    let validDps = true;
-    for (const dpsMember of dpsMembers) {
-      const dps = Number(dpsMember.dps);
-      if (!Number.isFinite(dps) || dps <= 0) {
-        validDps = false;
-        break;
-      }
-      if (!deferBuffStats) {
-        const row = buildDpsRowFromDamageStats(dpsMember.damageStats, dpsMember.skills, { includeBardZ });
-        if (!row) {
-          validDps = false;
-          break;
-        }
-        dpsRows.push(row);
-      }
-    }
-    if (!validDps) continue;
-
-    candidates.push({
-      encounterId: encounter.encounterId,
-      raidKey,
-      difficulty,
-      gate,
-      clearedAtMs: Number(encounter.clearedAtMs) || 0,
-      support: {
-        name: supportName,
-        className: supports[0].canonicalClass,
-        spec: String(supports[0].member.spec || "").trim(),
-      },
-      dpsRows,
-      ...(deferBuffStats
-        ? {
-            _dpsNames: dpsMembers.map((member) => normalizeText(member.name)),
-            _dpsRawNames: dpsMembers.map((member) => String(member.name || "")),
-          }
-        : {}),
-    });
-  }
-
-  return candidates;
+  const meta = {
+    encounterId: encounter.encounterId,
+    raidKey,
+    difficulty,
+    gate,
+    clearedAtMs: Number(encounter.clearedAtMs) || 0,
+  };
+  return parties
+    .map((memberNames) => extractCandidateFromParty(memberNames, entityByName, meta))
+    .filter(Boolean);
 }
 
 async function decodeJsonBlob(raw) {
@@ -305,26 +273,25 @@ async function decodeJsonBlob(raw) {
   }
 }
 
-function addPlayerLookup(keysByEnc, rawNamesByEnc, encId, rawName) {
+function addPlayerLookup(playersByEnc, encId, rawName) {
   const key = normalizeText(rawName);
   if (!key) return;
-  if (!keysByEnc.has(encId)) {
-    keysByEnc.set(encId, new Set());
-    rawNamesByEnc.set(encId, new Set());
+  let names = playersByEnc.get(encId);
+  if (!names) {
+    names = new Map();
+    playersByEnc.set(encId, names);
   }
-  keysByEnc.get(encId).add(key);
-  rawNamesByEnc.get(encId).add(String(rawName));
+  names.set(key, String(rawName));
 }
 
-async function fetchEntityBlobsByEncounter(sqlite3, db, keysByEnc, rawNamesByEnc, { includeSkills, onRow }) {
-  const encIds = [...keysByEnc.keys()];
+async function fetchEntityBlobsByEncounter(sqlite3, db, playersByEnc, { includeSkills, onRow }) {
   const selectCols = includeSkills
     ? '"encounter_id", "name", "damage_stats", "skills"'
     : '"encounter_id", "name", "damage_stats"';
-  for (const batch of chunkIds(encIds)) {
+  for (const batch of chunkIds([...playersByEnc.keys()])) {
     const batchRawNames = new Set();
     for (const encId of batch) {
-      for (const rawName of rawNamesByEnc.get(encId) || []) {
+      for (const rawName of playersByEnc.get(encId).values()) {
         batchRawNames.add(rawName);
       }
     }
@@ -342,11 +309,47 @@ async function fetchEntityBlobsByEncounter(sqlite3, db, keysByEnc, rawNamesByEnc
       (row) => {
         const encId = Number(row[0]);
         const nameKey = normalizeText(row[1]);
-        if (!keysByEnc.get(encId)?.has(nameKey)) return;
+        if (!playersByEnc.get(encId)?.has(nameKey)) return;
         onRow(encId, nameKey, row);
       },
     );
   }
+}
+
+function collectDeadSupportEncIds(candidates, entitiesById) {
+  const deadEncIds = new Set();
+  for (const candidate of candidates) {
+    const supportKey = normalizeText(candidate.support.name);
+    const supportEntity = entitiesById.get(candidate.encounterId).find(
+      (entity) => normalizeText(entity.name) === supportKey,
+    );
+    if (supportEntity?.isDead) deadEncIds.add(candidate.encounterId);
+  }
+  return deadEncIds;
+}
+
+async function fetchRemainingDeathDamageStats(
+  sqlite3,
+  db,
+  deadSupportEncIds,
+  entitiesById,
+  dpsPlayersByEnc,
+  rawDamageStatsByKey,
+) {
+  const deathPlayersByEnc = new Map();
+  for (const encId of deadSupportEncIds) {
+    const alreadyQueried = dpsPlayersByEnc.get(encId);
+    for (const entity of entitiesById.get(encId)) {
+      if (alreadyQueried?.has(normalizeText(entity.name))) continue;
+      addPlayerLookup(deathPlayersByEnc, encId, entity.name);
+    }
+  }
+  await fetchEntityBlobsByEncounter(sqlite3, db, deathPlayersByEnc, {
+    includeSkills: false,
+    onRow: (encId, nameKey, row) => {
+      rawDamageStatsByKey.set(`${encId}::${nameKey}`, row[2]);
+    },
+  });
 }
 
 async function enrichCandidatesWithEntityBlobs(
@@ -356,20 +359,17 @@ async function enrichCandidatesWithEntityBlobs(
   entitiesById,
   { hasIsDead },
 ) {
-  if (candidates.length === 0) return [];
-
   // Query 1: fetch damage_stats + skills ONLY for candidate DPS rows.
-  const dpsKeysByEnc = new Map();
-  const dpsRawNamesByEnc = new Map();
+  const dpsPlayersByEnc = new Map();
   for (const candidate of candidates) {
-    for (const rawName of candidate._dpsRawNames || []) {
-      addPlayerLookup(dpsKeysByEnc, dpsRawNamesByEnc, candidate.encounterId, rawName);
+    for (const rawName of candidate._dpsRawNames) {
+      addPlayerLookup(dpsPlayersByEnc, candidate.encounterId, rawName);
     }
   }
 
   const rawDamageStatsByKey = new Map();
   const rawSkillsByKey = new Map();
-  await fetchEntityBlobsByEncounter(sqlite3, db, dpsKeysByEnc, dpsRawNamesByEnc, {
+  await fetchEntityBlobsByEncounter(sqlite3, db, dpsPlayersByEnc, {
     includeSkills: true,
     onRow: (encId, nameKey, row) => {
       const cacheKey = `${encId}::${nameKey}`;
@@ -380,37 +380,20 @@ async function enrichCandidatesWithEntityBlobs(
 
   // Query 2: only for encounters where a candidate support has is_dead = 1,
   // fetch damage_stats (without skills) for the remaining encounter players.
-  const deadSupportEncIds = new Set();
-  if (hasIsDead) {
-    for (const candidate of candidates) {
-      const supportKey = normalizeText(candidate.support?.name);
-      const supportEntity = (entitiesById.get(candidate.encounterId) || []).find(
-        (entity) => normalizeText(entity.name) === supportKey,
-      );
-      if (supportEntity?.isDead) deadSupportEncIds.add(candidate.encounterId);
-    }
-  }
+  const deadSupportEncIds = hasIsDead ? collectDeadSupportEncIds(candidates, entitiesById) : new Set();
   if (deadSupportEncIds.size > 0) {
-    const deathKeysByEnc = new Map();
-    const deathRawNamesByEnc = new Map();
-    for (const encId of deadSupportEncIds) {
-      const alreadyQueried = dpsKeysByEnc.get(encId);
-      for (const entity of entitiesById.get(encId) || []) {
-        const key = normalizeText(entity.name);
-        if (alreadyQueried?.has(key)) continue;
-        addPlayerLookup(deathKeysByEnc, deathRawNamesByEnc, encId, entity.name);
-      }
-    }
-    if (deathKeysByEnc.size > 0) {
-      await fetchEntityBlobsByEncounter(sqlite3, db, deathKeysByEnc, deathRawNamesByEnc, {
-        includeSkills: false,
-        onRow: (encId, nameKey, row) => {
-          rawDamageStatsByKey.set(`${encId}::${nameKey}`, row[2]);
-        },
-      });
-    }
+    await fetchRemainingDeathDamageStats(
+      sqlite3,
+      db,
+      deadSupportEncIds,
+      entitiesById,
+      dpsPlayersByEnc,
+      rawDamageStatsByKey,
+    );
   }
 
+  // Only damage_stats is memoized (shared with death checks); each DPS skills
+  // blob is decoded once and released immediately to keep memory low.
   const decodedDamageStatsCache = new Map();
   async function getDecodedDamageStats(encId, nameKey) {
     const cacheKey = `${encId}::${nameKey}`;
@@ -420,21 +403,10 @@ async function enrichCandidatesWithEntityBlobs(
     return decoded;
   }
 
-  const decodedSkillsCache = new Map();
-  async function getDecodedSkills(encId, nameKey) {
-    const cacheKey = `${encId}::${nameKey}`;
-    if (decodedSkillsCache.has(cacheKey)) return decodedSkillsCache.get(cacheKey);
-    const decoded = await decodeJsonBlob(rawSkillsByKey.get(cacheKey));
-    decodedSkillsCache.set(cacheKey, decoded);
-    return decoded;
-  }
-
   const deathRowsByEnc = new Map();
   async function getEncounterDeathRows(encId) {
-    if (!deadSupportEncIds.has(encId)) return null;
     if (deathRowsByEnc.has(encId)) return deathRowsByEnc.get(encId);
-    const entities = entitiesById.get(encId) || [];
-    const rows = await Promise.all(entities.map(async (entity) => {
+    const rows = await Promise.all(entitiesById.get(encId).map(async (entity) => {
       const decoded = await getDecodedDamageStats(encId, normalizeText(entity.name));
       return {
         name: entity.name,
@@ -448,14 +420,16 @@ async function enrichCandidatesWithEntityBlobs(
 
   const finalCandidates = [];
   for (const candidate of candidates) {
-    const dpsNames = candidate._dpsNames || [];
-    if (dpsNames.length !== 3) continue;
-    const includeBardZ = candidate.support?.className === "Bard";
+    const includeBardZ = candidate.support.className === "Bard";
     const dpsRows = await Promise.all(
-      dpsNames.map(async (nameKey) => {
+      candidate._dpsRawNames.map(async (rawName) => {
+        const nameKey = normalizeText(rawName);
+        const cacheKey = `${candidate.encounterId}::${nameKey}`;
+        const rawSkills = rawSkillsByKey.get(cacheKey);
+        rawSkillsByKey.delete(cacheKey);
         const [damageStats, skills] = await Promise.all([
           getDecodedDamageStats(candidate.encounterId, nameKey),
-          getDecodedSkills(candidate.encounterId, nameKey),
+          decodeJsonBlob(rawSkills),
         ]);
         return buildDpsRowFromDamageStats(damageStats, skills, { includeBardZ });
       }),
@@ -464,12 +438,11 @@ async function enrichCandidatesWithEntityBlobs(
 
     let support = candidate.support;
     if (deadSupportEncIds.has(candidate.encounterId)) {
-      const deathRows = await getEncounterDeathRows(candidate.encounterId);
-      const deaths = countSupportDeaths(deathRows, support?.name);
+      const deaths = countSupportDeaths(await getEncounterDeathRows(candidate.encounterId), support.name);
       if (deaths !== undefined) support = { ...support, deaths };
     }
 
-    const { _dpsNames, _dpsRawNames, ...cleanCandidate } = candidate;
+    const { _dpsRawNames, ...cleanCandidate } = candidate;
     finalCandidates.push({ ...cleanCandidate, support, dpsRows });
   }
   return finalCandidates;
@@ -595,7 +568,7 @@ export async function querySupportBuffCandidates(
       clearedAtMs: encounter.clearedAtMs,
       miscJson: miscById.get(encounter.id) || "",
       entities: entitiesById.get(encounter.id) || [],
-    }, { deferBuffStats: true });
+    });
     candidates.push(...extracted);
   }
 
