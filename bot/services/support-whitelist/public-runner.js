@@ -126,15 +126,7 @@ function createPublicSupportWhitelistRunner(deps) {
     if (cachedConfig !== null && now < cachedConfigUntil) {
       return cachedConfig;
     }
-    let status = null;
-    if (typeof forwarder.fetchConfigStatus === "function") {
-      status = await forwarder.fetchConfigStatus();
-    } else {
-      const enabled = await forwarder.fetchConfigEnabled();
-      if (enabled !== null) {
-        status = { enabled, whitelistEnabled: enabled, blacklistEnabled: false };
-      }
-    }
+    const status = await forwarder.fetchConfigStatus();
     if (status === null) {
       return { enabled: false, whitelistEnabled: false, blacklistEnabled: false };
     }
@@ -155,6 +147,7 @@ function createPublicSupportWhitelistRunner(deps) {
       fetched = null,
       forwarded = 0,
       proposed = 0,
+      blacklistProposed = null,
       allGuildMembers = 0,
       skippedGuildMembers = 0,
       noCandidates = 0,
@@ -172,7 +165,10 @@ function createPublicSupportWhitelistRunner(deps) {
       parts.push(
         `fetched=${fetched}`,
         `forwarded=${forwarded}`,
-        `proposed=${proposed}`,
+        `proposed=${proposed}`
+      );
+      if (blacklistProposed !== null) parts.push(`blacklistProposed=${blacklistProposed}`);
+      parts.push(
         `allGuildMembers=${allGuildMembers}`,
         `skippedGuildMembers=${skippedGuildMembers}`,
         `noCandidates=${noCandidates}`
@@ -251,6 +247,9 @@ function createPublicSupportWhitelistRunner(deps) {
     const totalProposed = Number.isInteger(forwarded.totalProposedCount)
       ? forwarded.totalProposedCount
       : passProposed + Number(forwarded.nearProposedCount || 0);
+    const blacklistProposed = !isHistorical && Number.isInteger(forwarded.blacklistProposedCount)
+      ? forwarded.blacklistProposedCount
+      : 0;
 
     let proposed = 0;
     if (!isHistorical) {
@@ -267,11 +266,16 @@ function createPublicSupportWhitelistRunner(deps) {
       await stateStore.markEncounterSeen(encounterId, "forwarded");
     }
 
-    if (proposed === 0 && results.length > 0 && results.every((entry) => FAILED_RESULT_STATUSES.has(entry?.status))) {
-      return { outcome: "forward_error", proposed: 0, skippedGuildMembers, abortReason: "" };
+    if (
+      proposed === 0
+      && blacklistProposed === 0
+      && results.length > 0
+      && results.every((entry) => FAILED_RESULT_STATUSES.has(entry?.status))
+    ) {
+      return { outcome: "forward_error", proposed: 0, blacklistProposed: 0, skippedGuildMembers, abortReason: "" };
     }
 
-    return { outcome: "forwarded", proposed, skippedGuildMembers, abortReason: "" };
+    return { outcome: "forwarded", proposed, blacklistProposed, skippedGuildMembers, abortReason: "" };
   }
 
   async function runHistoricalLookbackPass({
@@ -464,6 +468,7 @@ function createPublicSupportWhitelistRunner(deps) {
     const batchIds = unseenIds.slice(0, maxEncountersPerPass);
     let fetched = 0;
     let proposed = 0;
+    let blacklistProposed = 0;
     let skippedGuildMembers = 0;
     const outcomeCounts = createOutcomeCounts();
     let abortedReason = "";
@@ -479,6 +484,7 @@ function createPublicSupportWhitelistRunner(deps) {
         clearedAtMs: encounterTimestamps?.[batchIds[i]] ?? null,
       });
       proposed += step.proposed;
+      blacklistProposed += step.blacklistProposed || 0;
       skippedGuildMembers += step.skippedGuildMembers || 0;
       if (Object.hasOwn(outcomeCounts, step.outcome)) {
         outcomeCounts[step.outcome] += 1;
@@ -506,6 +512,7 @@ function createPublicSupportWhitelistRunner(deps) {
       fetched,
       forwarded: outcomeCounts.forwarded,
       proposed,
+      blacklistProposed,
       allGuildMembers: outcomeCounts.all_guild_members,
       skippedGuildMembers,
       noCandidates: outcomeCounts.no_candidates,

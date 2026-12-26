@@ -165,18 +165,18 @@ test("2. public deaths in a 4-player raid (Serca): half (2 of 4) within 5s is sh
   assert.equal(resSingle.candidates[0].support.deaths, 1);
 });
 
-test("3. local reader reads plain deaths/death_time columns when present, or falls back to damage_stats without breaking older DBs", async () => {
+test("3. local reader decodes damage_stats deaths only when support has is_dead = 1 and keeps alive clears at zero blob queries", async () => {
   const { querySupportBuffCandidates } = await import("../web/js/sync/support-buff-query.js");
   const misc = JSON.stringify({ partyInfo: { 0: ["LocalSup", "Dps1", "Dps2", "Dps3"] } });
 
-  // Case A: plain deaths + death_time columns present -> zero damage_stats queries.
-  let queriedDamageStats = false;
-  const plainSqlite = {
+  // Case A: alive non-Bard support (is_dead = 0) -> zero damage_stats queries.
+  let aliveQueriedDamageStats = false;
+  const aliveSqlite = {
     async exec(_db, sql, onRow) {
       if (sql.includes("PRAGMA table_info(entity)")) {
         for (const col of [
           "encounter_id", "name", "class", "spec", "entity_type", "is_dead",
-          "deaths", "death_time", "dps", "support_ap", "support_brand", "support_identity", "damage_stats",
+          "dps", "support_ap", "support_brand", "support_identity", "damage_stats",
         ]) onRow([0, col, "TEXT", 0, null, 0]);
         return;
       }
@@ -189,18 +189,18 @@ test("3. local reader reads plain deaths/death_time columns when present, or fal
         return;
       }
       if (sql.includes('"damage_stats"')) {
-        queriedDamageStats = true;
+        aliveQueriedDamageStats = true;
         return;
       }
       if (sql.includes('FROM "entity"')) {
-        onRow([101, "LocalSup", "Paladin", "Blessed Aura", 100, 0, 0, 0, 1, 1_766_700_120_000]);
-        onRow([101, "Dps1", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 0, 0]);
-        onRow([101, "Dps2", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 0, 0]);
-        onRow([101, "Dps3", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 0, 0]);
+        onRow([101, "LocalSup", "Paladin", "Blessed Aura", 100, 0, 0, 0, 0]);
+        onRow([101, "Dps1", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 0]);
+        onRow([101, "Dps2", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 0]);
+        onRow([101, "Dps3", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 0]);
       }
     },
   };
-  const plainRes = await querySupportBuffCandidates(plainSqlite, 1, {
+  const aliveRes = await querySupportBuffCandidates(aliveSqlite, 1, {
     currentWeekStartMs: 1000,
     resolveRaidGate: () => ({ raidKey: "serca", difficulty: "Hard", gate: "G1" }),
     preloadedColumns: {
@@ -208,12 +208,12 @@ test("3. local reader reads plain deaths/death_time columns when present, or fal
       previewCols: new Set(["id", "current_boss", "fight_start", "difficulty", "cleared"]),
     },
   });
-  assert.equal(queriedDamageStats, false);
-  assert.equal(plainRes.candidates[0].support.deaths, 1);
+  assert.equal(aliveQueriedDamageStats, false);
+  assert.equal(Object.hasOwn(aliveRes.candidates[0].support, "deaths"), false);
 
-  // Case B: no plain deaths column, damage_stats carries deaths + deathTime -> fallback computes shared-death filtered deaths.
+  // Case B: dead support (is_dead = 1) -> decodes damage_stats and filters shared deaths.
   const sharedMs = 1_766_700_467_000;
-  const fallbackSqlite = {
+  const deadSqlite = {
     async exec(_db, sql, onRow) {
       if (sql.includes("PRAGMA table_info(entity)")) {
         for (const col of [
@@ -245,7 +245,7 @@ test("3. local reader reads plain deaths/death_time columns when present, or fal
       }
     },
   };
-  const fallbackRes = await querySupportBuffCandidates(fallbackSqlite, 1, {
+  const deadRes = await querySupportBuffCandidates(deadSqlite, 1, {
     currentWeekStartMs: 1000,
     resolveRaidGate: () => ({ raidKey: "serca", difficulty: "Hard", gate: "G1" }),
     preloadedColumns: {
@@ -253,20 +253,20 @@ test("3. local reader reads plain deaths/death_time columns when present, or fal
       previewCols: new Set(["id", "current_boss", "fight_start", "difficulty", "cleared"]),
     },
   });
-  assert.equal(fallbackRes.candidates[0].support.deaths, 1, "shared death subtracted from 2 leaves 1");
+  assert.equal(deadRes.candidates[0].support.deaths, 1, "shared death subtracted from 2 leaves 1");
 });
 
 test("4. blacklist-only setup sends current-week public logs, skips 30-day lookback, and marks no historical encounter seen", async () => {
   const weekResetStart = Date.UTC(2026, 11, 23, 10, 0, 0);
   const currentClearMs = weekResetStart + 60 * 60 * 1000;
   const seenMarked = [];
+  const infoLogs = [];
   let lookbackFetched = 0;
   let lookbackMarked = 0;
   let forwardedCalls = 0;
 
   const forwarder = {
     isConfigured: () => true,
-    fetchConfigEnabled: async () => true,
     fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: false, blacklistEnabled: true }),
     forwardCandidates: async () => {
       forwardedCalls += 1;
@@ -277,8 +277,9 @@ test("4. blacklist-only setup sends current-week public logs, skips 30-day lookb
         blacklistEnabled: true,
         passProposedCount: 0,
         nearProposedCount: 0,
+        blacklistProposedCount: 1,
         totalProposedCount: 0,
-        results: [],
+        results: [{ supportName: "PubBadSup", status: "proposed", listType: "black" }],
       };
     },
   };
@@ -316,7 +317,7 @@ test("4. blacklist-only setup sends current-week public logs, skips 30-day lookb
       return [];
     },
     encounterSpacingMs: 0,
-    log: { log() {}, warn() {} },
+    log: { log: (...args) => infoLogs.push(args.join(" ")), warn() {} },
   });
 
   const summary = await runner.handleAutoManageCollected({
@@ -334,6 +335,8 @@ test("4. blacklist-only setup sends current-week public logs, skips 30-day lookb
   });
 
   assert.equal(summary.ran, true);
+  assert.equal(summary.blacklistProposed, 1, "pass summary must propagate blacklistProposed count");
+  assert.match(infoLogs[0] || "", /proposed=0 blacklistProposed=1/, "pass log line must include blacklistProposed");
   assert.equal(forwardedCalls, 1, "current-week encounter must still forward when only blacklist is on");
   assert.equal(lookbackFetched, 0, "lookback must not fetch Bible pages when whitelist is off");
   assert.equal(lookbackMarked, 0, "lookback week cursor must not be marked when whitelist is off");
@@ -386,6 +389,7 @@ test("5. forwarder keeps Local Reader chunking while blacklist still has daily s
   });
 
   assert.equal(typeof forwarder.fetchConfigStatus, "function");
+  assert.equal(Object.hasOwn(forwarder, "fetchConfigEnabled"), false);
   const cfg = await forwarder.fetchConfigStatus();
   assert.deepEqual(cfg, { enabled: true, whitelistEnabled: false, blacklistEnabled: true });
 
@@ -396,6 +400,7 @@ test("5. forwarder keeps Local Reader chunking while blacklist still has daily s
     candidates: [{ support: { name: "AnySup" } }],
   });
   assert.equal(firstChunk.capReached, false, "must keep chunking while blacklist still has room");
+  assert.equal(Object.hasOwn(firstChunk, "blacklistBudgetExhausted"), false);
 
   const secondChunk = await forwarder.forwardCandidates({
     source: "local",

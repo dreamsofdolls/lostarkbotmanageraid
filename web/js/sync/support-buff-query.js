@@ -101,7 +101,6 @@ function resolveSupportBuffSchema({ entityCols, encounterCols, previewCols }) {
     supported: true,
     encounterSource,
     hasDamageStats: Boolean(entityCols.has("damage_stats")),
-    hasPlainDeaths: Boolean(entityCols.has("deaths") && entityCols.has("death_time")),
     hasIsDead: Boolean(entityCols.has("is_dead")),
   };
 }
@@ -267,7 +266,6 @@ export function extractSupportCandidatesFromEncounter(encounter, { includeDpsNam
     }
     if (!validDps) continue;
 
-    const supportDeaths = countSupportDeaths(encounter?.entities || [], supportName);
     candidates.push({
       encounterId: encounter.encounterId,
       raidKey,
@@ -278,7 +276,6 @@ export function extractSupportCandidatesFromEncounter(encounter, { includeDpsNam
         name: supportName,
         className: supports[0].canonicalClass,
         spec: String(supports[0].member.spec || "").trim(),
-        ...(supportDeaths !== undefined ? { deaths: supportDeaths } : {}),
       },
       dpsRows,
       ...(includeDpsNames && supports[0].canonicalClass === "Bard"
@@ -325,15 +322,14 @@ async function enrichCandidatesWithDamageStats(
   db,
   candidates,
   entitiesById,
-  { hasDamageStats, hasPlainDeaths, hasIsDead },
+  { hasDamageStats, hasIsDead },
 ) {
   const hasBards = candidates.some((candidate) => candidate.support?.className === "Bard");
-  // Only fall back to decoding damage_stats for deaths on encounters where a
-  // support candidate actually has is_dead = 1, keeping alive clears at zero cost.
+  // Only decode damage_stats for deaths on encounters where a support
+  // candidate actually has is_dead = 1, keeping alive clears at zero cost.
   const deadSupportEncIds = new Set();
-  if (!hasPlainDeaths && hasDamageStats && hasIsDead) {
+  if (hasDamageStats && hasIsDead) {
     for (const candidate of candidates) {
-      if (candidate.support?.deaths !== undefined) continue;
       const supportKey = normalizeText(candidate.support?.name);
       const supportEntity = (entitiesById.get(candidate.encounterId) || []).find(
         (entity) => normalizeText(entity.name) === supportKey,
@@ -431,7 +427,7 @@ async function enrichCandidatesWithDamageStats(
   const finalCandidates = [];
   for (const candidate of candidates) {
     let support = candidate.support;
-    if (deadSupportEncIds.has(candidate.encounterId) && support?.deaths === undefined) {
+    if (deadSupportEncIds.has(candidate.encounterId)) {
       const deathRows = await getEncounterDeathRows(candidate.encounterId);
       const deaths = countSupportDeaths(deathRows, support?.name);
       if (deaths !== undefined) support = { ...support, deaths };
@@ -548,9 +544,7 @@ export async function querySupportBuffCandidates(
         miscById.set(Number(row[0]), typeof row[1] === "string" ? row[1] : "");
       },
     );
-    const extraCols = schema.hasPlainDeaths
-      ? ', "deaths", "death_time"'
-      : (schema.hasIsDead ? ', "is_dead"' : "");
+    const extraCols = schema.hasIsDead ? ', "is_dead"' : "";
     await sqlite3.exec(
       db,
       `SELECT "encounter_id", "name", "class", "spec", "dps", "support_ap", "support_brand", "support_identity"${extraCols}
@@ -568,9 +562,7 @@ export async function querySupportBuffCandidates(
           supportAp: Number(row[5]),
           supportBrand: Number(row[6]),
           supportIdentity: Number(row[7]),
-          ...(schema.hasPlainDeaths
-            ? { deaths: row[8], deathTime: row[9] }
-            : (schema.hasIsDead ? { isDead: Boolean(row[8]) } : {})),
+          ...(schema.hasIsDead ? { isDead: Boolean(row[8]) } : {}),
         });
       },
     );

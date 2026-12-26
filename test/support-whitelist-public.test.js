@@ -407,7 +407,7 @@ test("Phase 2 runner enforces single-flight, abort on 429/403 without marking se
   const runner1 = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async () => ({ forwarded: true, enabled: true, proposedCount: 0, skippedGuildMembers: 0 }),
     },
     encounterClient: {
@@ -449,7 +449,7 @@ test("Phase 2 runner enforces single-flight, abort on 429/403 without marking se
   const runner429 = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async () => ({ forwarded: true, enabled: true, proposedCount: 0 }),
     },
     encounterClient: {
@@ -476,7 +476,7 @@ test("Phase 2 runner enforces single-flight, abort on 429/403 without marking se
   const makeRestartedRunner = () => createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async (req) => {
         forwardedBudgets.push(req.maxProposalsOverride);
         const proposed = req.maxProposalsOverride > 0 ? 1 : 0;
@@ -521,7 +521,7 @@ test("Phase 2 runner enforces single-flight, abort on 429/403 without marking se
   const runnerOff = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => { configCalls += 1; return false; },
+      fetchConfigStatus: async () => { configCalls += 1; return { enabled: false, whitelistEnabled: false, blacklistEnabled: false }; },
       forwardCandidates: async () => { throw new Error("must not forward when disabled"); },
     },
     encounterClient: {
@@ -556,7 +556,7 @@ test("Phase 2 runner enforces single-flight, abort on 429/403 without marking se
   const runnerCap = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async () => ({ forwarded: true, enabled: true, proposedCount: 0 }),
     },
     encounterClient: {
@@ -592,7 +592,7 @@ test("Phase 2 runner enforces single-flight, abort on 429/403 without marking se
   const runnerDefaultCap = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async () => ({ forwarded: true, enabled: true, proposedCount: 0 }),
     },
     encounterClient: {
@@ -618,7 +618,7 @@ test("Phase 2 runner enforces single-flight, abort on 429/403 without marking se
   const runner403 = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async () => ({ forwarded: true, enabled: true, proposedCount: 0 }),
     },
     encounterClient: {
@@ -644,8 +644,8 @@ test("Phase 2 runner enforces single-flight, abort on 429/403 without marking se
     fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({ ok: false }) }),
     log: { warn: (msg) => authWarnings.push(msg) },
   });
-  assert.equal(await authForwarder.fetchConfigEnabled(), null);
-  assert.equal(await authForwarder.fetchConfigEnabled(), null);
+  assert.equal(await authForwarder.fetchConfigStatus(), null);
+  assert.equal(await authForwarder.fetchConfigStatus(), null);
   assert.equal(authWarnings.length, 1, "logs 401 secret mismatch once");
   assert.match(authWarnings[0], /HTTP 401/);
 });
@@ -808,7 +808,7 @@ test("Phase 2 runner emits one concise pass summary log with backlog and guild-m
   const runner = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async () => forwardResponses[forwardIdx++],
     },
     encounterClient: {
@@ -966,7 +966,7 @@ test("G5/G7/R2/R3: near-miss skips 24/day pass cap, deferred stays unseen, and w
   const runner = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async (batch) => {
         forwardCalls.push(batch);
         const logsUrl = String(batch.candidates[0]?.logsUrl || "");
@@ -1107,7 +1107,7 @@ test("review follow-ups: 35d stored expiresAt, maxPages=5 cap, weekly cursor ski
   const runner = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async () => ({
         forwarded: true,
         enabled: true,
@@ -1253,7 +1253,7 @@ test("review follow-ups: 35d stored expiresAt, maxPages=5 cap, weekly cursor ski
   const loopRunner = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async () => ({
         forwarded: true, enabled: true, proposedCount: 0, passProposedCount: 0, nearProposedCount: 0, totalProposedCount: 0, results: [],
       }),
@@ -1334,7 +1334,7 @@ test("public selector, extractor, and runner forward clearedAtMs for current-wee
   const runner = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async (payload) => {
         forwardedBatches.push(payload);
         return {

@@ -152,7 +152,7 @@ test("lookback pass does not stamp weekly completion when all encounters fail tr
   const runner = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async () => ({ forwarded: false, reason: "http_503" }),
     },
     encounterClient: {
@@ -510,7 +510,7 @@ async function assertFailedResultsStayRetryable(failedStatus) {
   const runner = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async ({ isHistorical }) => {
         forwardCalls += 1;
         return isHistorical
@@ -590,7 +590,7 @@ test("lookback pass emits concise summary logs without Discord IDs and dedupes m
   const runner = createPublicSupportWhitelistRunner({
     forwarder: {
       isConfigured: () => true,
-      fetchConfigEnabled: async () => true,
+      fetchConfigStatus: async () => ({ enabled: true, whitelistEnabled: true, blacklistEnabled: false }),
       forwardCandidates: async () => ({ forwarded: false, reason: "all_guild_members", skippedGuildMembers: 1 }),
     },
     encounterClient: {

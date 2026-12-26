@@ -62,6 +62,18 @@ function filterOutGuildRosterSupports(candidates, registeredKeys) {
   return { kept, skippedGuildMembers };
 }
 
+function readListSwitches(data) {
+  const whitelistEnabled = typeof data?.whitelistEnabled === "boolean"
+    ? data.whitelistEnabled
+    : data?.enabled === true;
+  const blacklistEnabled = data?.blacklistEnabled === true;
+  return {
+    enabled: data?.enabled === true || whitelistEnabled || blacklistEnabled,
+    whitelistEnabled,
+    blacklistEnabled,
+  };
+}
+
 /**
  * Create the server-to-server support auto-whitelist forwarder.
  * @param {object} deps
@@ -73,7 +85,7 @@ function filterOutGuildRosterSupports(candidates, registeredKeys) {
  * @param {number} [deps.evaluateTimeoutMs] - timeout for POST /evaluate
  * @param {number} [deps.rosterCacheTtlMs] - TTL for in-process registered-character cache
  * @param {Console} [deps.log]
- * @returns {{ isConfigured: () => boolean, fetchConfigEnabled: () => Promise<boolean|null>, forwardCandidates: Function, invalidateRosterCache: () => void }}
+ * @returns {{ isConfigured: () => boolean, fetchConfigStatus: () => Promise<{ enabled: boolean, whitelistEnabled: boolean, blacklistEnabled: boolean }|null>, forwardCandidates: Function, invalidateRosterCache: () => void }}
  */
 function createSupportWhitelistForwarder({
   User,
@@ -186,15 +198,7 @@ function createSupportWhitelistForwarder({
         return null;
       }
       lastConfigErrorKey = "";
-      const whitelistEnabled = typeof data.whitelistEnabled === "boolean"
-        ? data.whitelistEnabled
-        : data.enabled === true;
-      const blacklistEnabled = data.blacklistEnabled === true;
-      return {
-        enabled: data.enabled === true || whitelistEnabled || blacklistEnabled,
-        whitelistEnabled,
-        blacklistEnabled,
-      };
+      return readListSwitches(data);
     } catch (err) {
       warnConfigErrorOnce(
         "network_error",
@@ -203,11 +207,6 @@ function createSupportWhitelistForwarder({
       );
       return null;
     }
-  }
-
-  async function fetchConfigEnabled() {
-    const status = await fetchConfigStatus();
-    return status ? status.enabled : null;
   }
 
   async function forwardCandidates({
@@ -309,10 +308,7 @@ function createSupportWhitelistForwarder({
       } else {
         passCapReached = remainingDailyBudget(reporterId, dayKey) <= 0;
       }
-      const whitelistEnabled = typeof data?.whitelistEnabled === "boolean"
-        ? data.whitelistEnabled
-        : data?.enabled === true;
-      const blacklistEnabled = data?.blacklistEnabled === true;
+      const { whitelistEnabled, blacklistEnabled } = readListSwitches(data);
       const blacklistProposedCount = Number.isInteger(data?.blacklistProposedCount)
         ? data.blacklistProposedCount
         : 0;
@@ -333,7 +329,6 @@ function createSupportWhitelistForwarder({
         passProposedCount,
         nearProposedCount,
         blacklistProposedCount,
-        blacklistBudgetExhausted,
         totalProposedCount,
         passCapReached,
         capReached: data?.enabled === false || budgetExhausted,
@@ -352,7 +347,6 @@ function createSupportWhitelistForwarder({
   return {
     isConfigured: () => configured,
     fetchConfigStatus,
-    fetchConfigEnabled,
     forwardCandidates,
     invalidateRosterCache,
   };

@@ -305,7 +305,7 @@ test("forwarder sends remaining daily budget as maxProposals to LoaLogs", async 
   assert.equal(sentBodies[1].maxProposals, 2);
 });
 
-test("fetchConfigEnabled warns once per distinct failure kind and resets after recovery", async () => {
+test("fetchConfigStatus warns once per distinct failure kind and resets after recovery", async () => {
   const warnings = [];
   const responses = [
     () => new Response("not found", { status: 404 }),
@@ -325,22 +325,22 @@ test("fetchConfigEnabled warns once per distinct failure kind and resets after r
     fetchImpl: async () => responses[idx++](),
   });
 
-  assert.equal(await forwarder.fetchConfigEnabled(), null);
-  assert.equal(await forwarder.fetchConfigEnabled(), null);
+  assert.equal(await forwarder.fetchConfigStatus(), null);
+  assert.equal(await forwarder.fetchConfigStatus(), null);
   assert.equal(warnings.length, 1, "repeat 404 is deduplicated");
   assert.match(warnings[0], /HTTP 404/);
 
-  assert.equal(await forwarder.fetchConfigEnabled(), null);
-  assert.equal(await forwarder.fetchConfigEnabled(), null);
+  assert.equal(await forwarder.fetchConfigStatus(), null);
+  assert.equal(await forwarder.fetchConfigStatus(), null);
   assert.equal(warnings.length, 2, "transition to network error warns once");
   assert.match(warnings[1], /ECONNREFUSED/);
 
-  assert.equal(await forwarder.fetchConfigEnabled(), null);
+  assert.equal(await forwarder.fetchConfigStatus(), null);
   assert.equal(warnings.length, 3, "invalid JSON payload warns once");
   assert.match(warnings[2], /invalid response/i);
 
-  assert.equal(await forwarder.fetchConfigEnabled(), true);
-  assert.equal(await forwarder.fetchConfigEnabled(), null);
+  assert.deepEqual(await forwarder.fetchConfigStatus(), { enabled: true, whitelistEnabled: true, blacklistEnabled: false });
+  assert.equal(await forwarder.fetchConfigStatus(), null);
   assert.equal(warnings.length, 4, "recovery resets dedupe so a later 404 warns again");
   assert.match(warnings[3], /HTTP 404/);
 });
@@ -586,7 +586,7 @@ test("evaluate uses its own 25s default timeout separate from the 8s /config tim
     ),
   });
 
-  assert.equal(await forwarder.fetchConfigEnabled(), null, "/config aborts at its shorter timeoutMs");
+  assert.equal(await forwarder.fetchConfigStatus(), null, "/config aborts at its shorter timeoutMs");
   const evalRes = await forwarder.forwardCandidates({
     source: "public",
     weekKey: "2026-12-09",
