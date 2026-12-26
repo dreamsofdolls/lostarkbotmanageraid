@@ -217,8 +217,9 @@ function createRaidLogCommand({
     const rejection = PANEL_REJECTIONS.find(({ rejects }) => rejects({ state, interaction, revision, now }));
     if (rejection) return reject(rejection.code);
     const { components } = cardOf(state);
-    // The search box is a modal, so its answer is not a control of the card.
-    const offered = action === "submit" || offersControl(components, action, interaction.values?.[0]);
+    // Each stage has its own actions. The search box is a modal, so its answer is not a control of the card.
+    const offered = Object.hasOwn(stageActions[state.stage], action)
+      && (action === "submit" || offersControl(components, action, interaction.values?.[0]));
     if (!offered) return reject("invalid_selection");
     // The public message is controlled by its caller throughout. Claim before any await.
     state.busy = true;

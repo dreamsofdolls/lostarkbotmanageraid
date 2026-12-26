@@ -31,7 +31,7 @@ function logEntry(id, hours, extra = {}) {
   return {
     id, url: `https://lostark.bible/logs/${id}`, character: "Qiylyn", raidKey: "kazeros", raidLabel: "Kazeros", gate: "G2",
     difficulty: "Hard", timestamp: NOW - hours * HOUR, duration: 90_000, spec: "Wind Fury", itemLevel: 1775, combatPower: 6911.75,
-    dps: 1.06e9, ndps: 385.7e6, percentile: 0.99, normalizedPercentile: 0.98, contributionPercentile: null, rContribution: null,
+    dps: 1.06e9, percentile: 0.99, normalizedPercentile: 0.98, contributionPercentile: null, rContribution: null,
     buffs: [0.963, 0.934, 0.802, 0.328], isDead: false, isBus: false, ...extra,
   };
 }

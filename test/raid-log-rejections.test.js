@@ -61,6 +61,8 @@ test("each refusal code answers its own ephemeral notice and leaves the panel al
   // A control the card does not offer, a disabled one and a forged value.
   await assertRejection(f, f.owner("tab_next"), "invalid_selection");
   await assertRejection(f, f.owner("prev"), "invalid_selection");
+  // The search box belongs to the picker, whatever card its answer names.
+  await assertRejection(f, f.owner("next", undefined, { customId: f.owner("next").customId.replace(/next$/, "submit") }), "invalid_selection");
   for (const value of ["forged", "__next", "__more", undefined]) await assertRejection(f, f.owner("raid", value), "invalid_selection");
   assert.equal(JSON.stringify(f.payload), before);
 
