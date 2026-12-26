@@ -11,6 +11,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const zlib = require("node:zlib");
 const { DatabaseSync } = require("node:sqlite");
 const { chromium } = require("playwright");
 const { startLocalSyncHttpServer } = require("../bot/services/local-sync/http/server");
@@ -418,18 +419,31 @@ test("support-buff extraction is deferred until after Sync succeeds and forwards
     CREATE TABLE encounter (id INTEGER PRIMARY KEY, misc TEXT);
     CREATE TABLE entity (
       encounter_id INTEGER, name TEXT, class TEXT, spec TEXT, entity_type TEXT,
-      is_dead INTEGER, dps INTEGER, support_ap REAL, support_brand REAL, support_identity REAL
+      is_dead INTEGER, dps INTEGER, damage_stats BLOB, skills BLOB
     );
   `);
   db.prepare(`INSERT INTO encounter_preview VALUES (1, ?, ?, 'Aki', 'Hard', 1, '1:Aki,2:GoodPaladin,3:D2,4:D3')`)
     .run(KAZEROS_G1, now);
   db.prepare(`INSERT INTO encounter VALUES (1, ?)`)
     .run(JSON.stringify({ partyInfo: { 0: ["GoodPaladin", "Aki", "D2", "D3"] } }));
-  const insertEntity = db.prepare(`INSERT INTO entity VALUES (1, ?, ?, ?, 'PLAYER', 0, ?, ?, ?, ?)`);
-  insertEntity.run("GoodPaladin", "Paladin", "Blessed Aura", 5_000_000, 0.2, 0.2, 0.2);
-  insertEntity.run("Aki", "Slayer", "Punisher", 100_000_000, 0.98, 0.99, 0.72);
-  insertEntity.run("D2", "Breaker", "Asura", 110_000_000, 0.97, 0.98, 0.74);
-  insertEntity.run("D3", "Souleater", "Night's Edge", 105_000_000, 0.96, 0.97, 0.71);
+  const gz = (obj) => zlib.gzipSync(Buffer.from(JSON.stringify(obj)));
+  const insertEntity = db.prepare(`INSERT INTO entity VALUES (1, ?, ?, ?, 'PLAYER', 0, ?, ?, ?)`);
+  insertEntity.run("GoodPaladin", "Paladin", "Blessed Aura", 5_000_000, gz({ damageDealt: 100 }), gz({}));
+  insertEntity.run(
+    "Aki", "Slayer", "Punisher", 100_000_000,
+    gz({ damageDealt: 1080, hyperAwakeningDamage: 50, debuffedBySupport: 990, buffedBySupport: 980, buffedByIdentity: 720 }),
+    gz({ 170000706: { id: 170000706, name: "Broadwave", totalDamage: 30, special: true, isHyperAwakening: false } }),
+  );
+  insertEntity.run(
+    "D2", "Breaker", "Asura", 110_000_000,
+    gz({ damageDealt: 1050, hyperAwakeningDamage: 50, debuffedBySupport: 980, buffedBySupport: 970, buffedByIdentity: 740 }),
+    gz({}),
+  );
+  insertEntity.run(
+    "D3", "Souleater", "Night's Edge", 105_000_000,
+    gz({ damageDealt: 1000, hyperAwakeningDamage: 0, debuffedBySupport: 970, buffedBySupport: 960, buffedByIdentity: 710 }),
+    gz({}),
+  );
   db.close();
   const base64 = fs.readFileSync(file).toString("base64");
   fs.rmSync(dir, { recursive: true, force: true });
@@ -451,6 +465,14 @@ test("support-buff extraction is deferred until after Sync succeeds and forwards
   await waitForStage(page, "done");
   await waitUntil(() => harness.calls.supportPayloads.length === 1, "deferred support candidate upload");
   assert.equal(harness.calls.supportPayloads[0].candidates.length, 1);
-  assert.equal(harness.calls.supportPayloads[0].candidates[0].support.name, "GoodPaladin");
+  const forwarded = harness.calls.supportPayloads[0].candidates[0];
+  assert.equal(forwarded.support.name, "GoodPaladin");
+  // Aki: 1080 - 50 (HA) - 30 (special:true Broadwave) = 1000
+  assert.deepEqual(forwarded.dpsRows[0], {
+    totalDmg: 1000,
+    brandDmg: 990,
+    buffAtkDmg: 980,
+    identityDmg: 720,
+  });
   assert.deepEqual(errors, []);
 });

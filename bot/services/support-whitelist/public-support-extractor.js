@@ -1,9 +1,10 @@
 /**
  * services/support-whitelist/public-support-extractor.js
  * Pure extraction and pre-filtering of public `lostark.bible` raid clears for
- * Phase 2 support auto-whitelist. Mirrors Phase 1's denominator rule
- * (`damageDealt - hyperAwakeningDamage`), positive support-spec guard, Bard
- * Z1/Z2 1/2/3-bar extraction, and strict Lost Ark support-name validation.
+ * Phase 2 support auto-whitelist. Shares Phase 1's Bible-aligned denominator
+ * rule (`damageDealt - hyperAwakeningDamage - specialDamage`), positive
+ * support-spec guard, Bard Z1/Z2 1/2/3-bar extraction, and strict Lost Ark
+ * support-name validation.
  */
 
 "use strict";
@@ -12,14 +13,11 @@ const { BIBLE_ORIGIN } = require("../bible-endpoint");
 const {
   ANONYMOUS_NAME_RE,
   ELIGIBLE_RAID_MODES,
+  buildDpsRowFromDamageStats,
   classifyPartyMemberRole,
   countSupportDeaths,
-  extractBardZFromDamageStats,
   normalizeText,
-  parseNonNegativeInt,
 } = require("../../../web/js/sync/support-whitelist-shared.js");
-
-const MAX_DAMAGE_TOLERANCE = 1.000001;
 
 // Lost Ark character names: NFC Unicode letters/marks with optional trailing
 // digits, 2-20 codepoints. Rejects anonymous "#N" names, whitespace, markdown,
@@ -110,32 +108,8 @@ function validatePublicSupportName(rawName) {
   return VALID_SUPPORT_NAME_RE.test(normalized) ? normalized : "";
 }
 
-function clampWithinTolerance(rawDmg, denom) {
-  const value = parseNonNegativeInt(rawDmg);
-  if (value === null || value > denom * MAX_DAMAGE_TOLERANCE) return null;
-  return value > denom ? denom : value;
-}
-
 function buildDpsRowFromEntity(entity, { includeBardZ }) {
-  const ds = entity?.damageStats;
-  if (!ds || typeof ds !== "object") return null;
-
-  const damageDealt = parseNonNegativeInt(ds.damageDealt);
-  const hyperAwakeningDamage = parseNonNegativeInt(ds.hyperAwakeningDamage ?? 0);
-  if (damageDealt === null || hyperAwakeningDamage === null) return null;
-  const denom = damageDealt - hyperAwakeningDamage;
-  if (!Number.isSafeInteger(denom) || denom <= 0) return null;
-
-  const brandDmg = clampWithinTolerance(ds.debuffedBySupport ?? 0, denom);
-  const buffAtkDmg = clampWithinTolerance(ds.buffedBySupport ?? 0, denom);
-  const identityDmg = clampWithinTolerance(ds.buffedByIdentity ?? 0, denom);
-  if (brandDmg === null || buffAtkDmg === null || identityDmg === null) return null;
-
-  const row = { totalDmg: denom, brandDmg, buffAtkDmg, identityDmg };
-  if (!includeBardZ) return row;
-
-  const bardZ = extractBardZFromDamageStats(ds, denom);
-  return bardZ ? { ...row, bardZ } : null;
+  return buildDpsRowFromDamageStats(entity?.damageStats, entity?.skills, { includeBardZ });
 }
 
 function parseLogTimestampMs(rawTimestamp) {

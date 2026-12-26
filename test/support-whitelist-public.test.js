@@ -340,7 +340,7 @@ test("public support extractor validates flags, support names, anonymous DPS, an
     "not_cleared"
   );
 
-  // Valid Bard clear with anonymous DPS + special:true skill NOT subtracted from denominator
+  // Valid Bard clear with anonymous DPS + special:true skill subtracted from denominator (matching Bible)
   const extracted = extractPublicSupportCandidates(makeBardEncounterInfo(), {
     encounterId: "TB0zuGl",
     resolveRaidGate: getRaidGateForBoss,
@@ -351,9 +351,9 @@ test("public support extractor validates flags, support names, anonymous DPS, an
   assert.equal(cand.support.name, "Zukiee");
   assert.equal(cand.support.className, "Bard");
   assert.equal(cand.logsUrl, "https://lostark.bible/logs/TB0zuGl");
-  // Denominator = 600B - 6B = 594B (special:true 4B is intentionally NOT subtracted)
-  assert.equal(cand.dpsRows[0].totalDmg, 594_000_000_000);
-  assert.equal(cand.dpsRows[0].bardZ.effectiveDenom, 594_000_000_000);
+  // Denominator = 600B - 6B (HA) - 4B (special:true) = 590B
+  assert.equal(cand.dpsRows[0].totalDmg, 590_000_000_000);
+  assert.equal(cand.dpsRows[0].bardZ.effectiveDenom, 590_000_000_000);
   assert.deepEqual(cand.dpsRows[0].bardZ.z1, { b1: 0, b2: 100_000_000_000, b3: 350_000_000_000 });
   assert.deepEqual(cand.dpsRows[0].bardZ.z2, { b1: 0, b2: 100_000_000_000, b3: 340_000_000_000 });
 
@@ -656,9 +656,9 @@ test("production wiring (createPublicSupportWhitelistWiring + commitAutoManageCo
   // Add a second party with a registered guild support who must be stripped.
   sampleInfo.encounter.encounterDamageStats.misc.partyInfo[1] = ["Dps1", "Dps2", "Dps3", "GuildPaladin"];
   sampleInfo.encounter.entityList.push(
-    { name: "Dps1", class: "Slayer", spec: "Predator", damageStats: { damageDealt: 100_000, hyperAwakeningDamage: 0, debuffedBySupport: 95_000, buffedBySupport: 95_000, buffedByIdentity: 80_000 } },
-    { name: "Dps2", class: "Slayer", spec: "Predator", damageStats: { damageDealt: 100_000, hyperAwakeningDamage: 0, debuffedBySupport: 95_000, buffedBySupport: 95_000, buffedByIdentity: 80_000 } },
-    { name: "Dps3", class: "Slayer", spec: "Predator", damageStats: { damageDealt: 100_000, hyperAwakeningDamage: 0, debuffedBySupport: 95_000, buffedBySupport: 95_000, buffedByIdentity: 80_000 } },
+    { name: "Dps1", class: "Slayer", spec: "Predator", damageStats: { damageDealt: 100_000, hyperAwakeningDamage: 0, debuffedBySupport: 95_000, buffedBySupport: 95_000, buffedByIdentity: 80_000 }, skills: {} },
+    { name: "Dps2", class: "Slayer", spec: "Predator", damageStats: { damageDealt: 100_000, hyperAwakeningDamage: 0, debuffedBySupport: 95_000, buffedBySupport: 95_000, buffedByIdentity: 80_000 }, skills: {} },
+    { name: "Dps3", class: "Slayer", spec: "Predator", damageStats: { damageDealt: 100_000, hyperAwakeningDamage: 0, debuffedBySupport: 95_000, buffedBySupport: 95_000, buffedByIdentity: 80_000 }, skills: {} },
     { name: "GuildPaladin", class: "Paladin", spec: "Blessed Aura", damageStats: { damageDealt: 1_000, hyperAwakeningDamage: 0 } }
   );
   const devalueJson = JSON.stringify(encodeDevalueDataJson(sampleInfo));
@@ -1398,4 +1398,156 @@ test("public extractor rejects prototype-key class names safely and rejects dupl
   });
   assert.equal(dupRes.eligible, true);
   assert.equal(dupRes.candidates.length, 0, "duplicate member names in partyInfo must fail closed");
+});
+
+test("public extractor matches Bible buff and Bard Z1/Z2 denominator by subtracting special skill damage", () => {
+  // Real-shaped DPS figures from live Bible logs zEn59i4 (Gunslinger #1) and TB0zuGl (Breaker #1).
+  const info = {
+    isBus: false,
+    duplicate: false,
+    isWeird: false,
+    encounter: {
+      difficulty: "Hard",
+      currentBossName: "Abyss Lord Kazeros",
+      encounterDamageStats: {
+        misc: {
+          raidClear: true,
+          partyInfo: {
+            0: ["Gunslinger #1", "Breaker #1", "DpsThree", "Canameo"],
+          },
+        },
+      },
+      entityList: [
+        {
+          name: "Gunslinger #1",
+          entityType: "PLAYER",
+          class: "Gunslinger",
+          spec: "Time to Hunt",
+          damageStats: {
+            damageDealt: 187_948_951_624,
+            hyperAwakeningDamage: 0,
+            debuffedBySupport: 181_739_728_791,
+            buffedBySupport: 178_676_416_248,
+            buffedByIdentity: 125_133_045_598,
+            buffedBy: {
+              "211410": 21_597_017_286,
+              "211420": 103_536_028_312,
+              "214025": 21_586_927_481,
+              "214028": 109_091_067_600,
+            },
+          },
+          skills: {
+            "170000706": { id: 170000706, name: "Broadwave", totalDamage: 4_044_242_565, special: true, isHyperAwakening: false },
+            "38040": { id: 38040, name: "Focused Shot", totalDamage: 45_000_000_000, isHyperAwakening: false },
+          },
+        },
+        {
+          name: "Breaker #1",
+          entityType: "PLAYER",
+          class: "Breaker",
+          spec: "Brawl King Storm",
+          damageStats: {
+            damageDealt: 511_512_491_589,
+            hyperAwakeningDamage: 3_688_884_800,
+            debuffedBySupport: 494_307_692_926,
+            buffedBySupport: 481_431_949_750,
+            buffedByIdentity: 379_234_537_003,
+            buffedBy: {
+              "211410": 113_497_233_770,
+              "211420": 265_737_303_233,
+              "214025": 111_025_962_624,
+              "214028": 260_134_161_294,
+            },
+          },
+          skills: {
+            "171000907": { id: 171000907, name: "Thunder Charge", totalDamage: 5_420_609_680, special: true, isHyperAwakening: false },
+            "47999": { id: 47999, name: "Hyper Skill", totalDamage: 3_688_884_800, special: true, isHyperAwakening: true },
+          },
+        },
+        {
+          name: "DpsThree",
+          entityType: "PLAYER",
+          class: "Slayer",
+          spec: "Predator",
+          damageStats: {
+            damageDealt: 200_000_000_000,
+            hyperAwakeningDamage: 0,
+            debuffedBySupport: 196_000_000_000,
+            buffedBySupport: 190_000_000_000,
+            buffedByIdentity: 140_000_000_000,
+            buffedBy: { "211420": 140_000_000_000, "214028": 135_000_000_000 },
+          },
+          skills: {},
+        },
+        {
+          name: "Canameo",
+          entityType: "PLAYER",
+          class: "Bard",
+          spec: "Desperate Salvation",
+          damageStats: { damageDealt: 1_000_000_000, hyperAwakeningDamage: 0 },
+          skills: {},
+        },
+      ],
+    },
+  };
+
+  const res = extractPublicSupportCandidates(info, {
+    encounterId: "zEn59i4",
+    resolveRaidGate: getRaidGateForBoss,
+  });
+  assert.equal(res.eligible, true);
+  assert.equal(res.candidates.length, 1);
+
+  // Gunslinger #1: 187,948,951,624 - 0 - 4,044,242,565 = 183,904,709,059
+  const gs = res.candidates[0].dpsRows[0];
+  assert.equal(gs.totalDmg, 183_904_709_059);
+  assert.equal(gs.bardZ.effectiveDenom, 183_904_709_059);
+  assert.equal(((gs.brandDmg / gs.totalDmg) * 100).toFixed(1), "98.8");
+  assert.equal(((gs.buffAtkDmg / gs.totalDmg) * 100).toFixed(1), "97.2");
+  assert.equal(((gs.identityDmg / gs.totalDmg) * 100).toFixed(1), "68.0");
+  assert.deepEqual(gs.bardZ.z1, { b1: 0, b2: 21_597_017_286, b3: 103_536_028_312 });
+  assert.deepEqual(gs.bardZ.z2, { b1: 0, b2: 21_586_927_481, b3: 109_091_067_600 });
+
+  // Breaker #1: 511,512,491,589 - 3,688,884,800 (HA) - 5,420,609,680 (special) = 502,402,997,109
+  // The special+isHyperAwakening entry must NOT be double-subtracted.
+  const br = res.candidates[0].dpsRows[1];
+  assert.equal(br.totalDmg, 502_402_997_109);
+  assert.equal(br.bardZ.effectiveDenom, 502_402_997_109);
+  assert.equal(((br.brandDmg / br.totalDmg) * 100).toFixed(1), "98.4");
+  assert.equal(((br.buffAtkDmg / br.totalDmg) * 100).toFixed(1), "95.8");
+  assert.equal(((br.identityDmg / br.totalDmg) * 100).toFixed(1), "75.5");
+
+  // Empty skills map succeeds cleanly with specialDmg = 0.
+  assert.equal(res.candidates[0].dpsRows[2].totalDmg, 200_000_000_000);
+  assert.equal(res.candidates[0].dpsRows[2].bardZ.effectiveDenom, 200_000_000_000);
+});
+
+test("public extractor fails closed on missing or malformed skills so bad input can never inflate scores", () => {
+  const badSkillCases = [
+    ["undefined skills", undefined],
+    ["null skills", null],
+    ["string skills", "corrupt"],
+    ["number skills", 123],
+    ["Date object skills", new Date()],
+    ["null skill entry", { "1": null }],
+    ["non-object skill entry", { "1": "bad" }],
+    ["non-boolean special flag", { "1": { totalDamage: 1000, special: "true" } }],
+    ["negative special totalDamage", { "1": { totalDamage: -500, special: true } }],
+    ["fractional special totalDamage", { "1": { totalDamage: 123.5, special: true } }],
+    ["missing special totalDamage", { "1": { special: true } }],
+    ["non-numeric special totalDamage", { "1": { totalDamage: "bad", special: true } }],
+    ["special damage collapses denom <= 0", { "1": { totalDamage: 600_000_000_000, special: true } }],
+    ["special damage pushes debuffedBySupport above denom", { "1": { totalDamage: 20_000_000_000, special: true } }],
+  ];
+
+  for (const [label, badSkills] of badSkillCases) {
+    const info = makeBardEncounterInfo();
+    info.encounter.entityList[0].skills = badSkills;
+    const res = extractPublicSupportCandidates(info, {
+      encounterId: "bad-skills",
+      resolveRaidGate: getRaidGateForBoss,
+    });
+    assert.equal(res.eligible, true, label);
+    assert.equal(res.candidates.length, 0, `${label}: must fail closed`);
+  }
 });

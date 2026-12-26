@@ -22,6 +22,7 @@ function makePlayerDps(name, { deaths, deathTime } = {}) {
       ...(deaths !== undefined ? { deaths } : {}),
       ...(deathTime !== undefined ? { deathTime } : {}),
     },
+    skills: {},
   };
 }
 
@@ -36,6 +37,7 @@ function makeSupport(name, { deaths, deathTime } = {}) {
       ...(deaths !== undefined ? { deaths } : {}),
       ...(deathTime !== undefined ? { deathTime } : {}),
     },
+    skills: {},
   };
 }
 
@@ -165,18 +167,25 @@ test("2. public deaths in a 4-player raid (Serca): half (2 of 4) within 5s is sh
   assert.equal(resSingle.candidates[0].support.deaths, 1);
 });
 
-test("3. local reader decodes damage_stats deaths only when support has is_dead = 1 and keeps alive clears at zero blob queries", async () => {
+test("3. local reader decodes support death damage_stats only when support has is_dead = 1 and keeps alive supports off death blob queries", async () => {
   const { querySupportBuffCandidates } = await import("../web/js/sync/support-buff-query.js");
   const misc = JSON.stringify({ partyInfo: { 0: ["LocalSup", "Dps1", "Dps2", "Dps3"] } });
+  const dpsStats = JSON.stringify({
+    damageDealt: 1000,
+    hyperAwakeningDamage: 0,
+    debuffedBySupport: 800,
+    buffedBySupport: 800,
+    buffedByIdentity: 400,
+  });
 
-  // Case A: alive non-Bard support (is_dead = 0) -> zero damage_stats queries.
-  let aliveQueriedDamageStats = false;
+  // Case A: alive non-Bard support (is_dead = 0) -> queries DPS damage_stats/skills only, zero support blob query.
+  const aliveBlobSqls = [];
   const aliveSqlite = {
     async exec(_db, sql, onRow) {
       if (sql.includes("PRAGMA table_info(entity)")) {
         for (const col of [
           "encounter_id", "name", "class", "spec", "entity_type", "is_dead",
-          "dps", "support_ap", "support_brand", "support_identity", "damage_stats",
+          "dps", "damage_stats", "skills",
         ]) onRow([0, col, "TEXT", 0, null, 0]);
         return;
       }
@@ -189,14 +198,17 @@ test("3. local reader decodes damage_stats deaths only when support has is_dead 
         return;
       }
       if (sql.includes('"damage_stats"')) {
-        aliveQueriedDamageStats = true;
+        aliveBlobSqls.push(sql);
+        onRow([101, "Dps1", dpsStats, "{}"]);
+        onRow([101, "Dps2", dpsStats, "{}"]);
+        onRow([101, "Dps3", dpsStats, "{}"]);
         return;
       }
       if (sql.includes('FROM "entity"')) {
-        onRow([101, "LocalSup", "Paladin", "Blessed Aura", 100, 0, 0, 0, 0]);
-        onRow([101, "Dps1", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 0]);
-        onRow([101, "Dps2", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 0]);
-        onRow([101, "Dps3", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 0]);
+        onRow([101, "LocalSup", "Paladin", "Blessed Aura", 100, 0]);
+        onRow([101, "Dps1", "Breaker", "Asura", 500, 0]);
+        onRow([101, "Dps2", "Breaker", "Asura", 500, 0]);
+        onRow([101, "Dps3", "Breaker", "Asura", 500, 0]);
       }
     },
   };
@@ -208,17 +220,37 @@ test("3. local reader decodes damage_stats deaths only when support has is_dead 
       previewCols: new Set(["id", "current_boss", "fight_start", "difficulty", "cleared"]),
     },
   });
-  assert.equal(aliveQueriedDamageStats, false);
+  assert.equal(aliveBlobSqls.length, 1);
+  assert.doesNotMatch(aliveBlobSqls[0], /LocalSup/);
   assert.equal(Object.hasOwn(aliveRes.candidates[0].support, "deaths"), false);
 
-  // Case B: dead support (is_dead = 1) -> decodes damage_stats and filters shared deaths.
+  // Case B: dead support (is_dead = 1) -> decodes support death damage_stats (without skills) and filters shared deaths.
   const sharedMs = 1_766_700_467_000;
+  const deadBlobSqls = [];
+  const deadDps1Stats = JSON.stringify({
+    damageDealt: 1000,
+    hyperAwakeningDamage: 0,
+    debuffedBySupport: 800,
+    buffedBySupport: 800,
+    buffedByIdentity: 400,
+    deaths: 1,
+    deathTime: sharedMs + 1000,
+  });
+  const aliveDpsStats = JSON.stringify({
+    damageDealt: 1000,
+    hyperAwakeningDamage: 0,
+    debuffedBySupport: 800,
+    buffedBySupport: 800,
+    buffedByIdentity: 400,
+    deaths: 0,
+    deathTime: 0,
+  });
   const deadSqlite = {
     async exec(_db, sql, onRow) {
       if (sql.includes("PRAGMA table_info(entity)")) {
         for (const col of [
           "encounter_id", "name", "class", "spec", "entity_type", "is_dead",
-          "dps", "support_ap", "support_brand", "support_identity", "damage_stats",
+          "dps", "damage_stats", "skills",
         ]) onRow([0, col, "TEXT", 0, null, 0]);
         return;
       }
@@ -230,18 +262,23 @@ test("3. local reader decodes damage_stats deaths only when support has is_dead 
         onRow([102, misc]);
         return;
       }
+      if (sql.includes('"damage_stats"') && sql.includes('"skills"')) {
+        deadBlobSqls.push(sql);
+        onRow([102, "Dps1", deadDps1Stats, "{}"]);
+        onRow([102, "Dps2", aliveDpsStats, "{}"]);
+        onRow([102, "Dps3", aliveDpsStats, "{}"]);
+        return;
+      }
       if (sql.includes('"damage_stats"')) {
+        deadBlobSqls.push(sql);
         onRow([102, "LocalSup", JSON.stringify({ deaths: 2, deathTime: sharedMs })]);
-        onRow([102, "Dps1", JSON.stringify({ deaths: 1, deathTime: sharedMs + 1000 })]);
-        onRow([102, "Dps2", JSON.stringify({ deaths: 0, deathTime: 0 })]);
-        onRow([102, "Dps3", JSON.stringify({ deaths: 0, deathTime: 0 })]);
         return;
       }
       if (sql.includes('FROM "entity"')) {
-        onRow([102, "LocalSup", "Paladin", "Blessed Aura", 100, 0, 0, 0, 1]);
-        onRow([102, "Dps1", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 1]);
-        onRow([102, "Dps2", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 0]);
-        onRow([102, "Dps3", "Breaker", "Asura", 500, 0.80, 0.80, 0.40, 0]);
+        onRow([102, "LocalSup", "Paladin", "Blessed Aura", 100, 1]);
+        onRow([102, "Dps1", "Breaker", "Asura", 500, 1]);
+        onRow([102, "Dps2", "Breaker", "Asura", 500, 0]);
+        onRow([102, "Dps3", "Breaker", "Asura", 500, 0]);
       }
     },
   };
@@ -253,6 +290,10 @@ test("3. local reader decodes damage_stats deaths only when support has is_dead 
       previewCols: new Set(["id", "current_boss", "fight_start", "difficulty", "cleared"]),
     },
   });
+  assert.equal(deadBlobSqls.length, 2, "DPS blobs + support-only death damage_stats");
+  assert.doesNotMatch(deadBlobSqls[1], /"skills"/, "death-only query must not read skills blobs");
+  assert.match(deadBlobSqls[1], /LocalSup/);
+  assert.doesNotMatch(deadBlobSqls[1], /Dps1/, "reuses DPS damage_stats already decoded in query 1");
   assert.equal(deadRes.candidates[0].support.deaths, 1, "shared death subtracted from 2 leaves 1");
 });
 

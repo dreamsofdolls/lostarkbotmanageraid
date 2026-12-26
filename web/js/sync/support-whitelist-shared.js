@@ -3,7 +3,8 @@
  * Pure ES module shared between the browser Local Reader (`web/js/sync/support-buff-query.js`)
  * and the Node public extractor (`bot/services/support-whitelist/public-support-extractor.js`).
  * Holds the single source of truth for eligible endgame raid modes, support/DPS
- * spec classification, anonymous name detection, and Bard Z1/Z2 damage_stats parsing.
+ * spec classification, anonymous name detection, special-skill denominator math
+ * (`damageDealt - hyperAwakeningDamage - specialDamage`), and Bard Z1/Z2 parsing.
  */
 
 "use strict";
@@ -12,6 +13,7 @@
 // Z1 = Serenade of Courage (5%/10%/15%), Z2 = Major Chord (1/2/3 bar).
 const BARD_Z1_BUFF_IDS = Object.freeze(["211400", "211410", "211420"]);
 const BARD_Z2_BUFF_IDS = Object.freeze(["214022", "214025", "214028"]);
+const MAX_DAMAGE_TOLERANCE = 1.000001;
 
 export const ANONYMOUS_NAME_RE = /#\d+\s*$/;
 
@@ -84,15 +86,45 @@ export function classifyPartyMemberRole(className, spec) {
     : { role: "ambiguous" };
 }
 
+function clampWithinTolerance(rawDmg, denom) {
+  const value = parseNonNegativeInt(rawDmg);
+  if (value === null || value > denom * MAX_DAMAGE_TOLERANCE) return null;
+  return value > denom ? denom : value;
+}
+
 /**
- * Extract Bard Z1 (Serenade of Courage 1/2/3 bar) and Z2 (Major Chord 1/2/3 bar)
- * raw damage totals from a `damageStats` object against a known positive denominator.
- * Fails closed (returns null) when `buffedBy` is absent or any tier group exceeds `denom`.
- * @param {object} damageStats
- * @param {number} denom
- * @returns {{ effectiveDenom: number, z1: { b1: number, b2: number, b3: number }, z2: { b1: number, b2: number, b3: number } } | null}
+ * Sum `totalDamage` across skills marked `special === true` (unbuffable skills
+ * such as Paradise Orb / Transcendence effects). Fails closed (returns null)
+ * when `skills` is missing, non-object/non-array, or contains malformed entries
+ * or invalid `totalDamage` so corrupted payloads can never inflate scores.
+ * @param {Record<string, object> | object[]} skills
+ * @returns {number | null}
  */
-export function extractBardZFromDamageStats(damageStats, denom) {
+function sumSpecialSkillDamage(skills) {
+  if (!skills || typeof skills !== "object") return null;
+  const isPlainObject = Object.prototype.toString.call(skills) === "[object Object]";
+  if (!Array.isArray(skills) && !isPlainObject) return null;
+  const entries = Array.isArray(skills) ? skills : Object.values(skills);
+
+  let total = 0;
+  for (const skill of entries) {
+    if (!skill || typeof skill !== "object" || Array.isArray(skill)) return null;
+    if (skill.special === undefined || skill.special === null || skill.special === false) continue;
+    if (skill.special !== true) return null;
+
+    const dmg = parseNonNegativeInt(skill.totalDamage);
+    if (dmg === null) return null;
+    // Hyper Awakening damage is already removed via damageStats.hyperAwakeningDamage;
+    // skip dual-flagged entries so their damage can never be subtracted twice.
+    if (skill.isHyperAwakening === true) continue;
+
+    total += dmg;
+    if (!Number.isSafeInteger(total)) return null;
+  }
+  return total;
+}
+
+function extractBardZFromDamageStats(damageStats, denom) {
   if (!Number.isSafeInteger(denom) || denom <= 0) return null;
   const buffedBy = damageStats?.buffedBy;
   if (!buffedBy || typeof buffedBy !== "object") return null;
@@ -111,17 +143,37 @@ export function extractBardZFromDamageStats(damageStats, denom) {
 }
 
 /**
- * Compute `effectiveDenom = damageDealt - hyperAwakeningDamage` from a parsed
- * entity `damageStats` object and extract Bard Z1/Z2 tier damage totals.
+ * Build one raw-damage DPS buff row matching `lostark.bible` and LOA Logs' UI:
+ * `denom = damageDealt - hyperAwakeningDamage - sum(skill.totalDamage where skill.special)`.
+ * Fails closed (returns null) when `damageStats` or `skills` is missing/malformed,
+ * when `denom <= 0`, when any buff numerator exceeds `denom` beyond tolerance, or
+ * when Bard Z1/Z2 `buffedBy` breakdown is missing or overflows `denom`.
  * @param {object} damageStats
- * @returns {{ effectiveDenom: number, z1: { b1: number, b2: number, b3: number }, z2: { b1: number, b2: number, b3: number } } | null}
+ * @param {Record<string, object> | object[]} skills
+ * @param {{ includeBardZ?: boolean }} [options]
+ * @returns {{ totalDmg: number, brandDmg: number, buffAtkDmg: number, identityDmg: number, bardZ?: { effectiveDenom: number, z1: { b1: number, b2: number, b3: number }, z2: { b1: number, b2: number, b3: number } } } | null}
  */
-export function extractBardZBreakdownFromDamageStats(damageStats) {
+export function buildDpsRowFromDamageStats(damageStats, skills, { includeBardZ = false } = {}) {
   if (!damageStats || typeof damageStats !== "object") return null;
+
   const damageDealt = parseNonNegativeInt(damageStats.damageDealt);
   const hyperDamage = parseNonNegativeInt(damageStats.hyperAwakeningDamage ?? 0);
-  if (damageDealt === null || hyperDamage === null) return null;
-  return extractBardZFromDamageStats(damageStats, damageDealt - hyperDamage);
+  const specialDamage = sumSpecialSkillDamage(skills);
+  if (damageDealt === null || hyperDamage === null || specialDamage === null) return null;
+
+  const denom = damageDealt - hyperDamage - specialDamage;
+  if (!Number.isSafeInteger(denom) || denom <= 0) return null;
+
+  const brandDmg = clampWithinTolerance(damageStats.debuffedBySupport, denom);
+  const buffAtkDmg = clampWithinTolerance(damageStats.buffedBySupport, denom);
+  const identityDmg = clampWithinTolerance(damageStats.buffedByIdentity, denom);
+  if (brandDmg === null || buffAtkDmg === null || identityDmg === null) return null;
+
+  const row = { totalDmg: denom, brandDmg, buffAtkDmg, identityDmg };
+  if (!includeBardZ) return row;
+
+  const bardZ = extractBardZFromDamageStats(damageStats, denom);
+  return bardZ ? { ...row, bardZ } : null;
 }
 
 const SHARED_DEATH_WINDOW_MS = 5_000;
