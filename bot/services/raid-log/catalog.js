@@ -4,7 +4,7 @@ const { createHash } = require("node:crypto");
 const { createBibleClient } = require("../auto-manage/bible/client");
 const { getRaidGateForBoss, getRaidLabel } = require("../../domain/raid-catalog");
 const { RaidLogError } = require("./errors");
-const { BIBLE_ORIGIN, assertMatchingProfile, normalizeCharacterName, parsePublicLogUrl, parseRaidLogSource } = require("./source");
+const { assertMatchingProfile, normalizeCharacterName, parseCharacterName, publicLogLink } = require("./source");
 
 const MAX_LOG_PAGES = 10;
 // Bible's log list pages hold 25 rows; only a full page can have another after it.
@@ -31,16 +31,14 @@ function normalizeCatalogLogs(rows, character) {
       || typeof row.boss !== "string" || !row.boss || !row.id) {
       throw new RaidLogError("unavailable");
     }
-    let link;
-    try { link = parsePublicLogUrl(`${BIBLE_ORIGIN}/logs/${row.id}`); }
-    catch (error) { throw new RaidLogError("unavailable", error); }
     const raid = getRaidGateForBoss(row.boss);
     return {
-      ...link, character, timestamp, difficulty: String(row.difficulty || ""),
+      ...publicLogLink(row.id), character, timestamp, difficulty: String(row.difficulty || ""),
       duration: Number(row.duration) || 0, gate: raid?.gate || "",
       raidKey: raid?.raidKey || `boss-${createHash("sha256").update(row.boss).digest("hex").slice(0,16)}`,
       raidLabel: raid ? getRaidLabel(raid.raidKey) : row.boss,
       spec: typeof row.spec === "string" ? row.spec : "",
+      itemLevel: finiteOrNull(row.gearScore), combatPower: finiteOrNull(row.combatPower),
       dps: finiteOrNull(row.dps), ndps: finiteOrNull(row.ndps),
       percentile: finiteOrNull(row.percentile), normalizedPercentile: finiteOrNull(row.normalizedPercentile),
       contributionPercentile: finiteOrNull(row.contributionPercentile), rContribution: finiteOrNull(row.rContribution),
@@ -86,25 +84,20 @@ function createRaidLogCatalog({ bibleLimiter, client = createBibleClient({ bible
     if (!page.logs.length) throw new RaidLogError("no_logs");
     return page;
   }
-  async function openCatalog(character, logId, signal) {
+  async function openCatalog(character, signal) {
     const profile = await client.fetchBibleCharacterProfileWithLimiter(character, { signal });
     assertMatchingProfile(profile, character);
     const { rows, logs } = await readFirstPage(profile, signal);
-    let result = { profile, logs: mergeLogs([], logs), page: 1, hasMore: rows.length === BIBLE_PAGE_SIZE };
-    // A Recent selection may have moved beyond page 1 since that list was read.
-    while (logId && !result.logs.some(entry => entry.id === logId) && result.hasMore) {
-      result = await catalog.more(result, { signal });
-    }
-    return result;
+    return { profile, logs: mergeLogs([], logs), page: 1, hasMore: rows.length === BIBLE_PAGE_SIZE };
   }
-  const catalog = {
-    async open(input, { logId, signal } = {}) {
-      const { character } = parseRaidLogSource({ character: input });
-      if (signal) return openCatalog(character, logId, signal);
-      const key = JSON.stringify([normalizeCharacterName(character), logId || null]);
+  return {
+    async open(input, { signal } = {}) {
+      const character = parseCharacterName(input);
+      if (signal) return openCatalog(character, signal);
+      const key = normalizeCharacterName(character);
       let request = pendingOpens.get(key);
       if (!request) {
-        request = openCatalog(character, logId, AbortSignal.timeout(timeoutMs))
+        request = openCatalog(character, AbortSignal.timeout(timeoutMs))
           .finally(() => pendingOpens.delete(key));
         pendingOpens.set(key, request);
       }
@@ -112,8 +105,8 @@ function createRaidLogCatalog({ bibleLimiter, client = createBibleClient({ bible
       // Share active I/O, while each panel owns its mutable catalog containers.
       return { ...opened, profile: { ...opened.profile }, logs: [...opened.logs] };
     },
-    // Do this before serving even a cached image. A newly private character
-    // must revoke the panel instead of continuing from a stale screenshot.
+    // Do this before showing logs already read. A newly private character
+    // must revoke the card instead of leaving its old list on screen.
     async verify(catalog, { signal } = {}) {
       await readFirstPage(catalog.profile, signal);
     },
@@ -132,7 +125,6 @@ function createRaidLogCatalog({ bibleLimiter, client = createBibleClient({ bible
         && logs.length < MAX_LOGS && logs.length > catalog.logs.length };
     },
   };
-  return catalog;
 }
 
 module.exports = { createRaidLogCatalog, normalizeCatalogLogs };

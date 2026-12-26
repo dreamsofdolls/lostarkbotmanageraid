@@ -16,7 +16,7 @@ writes new clears when they press Sync on the page; the raw database never leave
 Side tasks, weekly gold and an auction-bid calculator round out the raid week.
 
 **Contents:** [Features](#features) · [Commands](#commands) · [How it works](#how-it-works) ·
-[Text monitor](#text-monitor) · [Raid log capture](#raid-log-capture) · [Data](#data) ·
+[Text monitor](#text-monitor) · [Raid log lookup](#raid-log-lookup) · [Data](#data) ·
 [Architecture](#architecture) · [Setup](#setup) · [Known limitations](#known-limitations)
 
 ## Features
@@ -27,7 +27,7 @@ Side tasks, weekly gold and an auction-bid calculator round out the raid week.
 - **Side tasks** per character and shared tasks per roster, reset daily and weekly.
 - **Gold**: weekly gold per character and account with the bound/unbound split, and the six gold earners per account.
 - **Auction calculator**: bids for 4- and 8-player parties from one listing price.
-- **Public log capture**: `/raid-log` shows a character's latest public log as images.
+- **Public log lookup**: `/raid-log` lists a character's public logs with scores, and the newest logs of a whole roster.
 - **Schedules**: weekly reset (catch-up safe), monitor-channel cleanup every 30 minutes, 11 announcement types, and Artist's quiet hours 02:00-09:00 VN.
 - **Sharing**: Raid Managers can share their rosters with another user.
 - **Languages**: per-user Tiếng Việt (default) or 日本語; help in vi / jp / en.
@@ -49,7 +49,7 @@ Replies are private (ephemeral) unless a row says otherwise.
 | `/raid-gold-earner` | anyone (self) | Choose which characters earn gold (6 per account per week) |
 | `/raid-auction` | anyone (self) | Bid calculator for 4- and 8-player parties; replies publicly, input errors stay private |
 | `/raid-bg` | anyone (self) | Background images for your `/raid-status` cards |
-| `/raid-log` | anyone | A character's latest public log as images ([Raid log capture](#raid-log-capture)) |
+| `/raid-log` | anyone | A character's public logs with scores and links to Bible ([Raid log lookup](#raid-log-lookup)) |
 | `/raid-share` | Raid Manager | `grant` / `revoke` / `list` sharing of all your rosters with another user |
 | `/raid-language` | anyone (self) | Your display language: 🇻🇳 Tiếng Việt (default) or 🇯🇵 日本語 (a cuter Artist voice) |
 | `/raid-help` | anyone | Drill-down help; `language:` overrides the language for one call (vi / en / jp) |
@@ -166,33 +166,17 @@ The bot parses the post, updates the characters and confirms by DM. Aliases are 
 `/raid-status` difficulty picker offer Horizon Level 3 only, and a character below 1750 no longer
 gets Horizon by default.
 
-## Raid log capture
+## Raid log lookup
 
-Experimental: it depends on `lostark.bible`'s current layout and access policy.
+`/raid-log` reads the public log lists of `lostark.bible`; each gate links to its log there. It opens no browser and never updates raid progress.
 
-### Using it
-
-- `/raid-log` opens a character picker only the caller can use: **🔎 Search by name**, a menu of the caller's own saved characters (class icon, roster, item level), and **🕘 Recent logs**. Users with no saved characters see only the name search. Other users' shared or manager-accessible rosters are not offered, and a roster choice is checked against the owner's current characters first.
-- A character opens their latest public NA log by encounter time, with no weekly filter and no roster registration or auto-sync needed. The name must match exactly (case-insensitive, accents kept); private logs, unknown characters, no logs and mismatched identities get a notice card.
-- **The panel** is a log book titled with the raid and character and linked to the log on Bible. The DPS row names 👑 MVP DMG, 📈 DPS score and 🎯 MVP Counter; the support row names ✨ MVP Sup, 🤝 Sup contribution and ⏱️ Sup uptime. The raid's five latest logs follow, coloured by parse tier, with ▶ on the open one.
-- **Controls**: **◀️ tab ▶️ · 📐 Bracketed/Normalized · ↩️ Defaults**, then menus for raid, log, player and tab. The raid menu holds **⏬ Load older logs** (one more page at a time, up to 250 logs) and **🔄 Refresh** (reloads and recaptures, bypassing cached images). A click answers at once with a waiting line, and a second click on the same panel starts no second job. Only the caller can operate the panel, for 15 minutes; others can view it or open their own.
-- **Tabs**: the team view has Damage, Party/Self Buffs, Shields, Tanked, Average DPS and 10s DPS; a player view has Skill Damage, Party/Self Buffs and Damage Breakdown, as two images covering the whole page. Switching logs resets the player focus to the team.
-- **🕘 Recent logs** shows the ten newest fights across the caller's saved characters (the 24 highest item levels) and lists characters whose logs are private; its menu opens any of the newest 25. Results are kept five minutes per caller; a gathering stops at 45 seconds and shows what arrived.
-- One log is one gate, not a whole-raid aggregate, and anonymized names stay as Bible shows them. It never updates raid progress. Every problem gets a private notice card; a failed capture links the log on Bible, and a character whose logs turn private mid-session gets a lock card.
-
-### Running it
-
-- Only HTTPS public log URLs on `lostark.bible` are accepted. Captures run in an isolated, signed-out Playwright Chromium Headless Shell that may load only same-origin requests and images from `cdn.ags.lol`.
-- One capture runs per process with up to four queued, all inside a 60-second deadline; a crashed browser gets one fresh attempt within it. Catalog lookups (profile and history pages) have their own 30-second budget. Images are kept in a 16 MiB LRU cache for 5 minutes; captures over 8 MiB are errors. The render log records the queue, capture and Discord upload times.
-- The browser is reused for up to 45 idle seconds when memory permits. With a cgroup memory limit, Chromium closes before framing when free memory is under a 128 MiB reserve plus the largest bitmap pair; this lowers peak memory but is not an OOM guarantee.
-- The bot needs **Embed Links** and **Attach Files** in the target channel. Docker installs the headless shell at build time; other Linux hosts need `npx playwright install --with-deps --only-shell chromium` ([Playwright docs](https://playwright.dev/docs/browsers#chromium-headless-shell)).
-- A local try without Discord or MongoDB (it fetches the public site and writes PNG + JSON to `.agent/raid-log-preview/`). A local success says nothing about Railway memory, Linux rendering or Discord delivery.
-
-```powershell
-npm ci
-npx playwright install --only-shell chromium
-npm run preview:raid-log -- --character Qiylyn
-```
+- **The opening card** offers **🔎 Search by name**, a menu of the caller's own saved characters (class icon, roster, item level), and **🕘 Recent logs**. Users with no saved characters see only the name search. Other users' shared or manager-accessible rosters are not offered, and a roster choice is checked against the owner's current characters first.
+- **A character's card** needs no roster registration or auto-sync. The name must match exactly (case-insensitive, accents kept). It shows the class, item level and combat power of the newest log, the best score per raid among the loaded logs, and four raid runs a page. **◀️ ▶️** turn pages, **🔄 Refresh** reads the newest logs, **↩️** goes back to the opening card, and the raid menu filters by raid and holds **⏬ Load older logs** (one more page at a time, up to 250 logs).
+- **A raid run** is one or two logs of the same character, raid and difficulty with different gates, cleared within 12 hours. Each gate shows a coloured bar and score, DPS, fight time, 💀 for a death and 🚌 for a bus.
+- **Scores** are Bible's percentiles in Bible's colours: Bracketed for a dealer, or Normalized (labelled) where Bible has no Bracketed one, and rContribution for a support, whose Brand, Atk, Identity and Hyper uptimes follow. A log Bible has not ranked shows `-`.
+- **🕘 Recent logs** shows the newest 25 logs across the caller's saved characters (the 24 highest item levels) and lists characters whose logs are private. Results are kept five minutes per caller; a gathering stops at 45 seconds and shows what arrived.
+- **Access**: only the caller can use the controls, until 15 idle minutes pass; others can view the card or open their own. Every change of a character's card first checks that the logs are still public; if they are not, a lock card replaces the list. Problems get a private notice card.
+- The bar segments and the Brand, Atk and Identity icons in `assets/raid-log-icons/` are uploaded as application emojis at startup, like the class icons. Until they are uploaded, a score shows its tier's coloured dot.
 
 ## Data
 

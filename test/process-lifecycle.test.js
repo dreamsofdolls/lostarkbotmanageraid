@@ -9,12 +9,11 @@ const {
   installProcessLifecycle,
 } = require("../bot/app/process-lifecycle");
 
-test("fatal termination closes Local Reader, raid-log browser, Discord, and Mongo before exiting", async () => {
+test("fatal termination closes Local Reader, Discord, and Mongo before exiting", async () => {
   const order = [];
   const terminate = createProcessTerminator({
     client: { destroy: async () => order.push("discord") },
     getLocalSyncWeb: () => ({ stop: async () => order.push("http") }),
-    closeRaidLogCapture: async () => order.push("browser"),
     disconnect: async () => order.push("mongo"),
     exit: (code) => order.push(`exit:${code}`),
     logger: { error: () => order.push("log"), warn: () => {}, log: () => {} },
@@ -29,7 +28,7 @@ test("fatal termination closes Local Reader, raid-log browser, Discord, and Mong
 
   assert.equal(first, true);
   assert.equal(second, false);
-  assert.deepEqual(order, ["log", "http", "browser", "discord", "mongo", "exit:1"]);
+  assert.deepEqual(order, ["log", "http", "discord", "mongo", "exit:1"]);
 });
 
 test("SIGTERM is registered as a graceful zero-exit lifecycle event", async () => {

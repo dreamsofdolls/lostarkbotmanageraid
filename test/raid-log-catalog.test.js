@@ -4,7 +4,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createRaidLogCatalog, normalizeCatalogLogs } = require("../bot/services/raid-log/catalog");
 const { raidLogErrorCode } = require("../bot/services/raid-log/errors");
-const { createImageCache } = require("../bot/services/raid-log/image-cache");
 const { createBibleClient } = require("../bot/services/auto-manage/bible/client");
 const { createBibleCharacterNotFoundError } = require("../bot/services/auto-manage/bible/error-kinds");
 const { BibleRequestLimiter } = require("../bot/services/auto-manage/bible/rate-limit");
@@ -115,26 +114,7 @@ test("empty or mismatching catalog never becomes a selectable panel", async () =
   await assert.rejects(createRaidLogCatalog({ client }).open("Qiylyn"), { code: "no_logs" });
 });
 
-test("opening an exact Recent log searches later pages, stopping as soon as it is found", async () => {
-  const reads = [];
-  const catalog = createRaidLogCatalog({ client: {
-    fetchBibleCharacterProfileWithLimiter: async () => ({ name: "Qiylyn" }),
-    fetchBibleLogsWithLimiter: async ({ page }) => {
-      reads.push(page);
-      return page === 1 ? Array.from({ length: 25 }, (_, i) => row(`a${i}`, undefined, 100 - i)) : [row("target", undefined, 1)];
-    },
-  } });
-  const first = await catalog.open("Qiylyn", { logId: "a1" });
-  assert.equal(first.page, 1);
-  assert.deepEqual(reads, [1]);
-  reads.length = 0;
-  const found = await catalog.open("Qiylyn", { logId: "target" });
-  assert.equal(found.page, 2);
-  assert.equal(found.logs.at(-1).id, "target");
-  assert.deepEqual(reads, [1, 2]);
-});
-
-test("catalog lookup shares one timeout across profile and history pages", async t => {
+test("opening a character uses one timeout for the profile and the logs", async t => {
   const controller = new AbortController();
   let timeouts = 0;
   t.mock.method(AbortSignal, "timeout", ms => {
@@ -143,14 +123,11 @@ test("catalog lookup shares one timeout across profile and history pages", async
   const seen = [];
   const catalog = createRaidLogCatalog({ client: {
     fetchBibleCharacterProfileWithLimiter: async (_, { signal }) => { seen.push(signal); return { name: "Qiylyn" }; },
-    fetchBibleLogsWithLimiter: async ({ page }, { signal }) => {
-      seen.push(signal);
-      return page === 1 ? Array.from({ length: 25 }, (_, i) => row(`p${i}`)) : [row("target")];
-    },
+    fetchBibleLogsWithLimiter: async (_, { signal }) => { seen.push(signal); return [row("only")]; },
   } });
-  await catalog.open("Qiylyn", { logId: "target" });
+  await catalog.open("Qiylyn");
   assert.equal(timeouts, 1);
-  assert.deepEqual(seen, [controller.signal, controller.signal, controller.signal]);
+  assert.deepEqual(seen, [controller.signal, controller.signal]);
 });
 
 test("catalog operations expire while queued without waiting for unrelated Bible work", async t => {
@@ -180,34 +157,6 @@ test("catalog operations expire while queued without waiting for unrelated Bible
   } finally { release(); await held; }
 });
 
-test("exact-log lookup preserves page, duplicate and privacy guards", async () => {
-  const reads = [];
-  let mode = "unique";
-  const privateError = Object.assign(new Error("Logs not enabled"), { status: 403 });
-  const catalog = createRaidLogCatalog({ client: {
-    fetchBibleCharacterProfileWithLimiter: async () => ({ name: "Qiylyn" }),
-    fetchBibleLogsWithLimiter: async ({ page }) => {
-      reads.push(page);
-      if (mode === "private" && page === 2) throw privateError;
-      if (mode === "empty" && page === 2) return [];
-      return Array.from({ length: 25 }, (_, i) => row(`p${mode === "repeat" ? 1 : page}a${i}`, undefined, 1000 - page * 25 - i));
-    },
-  } });
-  const bounded = await catalog.open("Qiylyn", { logId: "missing" });
-  assert.equal(bounded.page, 10);
-  assert.equal(bounded.logs.length, 250);
-  assert.equal(bounded.hasMore, false);
-  assert.equal(reads.length, 10);
-  for (mode of ["repeat", "empty"]) {
-    reads.length = 0;
-    const missing = await catalog.open("Qiylyn", { logId: "missing" });
-    assert.equal(missing.hasMore, false);
-    assert.deepEqual(reads, [1, 2]);
-  }
-  mode = "private";
-  await assert.rejects(catalog.open("Qiylyn", { logId: "missing" }), error => error === privateError);
-});
-
 test("repeated source pages stop loading without claiming extra history, and history stops at its page budget", async () => {
   const rows = Array.from({ length: 25 }, (_, i) => row(`a${i}`, undefined, 100 - i));
   let reads = 0;
@@ -222,77 +171,6 @@ test("repeated source pages stop loading without claiming extra history, and his
   await assert.rejects(catalog.more(repeated), { code: "invalid_selection" });
   await assert.rejects(catalog.more({ ...first, page: 10 }), { code: "invalid_selection" });
   assert.equal(reads, 2);
-});
-
-test("image cache enforces byte budget, LRU and TTL without retaining oversized images", () => {
-  let now = 0;
-  const cache = createImageCache({ maxBytes: 6, ttlMs: 10, now: () => now });
-  const result = id => ({ id, images: [{ buffer: Buffer.alloc(3) }] });
-  cache.set("a", result("a"));
-  cache.set("b", result("b"));
-  cache.get("a");
-  cache.set("c", result("c"));
-  assert.equal(cache.get("b"), undefined);
-  assert.equal(cache.get("a").id, "a");
-  cache.set("huge", { images: [{ buffer: Buffer.alloc(7) }] });
-  assert.equal(cache.get("huge"), undefined);
-  now = 10;
-  assert.equal(cache.get("a"), undefined);
-  assert.equal(cache.get("c"), undefined);
-  cache.set("d", result("d"));
-  assert.equal(cache.get("d").id, "d");
-});
-
-test("two-image cache accounts for both buffers and refresh invalidates every variant of only that log", () => {
-  const cache = createImageCache({ maxBytes: 10 });
-  const pair = { images: [{ buffer: Buffer.alloc(3) }, { buffer: Buffer.alloc(4) }] };
-  cache.set("log:player1", pair);
-  cache.set("log:player2", pair);
-  assert.equal(cache.get("log:player1"), undefined);
-  assert.equal(cache.get("log:player2"), pair);
-  cache.set("other:team", { images: [{ buffer: Buffer.alloc(3) }] });
-  cache.invalidateLog("log");
-  assert.equal(cache.get("log:player2"), undefined);
-  assert.ok(cache.get("other:team"));
-  cache.set("huge:detail", { images: [{ buffer: Buffer.alloc(6) }, { buffer: Buffer.alloc(6) }] });
-  assert.equal(cache.get("huge:detail"), undefined);
-  cache.clear();
-});
-
-test("expired PNGs are released while idle, even when LRU order differs from expiry order", t => {
-  let now = 0;
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const cache = createImageCache({ ttlMs: 10, now: () => now });
-  const result = id => ({ id, images: [{ buffer: Buffer.alloc(3) }] });
-  cache.set("old", result("old"));
-  now = 5;
-  t.mock.timers.tick(5);
-  cache.set("new", result("new"));
-  cache.get("old");
-  now = 10;
-  t.mock.timers.tick(5);
-  now = 0;
-  assert.equal(cache.get("old"), undefined, "the timer removed the expired buffer before any read");
-  assert.equal(cache.get("new").id, "new");
-  now = 15;
-  t.mock.timers.tick(5);
-  now = 0;
-  assert.equal(cache.get("new"), undefined);
-  cache.clear();
-});
-
-test("image cache also bounds entry metadata and clear releases buffers without disabling future captures", () => {
-  const cache = createImageCache({ maxEntries: 2 });
-  const result = { images: [{ buffer: Buffer.alloc(1) }] };
-  for (const key of ["a", "b", "c"]) cache.set(key, result);
-  assert.equal(cache.get("a"), undefined);
-  assert.equal(cache.get("b"), result);
-  cache.clear();
-  assert.equal(cache.get("b"), undefined);
-  assert.equal(cache.get("c"), undefined);
-  cache.set("d", result);
-  assert.equal(cache.get("d"), result);
-  cache.clear();
 });
 
 test("catalog refresh fetches once, keeps older history, updates existing metadata and enforces privacy", async () => {
@@ -408,20 +286,20 @@ test("real Bible client opens a character with exactly two limited HTTP requests
 
 test("catalog keeps Bible's per-log performance fields, with null for missing or non-numeric values", () => {
   const [dealer, support] = normalizeCatalogLogs([
-    { ...row("dealer"), spec: "Wind Fury", dps: 1060505447, ndps: 385681991, percentile: 0.9925, normalizedPercentile: 0.9951 },
+    { ...row("dealer"), spec: "Wind Fury", gearScore: 1775, combatPower: 6911.75, dps: 1060505447, ndps: 385681991, percentile: 0.9925, normalizedPercentile: 0.9951 },
     { ...row("support", "Corvus Tul Rak", 90), spec: "Desperate Salvation", dps: 12899869, ndps: 12397396,
       rContribution: 0.5259, percentile: 0.7936, contributionPercentile: 0.9737, buffs: [0.934, 0.963, 0.802, 0.328], isDead: true },
   ], "Qiylyn");
   assert.deepEqual(
-    [dealer.spec, dealer.dps, dealer.ndps, dealer.percentile, dealer.normalizedPercentile, dealer.contributionPercentile, dealer.isDead],
-    ["Wind Fury", 1060505447, 385681991, 0.9925, 0.9951, null, false],
+    [dealer.spec, dealer.itemLevel, dealer.combatPower, dealer.dps, dealer.ndps, dealer.percentile, dealer.normalizedPercentile, dealer.contributionPercentile, dealer.isDead],
+    ["Wind Fury", 1775, 6911.75, 1060505447, 385681991, 0.9925, 0.9951, null, false],
   );
   assert.deepEqual(
     [support.rContribution, support.percentile, support.contributionPercentile, support.buffs, support.isDead, support.isBus],
     [0.5259, 0.7936, 0.9737, [0.934, 0.963, 0.802, 0.328], true, false],
   );
   const [bare] = normalizeCatalogLogs([{ ...row("bare"), percentile: null, dps: "fast", buffs: "x" }], "Qiylyn");
-  assert.deepEqual([bare.spec, bare.dps, bare.percentile, bare.rContribution, bare.buffs], ["", null, null, null, null]);
+  assert.deepEqual([bare.spec, bare.itemLevel, bare.combatPower, bare.dps, bare.percentile, bare.rContribution, bare.buffs], ["", null, null, null, null, null, null]);
 });
 
 test("overlapping default opens share fresh profile and log reads without sharing mutable catalogs", async () => {

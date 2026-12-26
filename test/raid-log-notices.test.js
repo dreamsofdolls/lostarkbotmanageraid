@@ -7,33 +7,29 @@ const { buildRaidLogNotice, buildRevokedNotice } = require("../bot/handlers/raid
 const { buildNoticeEmbed } = require("../bot/utils/raid/common/shared");
 const { CLASS_EMOJI_MAP } = require("../bot/models/Class");
 
-const URL = "https://lostark.bible/logs/zEn59i4";
 const CODES = ["owner_only", "panel_busy", "stale", "invalid_selection", "expired", "busy", "invalid_source",
   "invalid_character", "roster_changed", "character_not_found", "no_logs", "logs_private", "character_mismatch",
-  "rate_limited", "timeout", "unavailable", "incomplete", "too_large", "browser_crashed", "browser_unavailable",
-  "invalid_url", "invalid_view", "failed"];
+  "rate_limited", "timeout", "unavailable", "failed"];
 const kindStyle = kind => {
   const embed = buildNoticeEmbed(EmbedBuilder, { kind, title: "x" }).toJSON();
   return { color: embed.color, prefix: embed.title.slice(0, -1) };
 };
 
 // One kind per code: a refusal by owner or privacy
-// is guard, an old panel or choice is expired, Bible or capture limits are
-// busy, and a capture that broke is failure.
+// is guard, an old panel or choice is expired, Bible's limits are busy, and
+// logs that could not be read are failure.
 const EXPECTED_KINDS = {
   owner_only: "guard", panel_busy: "busy", stale: "expired", invalid_selection: "expired", expired: "expired",
   busy: "busy", invalid_source: "input", invalid_character: "input", roster_changed: "expired",
   character_not_found: "empty", no_logs: "empty", logs_private: "guard", character_mismatch: "failure",
-  rate_limited: "busy", timeout: "busy", unavailable: "failure", incomplete: "failure", too_large: "busy",
-  browser_crashed: "failure", browser_unavailable: "failure", invalid_url: "input", invalid_view: "failure",
-  failed: "failure",
+  rate_limited: "busy", timeout: "busy", unavailable: "failure", failed: "failure",
 };
 
 test("each raid-log code is a notice of its own kind, with a tip and a timestamp", () => {
   assert.deepEqual(Object.keys(EXPECTED_KINDS).sort(), [...CODES].sort());
   for (const lang of ["vi", "en", "jp"]) {
     for (const code of CODES) {
-      const embed = buildRaidLogNotice(code, { EmbedBuilder, lang, logUrl: URL, owner: "<@owner>" }).toJSON();
+      const embed = buildRaidLogNotice(code, { EmbedBuilder, lang, owner: "<@owner>" }).toJSON();
       const expected = kindStyle(EXPECTED_KINDS[code]);
       assert.ok(embed.title.startsWith(expected.prefix), `${lang}:${code} ${embed.title}`);
       assert.equal(embed.color, expected.color, `${lang}:${code}`);
@@ -46,17 +42,11 @@ test("each raid-log code is a notice of its own kind, with a tip and a timestamp
 test("every raid-log code is a titled notice card in every language", () => {
   for (const lang of ["vi", "en", "jp"]) {
     for (const code of CODES) {
-      const embed = buildRaidLogNotice(code, { EmbedBuilder, lang, logUrl: URL, owner: "<@owner>" }).toJSON();
+      const embed = buildRaidLogNotice(code, { EmbedBuilder, lang, owner: "<@owner>" }).toJSON();
       assert.ok(embed.title && embed.description, `${lang}:${code}`);
       assert.doesNotMatch(JSON.stringify(embed), /raid-log\.|\{\w+\}/, `${lang}:${code}`);
     }
   }
-});
-
-test("failures while opening a log link the original log; boundaries and input errors do not", () => {
-  const linked = code => buildRaidLogNotice(code, { EmbedBuilder, lang: "vi", logUrl: URL }).toJSON().description.includes(`](${URL})`);
-  assert.deepEqual(CODES.filter(linked), ["timeout", "unavailable", "incomplete", "too_large", "browser_crashed", "failed"]);
-  assert.ok(!buildRaidLogNotice("timeout", { EmbedBuilder, lang: "vi" }).toJSON().description.includes("]("));
 });
 
 test("someone else's panel gets a guard card naming its owner; an expired one is grey", () => {

@@ -2,20 +2,22 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { EmbedBuilder, AttachmentBuilder, MessageFlags } = require("discord.js");
+const { EmbedBuilder, MessageFlags } = require("discord.js");
 const { createRaidLogCommand } = require("../bot/handlers/raid/log");
 const { createRaidInteractionRouter } = require("../bot/app/interaction-router-registry");
 const { RaidLogError } = require("../bot/services/raid-log/errors");
 const { getClassEmoji } = require("../bot/models/Class");
 const { parseCustomEmoji } = require("../bot/utils/discord/emoji");
-const { fixture, captures, controls, noticeText, withClassIcons } = require("./helpers/raid-log-fixture");
+const { fixture, card, eventCount, noticeText, withClassIcons } = require("./helpers/raid-log-fixture");
 const { silentLog } = require("./helpers/silent-log");
 
 const accounts = [
   { accountName: "Main roster", characters: [{ name: "Qiylyn", class: "Wardancer", itemLevel: 1760 }] },
   { accountName: "Second roster", characters: [{ name: "Altchar", class: "Artist", itemLevel: 1700 }] },
 ];
-const eventCount = (f, name) => f.events.filter(event => event[0] === name).length;
+// The first control of each row.
+const controls = f => f.payload.components.map(row => row.toJSON().components[0]);
+const listed = f => card(f).title === "📜 Log của Qiylyn";
 
 test("opening card is public, acknowledges before loading and renders only search without saved characters", async () => {
   for (const lang of ["vi", "en", "jp"]) {
@@ -24,17 +26,16 @@ test("opening card is public, acknowledges before loading and renders only searc
       assert.equal(f.events[0], "ack");
       assert.equal(eventCount(f, "load"), 1);
       assert.equal(eventCount(f, "open"), 0);
-      assert.equal(captures(f).length, 0);
       assert.deepEqual(controls(f).map(c => c.type), [2]);
       assert.match(controls(f)[0].custom_id, /:search$/);
       assert.equal(f.payload.components[0].toJSON().components.length, 1);
       assert.equal(f.payload.flags, undefined);
       assert.deepEqual(f.payload.allowedMentions, { parse: [] });
-      const card = f.payload.embeds[0].toJSON();
-      assert.equal(card.title, { vi: "📜 Raid log", en: "📜 Raid log", jp: "📜 レイドログ" }[lang]);
-      assert.doesNotMatch(card.description, /<@/);
-      assert.match(card.description, /\n-# /);
-      assert.equal(card.footer, undefined);
+      const { title, description, fields, footer } = card(f);
+      assert.equal(title, { vi: "📜 Tra log", en: "📜 Log lookup", jp: "📜 ログ検索" }[lang]);
+      assert.match(description, /🔎/);
+      assert.equal(fields, undefined);
+      assert.match(footer.text, /lostark\.bible/);
       assert.doesNotMatch(JSON.stringify(f.payload), /raid-log\./);
     }
   }
@@ -52,8 +53,9 @@ test("roster card lists saved characters with class icon, roster and item level 
     assert.deepEqual(choices[0].emoji, parseCustomEmoji(getClassEmoji("Wardancer")));
     assert.equal(choices[1].emoji, undefined);
     assert.equal(controls(f)[1].placeholder, { vi: "Chọn nhân vật trong roster", en: "Choose a roster character", jp: "ロスターのキャラクターを選択" }[lang]);
-    assert.doesNotMatch(JSON.stringify(f.payload), /raid-log\./);
-    assert.equal(captures(f).length, 0);
+    assert.deepEqual(card(f).fields.map(field => field.name.split(" ")[0]), ["🔎", "👤", "🕘"]);
+    assert.match(card(f).fields[1].value, /2/);
+    assert.doesNotMatch(JSON.stringify(f.payload), /raid-log\.|\{\w+\}/);
   }
 });
 
@@ -68,18 +70,18 @@ test("production loader queries only the invoking Discord ID and reuses that doc
       return { lean: async () => ({ language: "en", accounts }) };
     } };
   } };
-  const handler = createRaidLogCommand({ EmbedBuilder, AttachmentBuilder, MessageFlags, User,
+  const handler = createRaidLogCommand({ EmbedBuilder, MessageFlags, User,
     UI: { colors: { neutral: 0x5865f2 } }, log: silentLog });
   await handler.handleRaidLogCommand({ user: { id: "caller-only" }, guildId: "g", channelId: "c",
     deferReply: async () => assert.equal(reads.length, 0),
     editReply: async value => { payload = value; return { id: "m" }; },
   });
   assert.deepEqual(reads, [{ discordId: "caller-only" }]);
-  assert.match(payload.embeds[0].toJSON().description, /from your roster below/);
+  assert.match(payload.embeds[0].toJSON().description, /Whose logs/);
   assert.equal(payload.components[1].toJSON().components[0].options.length, 2);
 });
 
-test("search opens an input modal immediately, then updates the same card into a public full log", async () => {
+test("search opens an input modal immediately, then turns the same card into the character's logs", async () => {
   const f = fixture(); await f.open(); f.events.length = 0;
   await f.click(f.owner("search"));
   assert.equal(f.events.length, 1);
@@ -87,12 +89,9 @@ test("search opens an input modal immediately, then updates the same card into a
   const input = f.modal.components[0].components[0];
   assert.equal(input.custom_id, "character"); assert.equal(input.required, true); assert.equal(input.max_length, 64);
   assert.equal(f.modal.title, "Tìm log theo tên");
-  await f.click(f.owner("submit", " Qiylyn "));
+  await f.click(f.owner("submit", "Qiylyn"));
   assert.deepEqual(f.events.slice(1, 4), ["ack-update", "edit", ["open", "Qiylyn"]]);
-  assert.deepEqual(captures(f)[0][2], { view: "full", tab: "damage", bracketed: true, player: null, useCache: true, refresh: false });
-  assert.equal(controls(f).length, 5);
-  await f.click(f.owner("tab_next"));
-  assert.equal(captures(f).at(-1)[2].tab, "party_buffs");
+  assert.ok(listed(f));
 });
 
 test("only the caller can open search, select a saved character or submit a modal", async () => {
@@ -105,7 +104,6 @@ test("only the caller can open search, select a saved character or submit a moda
     assert.match(noticeText(f.events.at(-1)[1]), /không phải của cậu/);
   }
   assert.equal(f.events.length, before + 3);
-  assert.equal(captures(f).length, 0);
   for (const overrides of [{ channelId: "other" }, { guildId: "other" }, { message: { id: "other" } }, { message: null }]) {
     await f.click(f.owner("submit", "Qiylyn", overrides));
     assert.match(noticeText(f.events.at(-1)[1]), /không có trong/);
@@ -125,7 +123,7 @@ test("saved selection reloads the caller, tolerates reordered rosters and reject
   assert.equal(eventCount(removed, "open"), 0);
   assert.match(noticeText(removed.events.at(-1)[1]), /không còn trong roster/);
   assert.equal(controls(removed)[0].type, 2);
-  await removed.search("Qiylyn"); assert.equal(captures(removed).length, 1);
+  await removed.search("Qiylyn"); assert.ok(listed(removed));
 });
 
 test("long character lists paginate within Discord limits, reject forged values and invalidate stale modals", async () => {
@@ -145,22 +143,17 @@ test("long character lists paginate within Discord limits, reject forged values 
   assert.equal(controls(f)[1].options.length, 7);
   await f.click(f.owner("character", "49"));
   assert.deepEqual(f.events.find(e => e[0] === "open"), ["open", "Char49"]);
-  assert.equal(captures(f).length, 1);
 });
 
-test("private log and rendering failures preserve a retryable picker without sharing an image", async () => {
+test("a private character or a failed edit keeps the picker ready for another try", async () => {
   const f = fixture({ accounts }); await f.open();
   const pickerId = controls(f)[0].custom_id;
-  f.verifyFailure = new RaidLogError("logs_private"); await f.search();
+  f.openFailure = new RaidLogError("logs_private"); await f.search();
   assert.match(noticeText(f.events.at(-1)[1]), /Public Log/);
-  assert.equal(captures(f).length, 0); assert.equal(controls(f)[0].custom_id, pickerId);
-  f.verifyFailure = null; f.failure = new RaidLogError("browser_crashed"); await f.search();
-  assert.equal(controls(f)[0].custom_id, pickerId); assert.equal(f.payload.files, undefined);
-  f.failure = null; f.failEdit = true; await f.search();
-  assert.equal(controls(f)[0].custom_id, pickerId);
-  f.failEdit = false; f.failUpload = true; await f.search();
   assert.equal(f.payload.content, null); assert.equal(controls(f)[0].custom_id, pickerId);
-  f.failUpload = false; await f.search(); assert.equal(controls(f).length, 5);
+  f.openFailure = null; f.failEdit = true; await f.search();
+  assert.equal(controls(f)[0].custom_id, pickerId);
+  f.failEdit = false; await f.search(); assert.ok(listed(f));
 });
 
 test("roster lookup failure keeps name search available without pretending there are no saved rosters", async () => {
@@ -168,10 +161,10 @@ test("roster lookup failure keeps name search available without pretending there
   assert.equal(controls(f).length, 1);
   assert.equal(f.payload.components[0].toJSON().components.length, 1);
   assert.match(f.payload.embeds[0].toJSON().description, /chưa tải được roster/);
-  await f.search(); assert.equal(captures(f).length, 1);
+  await f.search(); assert.ok(listed(f));
 });
 
-test("overlapping selections cannot duplicate a capture and the old modal is stale after success", async () => {
+test("overlapping selections open the character once, and the old modal is stale after success", async () => {
   const f = fixture({ accounts }); await f.open(); await f.click(f.owner("search"));
   let release, started;
   const opening = new Promise(resolve => { started = resolve; });
@@ -182,12 +175,12 @@ test("overlapping selections cannot duplicate a capture and the old modal is sta
   await f.click(f.owner("character", "0"));
   assert.match(noticeText(f.events.at(-1)[1]), /đang xử lý/);
   release(); await pending;
-  assert.equal(eventCount(f, "open"), 1); assert.equal(captures(f).length, 1);
+  assert.equal(eventCount(f, "open"), 1); assert.ok(listed(f));
   await f.click(oldModal); assert.match(noticeText(f.events.at(-1)[1]), /cập nhật/);
   assert.equal(eventCount(f, "open"), 1);
 });
 
-test("expired modal and wrong interaction kinds cannot start a capture", async () => {
+test("expired modal and wrong interaction kinds cannot open a character", async () => {
   let now = 0; const f = fixture({ accounts, now: () => now, sessionMs: 100 });
   await f.open(); await f.click(f.owner("search"));
   await f.click(f.owner("character", "0", { isStringSelectMenu: () => false, isModalSubmit: () => true }));
@@ -207,7 +200,7 @@ test("global router delivers raid-log search modal submissions and ignores unrel
   assert.deepEqual(calls, ["raid-log:id:0:submit"]);
 });
 
-test("picking a saved character shows it in the menu and locks the card until the log opens", async () => {
+test("picking a saved character shows it in the menu and locks the card until the logs open", async () => {
   const flat = rows => rows.flatMap(row => row.toJSON().components);
   const f = fixture({ accounts }); await f.open();
   const pickerControls = flat(f.payload.components);
@@ -230,7 +223,7 @@ test("picking a saved character shows it in the menu and locks the card until th
   // A failed open puts the picker back as it was: live, with its placeholder.
   const g = fixture({ accounts }); await g.open();
   const before = g.payload.components;
-  g.verifyFailure = new RaidLogError("timeout");
+  g.openFailure = new RaidLogError("timeout");
   await g.click(g.owner("character", "0"));
   assert.equal(g.payload.content, null);
   assert.deepEqual(g.payload.components, before);

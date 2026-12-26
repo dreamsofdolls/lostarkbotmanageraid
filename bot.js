@@ -29,7 +29,6 @@ const {
   commands,
   handleRaidChannelMessage,
   applyLocalSyncPreviewJob,
-  closeRaidLogCapture,
   loadMonitorChannelCache,
   getCachedMonitorChannelId,
   startRaidChannelScheduler,
@@ -43,7 +42,7 @@ const {
 const User = require("./bot/models/user");
 const GuildConfig = require("./bot/models/guildConfig");
 const { startWeeklyResetJob } = require("./bot/services/raid/schedulers/weekly-reset");
-const { bootstrapClassEmoji, bootstrapArtistEmoji } = require("./bot/services/discord/emoji-bootstrap");
+const { bootstrapClassEmoji, bootstrapArtistEmoji, bootstrapRaidLogEmoji } = require("./bot/services/discord/emoji-bootstrap");
 const { registerSlashCommandsOnBoot } = require("./bot/app/slash-command-registration");
 const { startLocalSyncWebCompanion } = require("./bot/app/local-sync-web");
 const {
@@ -117,7 +116,6 @@ async function startBot() {
   const terminate = createProcessTerminator({
     client,
     getLocalSyncWeb: () => localSyncWeb,
-    closeRaidLogCapture,
     disconnect: disconnectDB,
   });
   installProcessLifecycle({ terminate });
@@ -153,6 +151,10 @@ async function startBot() {
     // for unmapped entries.
     bootstrapArtistEmoji(readyClient).catch((err) =>
       console.warn("[bot] artist-emoji bootstrap rejected (non-fatal):", err?.message || err)
+    );
+    // /raid-log icons; until they are uploaded a score shows its tier's dot.
+    bootstrapRaidLogEmoji(readyClient).catch((err) =>
+      console.warn("[bot] raid-log-emoji bootstrap rejected (non-fatal):", err?.message || err)
     );
     // Daily auto-cleanup scheduler for raid monitor channels. Runs always -
     // per-guild `autoCleanupEnabled` flag gates whether a given guild

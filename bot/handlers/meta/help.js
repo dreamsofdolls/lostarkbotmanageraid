@@ -71,7 +71,7 @@ const SECTION_META = {
     ],
   },
   "raid-log": {
-    icon: "📸",
+    icon: "📜",
     options: [],
   },
   "raid-task": {

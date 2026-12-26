@@ -56,9 +56,9 @@ test("recent logs use stored Bible ids, ask for a profile only when they are mis
   assert.deepEqual(f.calls.map(call => call.slice(0, 2)).sort(), [["logs", "Canameo"], ["logs", "Qiylyn"], ["profile", "Canameo"]]);
   assert.deepEqual(f.calls.find(call => call[1] === "Qiylyn")[2], { serial: "sn-Qiylyn", cid: 1, rid: 2, className: "Aeromancer", page: 1 });
   assert.deepEqual(result.entries.map(entry => entry.id), ["c1", "q1", "c2"]);
-  assert.deepEqual(result.entries.map(entry => entry.support), [true, false, true]);
+  assert.deepEqual(result.entries.map(entry => entry.className), ["Bard", "Aeromancer", "Bard"]);
   assert.equal(result.entries[1].dps, 1e9);
-  assert.deepEqual([result.characters, result.logs, result.capped, result.timedOut, result.private], [2, 3, false, false, []]);
+  assert.deepEqual([result.characters, result.capped, result.timedOut, result.private], [2, false, false, []]);
 });
 
 test("recent-history cache evicts inactive owners instead of retaining every roster indefinitely", async () => {
@@ -155,7 +155,7 @@ test("the same character saved in two accounts produces one Bible read and one r
   const result = await f.recent.load("owner", accounts);
   assert.deepEqual(f.calls.map(call => call.slice(0, 2)), [["logs", "high"]]);
   assert.deepEqual(result.entries.map(entry => [entry.id, entry.character]), [["q1", "Qiylyn"]]);
-  assert.deepEqual([result.characters, result.logs, f.recent.countCandidates(accounts)], [1, 1, 1]);
+  assert.deepEqual([result.characters, result.entries.length, f.recent.countCandidates(accounts)], [1, 1, 1]);
 });
 
 test("a character that never answers does not hold the rest past the deadline", async t => {

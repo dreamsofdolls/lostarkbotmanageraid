@@ -5,10 +5,10 @@ const { SlashCommandBuilder } = require("discord.js");
 function createRaidLogCommandDefinition() {
   return new SlashCommandBuilder()
     .setName("raid-log")
-    .setDescription("(TEST) Browse public raid logs with MVPs, scores and every Bible tab")
+    .setDescription("Look up a character's public raid logs on lostark.bible")
     .setDescriptionLocalizations({
-      vi: "(TEST) Xem log public: MVP, score và mọi tab Bible",
-      ja: "(TEST) 公開ログを閲覧: MVP、スコア、Bible の全タブ",
+      vi: "Tra log raid public của một nhân vật trên lostark.bible",
+      ja: "lostark.bible でキャラクターの公開レイドログを検索",
     })
     .setDMPermission(false);
 }

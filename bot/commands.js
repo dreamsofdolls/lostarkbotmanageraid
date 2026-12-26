@@ -53,7 +53,6 @@ const { createAddRosterCommand } = require("./handlers/roster/add");
 const { createRaidGoldEarnerCommand } = require("./handlers/roster/gold-earner");
 const { createRaidAuctionCommand } = require("./handlers/raid/auction");
 const { createRaidLogCommand } = require("./handlers/raid/log");
-const { createRaidLogCapture } = require("./services/raid-log/capture");
 const { createRaidLogCatalog } = require("./services/raid-log/catalog");
 const { createRecentRaidLogs } = require("./services/raid-log/recent");
 const { createEditRosterCommand } = require("./handlers/roster/edit");
@@ -260,8 +259,6 @@ const cacheDiscordIdentityForExistingUser = createDiscordIdentityCache({
 // Services and command handlers below are built in dependency order, so
 // each one takes the functions it needs straight from an earlier factory.
 
-const captureRaidLog = createRaidLogCapture({ bibleLimiter, idleMs: 45_000 });
-
 const publicSupportWhitelistRunner = createPublicSupportWhitelistWiring({
   User,
   bibleLimiter,
@@ -360,8 +357,7 @@ const { handleRaidAuctionCommand } = createRaidAuctionCommand({
 });
 
 const { handleRaidLogCommand, handleRaidLogComponent } = createRaidLogCommand({
-  EmbedBuilder, AttachmentBuilder, MessageFlags, UI, User,
-  captureRaidLog,
+  EmbedBuilder, MessageFlags, UI, User,
   logCatalog: createRaidLogCatalog({ bibleLimiter }),
   recentLogs: createRecentRaidLogs({ bibleLimiter }),
 });
@@ -943,7 +939,6 @@ module.exports = {
   handleLocalSyncButton,
   handleLocalSyncRosterSelect,
   applyLocalSyncPreviewJob,
-  closeRaidLogCapture: captureRaidLog.close,
   loadMonitorChannelCache,
   getCachedMonitorChannelId,
   startRaidChannelScheduler,

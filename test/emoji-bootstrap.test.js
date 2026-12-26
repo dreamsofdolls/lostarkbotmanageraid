@@ -3,7 +3,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
+const { RAID_LOG_EMOJI_MAP } = require("../bot/models/RaidLogEmoji");
 const {
+  bootstrapRaidLogEmoji,
   bootstrapEmojiFolder,
   getEmojiAssetDirs,
 } = require("../bot/services/discord/emoji-bootstrap");
@@ -14,6 +16,7 @@ test("emoji bootstrap resolves icon folders from the repo root assets directory"
   assert.equal(path.basename(dirs.rootAssetsDir), "assets");
   assert.ok(fs.existsSync(path.join(dirs.classIconsDir, "bard.png")));
   assert.ok(fs.existsSync(path.join(dirs.artistIconsDir, "shy.png")));
+  assert.ok(fs.existsSync(path.join(dirs.raidLogIconsDir, "brand.png")));
   assert.doesNotMatch(dirs.classIconsDir.replace(/\\/g, "/"), /\/bot\/assets\//);
   assert.doesNotMatch(dirs.artistIconsDir.replace(/\\/g, "/"), /\/bot\/assets\//);
 });
@@ -51,6 +54,26 @@ test("generic emoji bootstrap uploads canonical art once and maps aliases to its
   assert.equal(result.aliasResolved, 1);
   assert.equal(result.total, 2);
   assert.equal(emojiMap.soulmaster, emojiMap.force_master);
+});
+
+test("the raid-log bootstrap reuses every uploaded icon and leaves the other emojis alone", async (t) => {
+  const files = fs.readdirSync(getEmojiAssetDirs().raidLogIconsDir);
+  const crypto = require("node:crypto");
+  const uploaded = files.map((file, index) => {
+    const hash = crypto.createHash("md5").update(fs.readFileSync(path.join(getEmojiAssetDirs().raidLogIconsDir, file))).digest("hex").slice(0, 6);
+    return { id: String(index), name: `${path.parse(file).name}_${hash}` };
+  });
+  t.after(() => { for (const name of Object.keys(RAID_LOG_EMOJI_MAP)) delete RAID_LOG_EMOJI_MAP[name]; });
+  const refuse = async () => assert.fail("nothing to upload or delete");
+  const client = { application: { id: "app-1" }, rest: {
+    get: async () => [...uploaded, { id: "class", name: "bard_a1b2c3" }, { id: "face", name: "shy_a1b2c3" }], post: refuse, delete: refuse,
+  } };
+
+  const result = await bootstrapRaidLogEmoji(client);
+
+  assert.deepEqual([result.reused, result.orphans, result.skipped], [files.length, 0, 0]);
+  assert.match(RAID_LOG_EMOJI_MAP.bar75m4, /^<:bar75m4_[0-9a-f]{6}:\d+>$/);
+  assert.match(RAID_LOG_EMOJI_MAP.brand, /^<:brand_/);
 });
 
 test("an oversized replacement keeps the uploaded emoji instead of deleting it", async (t) => {

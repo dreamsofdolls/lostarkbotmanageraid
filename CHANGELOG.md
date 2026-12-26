@@ -13,6 +13,8 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 - Support auto-whitelist: a public log whose approver DM failed on the LoaLogs side stays unseen, so a later Auto Sync retries it instead of dropping the support for 35 days.
 
 ### Changed
+- `/raid-log` is a text lookup now: one character's public logs, or the newest 25 of a whole roster, grouped by raid run with coloured score bars, support uptimes and a link to each log on Bible. New pages, a raid filter and a way back to the picker.
+- `/raid-log` no longer opens a log inside Discord: the images, MVP fields, tabs and player views are gone, and with them the bot's browser. The image installs no Chromium, `json5` is removed, and Playwright is a development package for `npm run test:browser`.
 - Internal: the seven reads that repeated the select/lean check by hand go through `selectLeanWhenSupported`, and nine exports nothing imports are gone. No behavior change.
 
 ## 2026-12-24

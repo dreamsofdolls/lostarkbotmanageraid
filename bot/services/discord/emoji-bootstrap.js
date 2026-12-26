@@ -2,7 +2,7 @@
  * emoji-bootstrap.js
  *
  * Bot-startup bootstrap that mirrors PNG files in an assets folder onto
- * the bot's Discord application emoji slots. Used for two distinct
+ * the bot's Discord application emoji slots. Used for three distinct
  * concerns through the same extensible structure:
  *   - **Class icons** (`assets/class-icons/`) -> class display names in
  *     `CLASS_EMOJI_MAP` -> rendered before character names in
@@ -10,6 +10,8 @@
  *   - **Bot expression icons** (`assets/artist-icons/`) -> expression names
  *     in `ARTIST_EMOJI_MAP` -> used in pinned welcome embeds and other
  *     public bot messages.
+ *   - **Raid log icons** (`assets/raid-log-icons/`) -> score bar segments
+ *     and support buffs in `RAID_LOG_EMOJI_MAP` -> used by /raid-log.
  *
  * **Content-addressed naming.** Each emoji is uploaded with the name
  * `{fileBaseName}_{md5short}` where md5short is the first 6 chars of
@@ -46,11 +48,13 @@ const crypto = require("crypto");
 
 const { CLASS_NAMES, CLASS_EMOJI_MAP } = require("../../models/Class");
 const { ARTIST_EMOJI_MAP } = require("../../models/ArtistEmoji");
+const { RAID_LOG_EMOJI_MAP, isRaidLogIcon } = require("../../models/RaidLogEmoji");
 const { sleep: delay } = require("../../utils/async/sleep");
 
 const ROOT_ASSETS_DIR = path.resolve(__dirname, "..", "..", "..", "assets");
 const CLASS_ICONS_DIR = path.join(ROOT_ASSETS_DIR, "class-icons");
 const ARTIST_ICONS_DIR = path.join(ROOT_ASSETS_DIR, "artist-icons");
+const RAID_LOG_ICONS_DIR = path.join(ROOT_ASSETS_DIR, "raid-log-icons");
 
 // Class IDs that share art with another class - upload ONE emoji and
 // point both display names at the same emoji ID. Saves application
@@ -473,17 +477,32 @@ function bootstrapArtistEmoji(client) {
   });
 }
 
+/**
+ * Bootstrap the /raid-log icons (`assets/raid-log-icons/` ->
+ * `RAID_LOG_EMOJI_MAP`, keyed by file name such as "bar75m4" or "brand").
+ */
+function bootstrapRaidLogEmoji(client) {
+  return bootstrapEmojiFolder(client, {
+    namespace: "raid-log-emoji",
+    iconsDir: RAID_LOG_ICONS_DIR,
+    emojiMap: RAID_LOG_EMOJI_MAP,
+    resolveDisplayKey: (fileBase) => (isRaidLogIcon(fileBase) ? fileBase : null),
+  });
+}
+
 function getEmojiAssetDirs() {
   return {
     rootAssetsDir: ROOT_ASSETS_DIR,
     classIconsDir: CLASS_ICONS_DIR,
     artistIconsDir: ARTIST_ICONS_DIR,
+    raidLogIconsDir: RAID_LOG_ICONS_DIR,
   };
 }
 
 module.exports = {
   bootstrapClassEmoji,
   bootstrapArtistEmoji,
+  bootstrapRaidLogEmoji,
   bootstrapEmojiFolder,
   getEmojiAssetDirs,
 };

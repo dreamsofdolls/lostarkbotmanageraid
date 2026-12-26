@@ -200,11 +200,7 @@ const FAILURE_KEYS = [
   "raid-log.notices.rate_limited.description",
   "raid-log.notices.timeout.description",
   "raid-log.notices.unavailable.description",
-  "raid-log.notices.incomplete.description",
-  "raid-log.notices.browser_crashed.description",
-  "raid-log.notices.browser_unavailable.description",
   "raid-log.notices.character_mismatch.description",
-  "raid-log.notices.invalid_view.description",
   "raid-log.notices.failed.description",
   "raid-log.recent.timedOut",
 ];
@@ -285,8 +281,7 @@ const FAILURE_NOTICE_STEMS = [
 // /raid-log copy is `raid-log.notices.<code>.title|description|tip`.
 const RAID_LOG_FAILURE_CODES = [
   "owner_only", "stale", "invalid_selection", "expired", "roster_changed", "logs_private",
-  "character_mismatch", "unavailable", "incomplete", "browser_crashed", "browser_unavailable",
-  "invalid_view", "failed", "revoked",
+  "character_mismatch", "unavailable", "failed", "revoked",
 ];
 
 // Failure, guard and expired copy outside the <stem>Title shape: shared tips,

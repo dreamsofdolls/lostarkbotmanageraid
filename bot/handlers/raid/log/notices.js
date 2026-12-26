@@ -17,26 +17,20 @@ const NOTICE_KINDS = Object.freeze({
   invalid_source: NoticeKind.INPUT, invalid_character: NoticeKind.INPUT, roster_changed: NoticeKind.EXPIRED,
   character_not_found: NoticeKind.EMPTY, no_logs: NoticeKind.EMPTY, logs_private: NoticeKind.GUARD,
   character_mismatch: NoticeKind.FAILURE, rate_limited: NoticeKind.BUSY, timeout: NoticeKind.BUSY,
-  unavailable: NoticeKind.FAILURE, incomplete: NoticeKind.FAILURE, too_large: NoticeKind.BUSY,
-  browser_crashed: NoticeKind.FAILURE, browser_unavailable: NoticeKind.FAILURE, invalid_url: NoticeKind.INPUT,
-  invalid_view: NoticeKind.FAILURE, failed: NoticeKind.FAILURE,
+  unavailable: NoticeKind.FAILURE, failed: NoticeKind.FAILURE,
 });
-// Failures of a log that exists on Bible; the original page is still worth opening.
-const LINKED_CODES = new Set(["timeout", "unavailable", "incomplete", "too_large", "browser_crashed", "failed"]);
 
 /**
  * @param {string} code raid-log error code
- * @param {{ EmbedBuilder: Function, lang: string, logUrl?: string, owner?: string }} context
- *   `logUrl` is the log being opened; `owner` the panel owner's mention
+ * @param {{ EmbedBuilder: Function, lang: string, owner?: string }} context
+ *   `owner` is the panel owner's mention
  * @returns {import("discord.js").EmbedBuilder}
  */
-function buildRaidLogNotice(code, { EmbedBuilder, lang, logUrl, owner }) {
-  const lines = [t(`raid-log.notices.${code}.description`, lang, { owner })];
-  if (logUrl && LINKED_CODES.has(code)) lines.push(t("raid-log.notices.link", lang, { url: logUrl }));
+function buildRaidLogNotice(code, { EmbedBuilder, lang, owner }) {
   return buildNoticeEmbed(EmbedBuilder, {
     kind: NOTICE_KINDS[code],
     title: t(`raid-log.notices.${code}.title`, lang),
-    description: lines.join("\n"),
+    description: t(`raid-log.notices.${code}.description`, lang, { owner }),
     tip: t(`raid-log.notices.${code}.tip`, lang),
   });
 }

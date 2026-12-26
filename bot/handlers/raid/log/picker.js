@@ -16,7 +16,7 @@ const { parseCustomEmoji } = require("../../../utils/discord/emoji");
 const { truncateSelectText } = require("../../../utils/discord/select-options");
 const { normalizeCharacterName } = require("../../../services/raid-log/source");
 const { getCharacterName, getCharacterClass } = require("../../../utils/raid/common/shared");
-const { raidLogCustomId, pagedChoices, PAGE_SIZE } = require("./view");
+const { raidLogCustomId, pagedChoices, PAGE_SIZE } = require("./controls");
 
 /**
  * @param {object[]} [accounts] the caller's saved accounts
@@ -33,10 +33,7 @@ function rosterChoices(accounts = []) {
   })).map((choice, index) => ({ ...choice, value: String(index) }));
 }
 
-/**
- * @param {object} state picker session
- * @returns {object[]} the menu options of the current page
- */
+// The roster menu's options on the current page.
 function pickerOptions(state) {
   const options = state.choices.map(choice => {
     const emoji = parseCustomEmoji(getClassEmoji(choice.className));
@@ -70,12 +67,15 @@ function buildLogPicker(state, { EmbedBuilder, UI }) {
       .addOptions(pickerOptions(state))));
   }
   const components = [new ActionRowBuilder().addComponents(...buttons), ...menus];
-  return {
-    content: null,
-    embeds: [new EmbedBuilder().setColor(UI.colors.neutral).setTitle(`📜 ${t("raid-log.picker.title", state.lang)}`)
-      .setDescription(`${t(`raid-log.picker.${key}`, state.lang)}\n-# ${t("raid-log.picker.hint", state.lang)}`)],
-    components, allowedMentions: { parse: [] },
-  };
+  const card = new EmbedBuilder().setColor(UI.colors.neutral).setTitle(`📜 ${t("raid-log.picker.title", state.lang)}`)
+    .setDescription(t(`raid-log.picker.${key}`, state.lang)).setFooter({ text: t("raid-log.picker.hint", state.lang) });
+  // With saved characters there are three ways in; otherwise the description names the only one.
+  if (state.choices.length) {
+    const way = (emoji, name) => ({ name: `${emoji} ${t(`raid-log.picker.${name}`, state.lang)}`,
+      value: t(`raid-log.picker.${name}Hint`, state.lang, { count: state.choices.length }), inline: true });
+    card.addFields(way("🔎", "search"), way("👤", "roster"), way("🕘", "recent"));
+  }
+  return { content: null, embeds: [card], components, allowedMentions: { parse: [] } };
 }
 
 /**
@@ -91,4 +91,4 @@ function buildLogSearchModal(state) {
     );
 }
 
-module.exports = { rosterChoices, pickerOptions, buildLogPicker, buildLogSearchModal };
+module.exports = { rosterChoices, buildLogPicker, buildLogSearchModal };

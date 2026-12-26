@@ -12,7 +12,6 @@
 const { createBibleClient } = require("../auto-manage/bible/client");
 const { isPublicLogDisabledError, isRosterMismatchError } = require("../auto-manage/bible/error-kinds");
 const { mapWithConcurrency } = require("../auto-manage/runtime/support/helpers");
-const { isSupportClass } = require("../../models/Class");
 const { getCharacterName, getCharacterClass } = require("../../utils/raid/common/shared");
 const { normalizeCatalogLogs } = require("./catalog");
 const { RaidLogError, raidLogErrorCode } = require("./errors");
@@ -21,7 +20,7 @@ const { assertMatchingProfile, normalizeCharacterName } = require("./source");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_RECENT_CHARACTERS = 24;
-// One select menu holds at most 25 options.
+// The newest logs the card pages through (chosen: one Bible page).
 const MAX_ENTRIES = 25;
 // Two characters at a time, as Auto-sync reads Bible, so other Bible callers
 // keep their place in the shared limiter's queue.
@@ -95,14 +94,14 @@ function createRecentRaidLogs({
       signal.throwIfAborted();
       rows = await client.fetchBibleLogsWithLimiter({ serial, cid, rid, className, page: 1 }, { signal });
     }
-    return normalizeCatalogLogs(rows, name).map(entry => ({ ...entry, className, support: isSupportClass(className) }));
+    return normalizeCatalogLogs(rows, name).map(entry => ({ ...entry, className }));
   }
 
   /**
    * @param {string} ownerId
    * @param {object[]} accounts the owner's saved accounts, read fresh
    * @param {{ refresh?: boolean }} [options]
-   * @returns {Promise<{ entries: object[], private: string[], characters: number, logs: number, capped: boolean, timedOut: boolean }>}
+   * @returns {Promise<{ entries: object[], private: string[], characters: number, capped: boolean, timedOut: boolean }>}
    *   rejects when no logs were found and some reads failed; incomplete results are not cached
    */
   async function load(ownerId, accounts, { refresh = false } = {}) {
@@ -181,7 +180,7 @@ function createRecentRaidLogs({
       || a.character.localeCompare(b.character));
     const value = {
       entries: entries.slice(0, MAX_ENTRIES), private: [...privateNames].sort((a, b) => a.localeCompare(b)),
-      characters, logs: entries.length, capped, timedOut,
+      characters, capped, timedOut,
     };
     return { value, complete: !timedOut && failures.length === 0 };
   }

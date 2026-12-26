@@ -7,7 +7,6 @@
     "start": "node bot.js",
     "dev": "node --watch bot.js",
     "deploy:commands": "node scripts/deploy-commands.js",
-    "preview:raid-log": "node scripts/preview-raid-log.js",
     "test": "node scripts/run-tests.js",
     "test:browser": "node --test test-browser"
   },
@@ -18,8 +17,9 @@
     "discord.js": "^14.27.0",
     "dotenv": "^17.4.1",
     "jsdom": "^31.3.0",
-    "json5": "2.2.3",
-    "mongoose": "^9.13.6",
+    "mongoose": "^9.13.6"
+  },
+  "devDependencies": {
     "playwright": "1.66.0"
   }
 }
