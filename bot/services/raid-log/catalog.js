@@ -61,6 +61,7 @@ function createRaidLogCatalog({ bibleLimiter, client = createBibleClient({ bible
   const pending = new Map();
   const pendingOpens = new Map();
   // One page of the profile's logs: Bible's rows and the logs normalized from them.
+  // `signal` is the deadline of an open, which covers its profile request as well.
   async function readLogs(profile, page, signal) {
     const key = JSON.stringify([profile.sn, profile.cid, profile.rid, profile.className, page]);
     let request = !signal && pending.get(key);
@@ -68,8 +69,8 @@ function createRaidLogCatalog({ bibleLimiter, client = createBibleClient({ bible
       request = client.fetchBibleLogsWithLimiter({
         serial: profile.sn, cid: profile.cid, rid: profile.rid, className: profile.className, page,
       }, { signal: signal || AbortSignal.timeout(timeoutMs) });
-      // Share only active reads. A caller's own abort signal stays isolated;
-      // completed responses must not cache whether the character is public.
+      // Share only active reads: a completed response must not cache whether the
+      // character is public, and an open's deadline must not cut another card's read.
       if (!signal) {
         request = request.finally(() => pending.delete(key));
         pending.set(key, request);
@@ -91,9 +92,8 @@ function createRaidLogCatalog({ bibleLimiter, client = createBibleClient({ bible
     return { profile, logs: mergeLogs([], logs), page: 1, hasMore: rows.length === BIBLE_PAGE_SIZE };
   }
   return {
-    async open(input, { signal } = {}) {
+    async open(input) {
       const character = parseCharacterName(input);
-      if (signal) return openCatalog(character, signal);
       const key = normalizeCharacterName(character);
       let request = pendingOpens.get(key);
       if (!request) {
@@ -107,19 +107,19 @@ function createRaidLogCatalog({ bibleLimiter, client = createBibleClient({ bible
     },
     // Do this before showing logs already read. A newly private character
     // must revoke the card instead of leaving its old list on screen.
-    async verify(catalog, { signal } = {}) {
-      await readFirstPage(catalog.profile, signal);
+    async verify(catalog) {
+      await readFirstPage(catalog.profile);
     },
-    async refresh(catalog, { signal } = {}) {
-      const { rows, logs: fresh } = await readFirstPage(catalog.profile, signal);
+    async refresh(catalog) {
+      const { rows, logs: fresh } = await readFirstPage(catalog.profile);
       const logs = mergeLogs(catalog.logs, fresh).slice(0, MAX_LOGS);
       return { ...catalog, logs, hasMore: logs.length < MAX_LOGS
         && (catalog.page === 1 ? rows.length === BIBLE_PAGE_SIZE : catalog.hasMore) };
     },
-    async more(catalog, { signal } = {}) {
+    async more(catalog) {
       if (!catalog.hasMore || catalog.page >= MAX_LOG_PAGES) throw new RaidLogError("invalid_selection");
       const page = catalog.page + 1;
-      const { rows, logs: incoming } = await readLogs(catalog.profile, page, signal);
+      const { rows, logs: incoming } = await readLogs(catalog.profile, page);
       const logs = mergeLogs(catalog.logs, incoming).slice(0, MAX_LOGS);
       return { ...catalog, logs, page, hasMore: rows.length === BIBLE_PAGE_SIZE && page < MAX_LOG_PAGES
         && logs.length < MAX_LOGS && logs.length > catalog.logs.length };

@@ -285,7 +285,7 @@ module.exports = {
       invalid_source: {
         title: "Chưa có tên nhân vật",
         description: "Cậu nhập tên một nhân vật NA để tớ tìm log public gần nhất nhé.",
-        tip: "Gọi lại /raid-log kèm tên nhân vật",
+        tip: "Bấm 🔎 Tìm theo tên rồi nhập tên nhé",
       },
       invalid_character: {
         title: "Tên nhân vật chưa hợp lệ",

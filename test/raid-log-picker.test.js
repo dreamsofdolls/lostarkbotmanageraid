@@ -180,11 +180,9 @@ test("overlapping selections open the character once, and the old modal is stale
   assert.equal(eventCount(f, "open"), 1);
 });
 
-test("expired modal and wrong interaction kinds cannot open a character", async () => {
+test("an expired modal cannot open a character", async () => {
   let now = 0; const f = fixture({ accounts, now: () => now, sessionMs: 100 });
   await f.open(); await f.click(f.owner("search"));
-  await f.click(f.owner("character", "0", { isStringSelectMenu: () => false, isModalSubmit: () => true }));
-  assert.match(noticeText(f.events.at(-1)[1]), /không có trong/);
   now = 101; await f.click(f.owner("submit", "Qiylyn"));
   assert.match(noticeText(f.events.at(-1)[1]), /hết hạn/);
   assert.equal(eventCount(f, "open"), 0);

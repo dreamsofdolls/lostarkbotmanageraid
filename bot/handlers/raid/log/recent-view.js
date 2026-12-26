@@ -8,7 +8,7 @@
 
 const { t } = require("../../../services/i18n");
 const { MAX_RECENT_CHARACTERS } = require("../../../services/raid-log/recent");
-const { buildPageRow } = require("./controls");
+const { cardMessage, buildPageRow } = require("./controls");
 const { runField, pageOfRuns } = require("./run-fields");
 
 const MAX_PRIVATE_NAMES = 10;
@@ -42,7 +42,7 @@ const recentCard = (EmbedBuilder, UI, lang, description) => new EmbedBuilder().s
  */
 function buildRecentLoading(state, count, { EmbedBuilder, UI }) {
   const description = `${t("raid-log.recent.loading", state.lang, { count })}\n-# ${t("raid-log.recent.loadingHint", state.lang)}`;
-  return { content: null, embeds: [recentCard(EmbedBuilder, UI, state.lang, description)], components: [], allowedMentions: { parse: [] } };
+  return cardMessage(recentCard(EmbedBuilder, UI, state.lang, description));
 }
 
 /**
@@ -56,7 +56,7 @@ function buildRecentView(state, { EmbedBuilder, UI }) {
   const description = [!runs.length && t("raid-log.recent.empty", lang), coverageLine(recent, lang)].filter(Boolean).join("\n");
   const card = recentCard(EmbedBuilder, UI, lang, description).addFields(runs.map(run => runField(run, lang, true)));
   if (runs.length) card.setFooter(footer);
-  return { content: null, embeds: [card], components: [buildPageRow(state, pages)], allowedMentions: { parse: [] } };
+  return cardMessage(card, [buildPageRow(state, pages)]);
 }
 
 module.exports = { buildRecentLoading, buildRecentView };

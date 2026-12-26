@@ -3,7 +3,7 @@
  * Plain HTTP client for `https://lostark.bible/logs/<id>/__data.json`.
  * Runs through the shared BibleRequestLimiter, enforces a strict streaming
  * body size cap, and fails closed on HTTP 429, HTTP 403 / Cloudflare challenge
- * pages, or malformed JSON without ever falling back to Chromium.
+ * pages, or malformed JSON.
  */
 
 "use strict";

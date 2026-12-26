@@ -1,7 +1,7 @@
 /**
  * services/support-whitelist/public-runner.js
  * Single-flight, rate-limit-aware Phase 2 runner that piggybacks on Auto Sync
- * (and optional /raid-log) clears to evaluate public `lostark.bible` supports.
+ * clears to evaluate public `lostark.bible` supports.
  *
  * Enforces all Spec Section 13.5 guards:
  *   1. Cached LoaLogs `/config` enabled check (zero Bible fetches when OFF)

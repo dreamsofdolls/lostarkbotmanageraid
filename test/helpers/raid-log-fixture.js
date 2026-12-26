@@ -87,9 +87,6 @@ function fixture({ lang = "vi", accounts = [], logs = DEFAULT_LOGS, profile = { 
     const interaction = {
       user: { id: "someone-else" }, guildId: "guild", channelId: "channel", message: { id: "message" },
       customId, values: value === undefined ? undefined : [value],
-      isButton: () => ["search", "recent_open", "picker", "prev", "next", "refresh"].includes(action),
-      isStringSelectMenu: () => ["character", "raid"].includes(action),
-      isModalSubmit: () => action === "submit",
       fields: { getTextInputValue: name => { assert.equal(name, "character"); return value; } },
       showModal: async next => { modal = next.toJSON(); events.push(["modal", modal]); },
       update: async next => { events.push("ack-update"); await editReply(next); interaction.replied = true; }, editReply,

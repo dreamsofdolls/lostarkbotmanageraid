@@ -10,6 +10,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 - Support auto-blacklist (LoaLogs `/la-autolist`): the bridge reads the whitelist and blacklist switches apart. With only the blacklist on, this week's clears are still sent and the 30-day look-back does not run; the Local Reader keeps sending while either list has cards left for the day. Candidates carry the support's deaths when the log records them, without a death shared by at least half of the players, and the pass log shows `blacklistProposed=`.
 
 ### Fixed
+- Support auto-whitelist and auto-blacklist: buff figures leave out damage from skills no buff can touch, as lostark.bible does, for public logs and the Local Reader alike. They read up to 2.2 points too low before; the thresholds stay.
 - Support auto-whitelist: a public log whose approver DM failed on the LoaLogs side stays unseen, so a later Auto Sync retries it instead of dropping the support for 35 days.
 
 ### Changed

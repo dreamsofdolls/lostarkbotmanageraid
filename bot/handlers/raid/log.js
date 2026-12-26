@@ -3,16 +3,13 @@
 const { randomBytes } = require("node:crypto");
 const { getCachedUserLanguage, getUserLanguage, t } = require("../../services/i18n");
 const { RaidLogError, raidLogErrorCode } = require("../../services/raid-log/errors");
-const { buildWaitingComponents, PAGE_STEPS } = require("./log/controls");
+const { buildWaitingComponents, cardMessage, ALL_RAIDS, OLDER_LOGS, PAGE_STEPS } = require("./log/controls");
 const { rosterChoices, buildLogPicker, buildLogSearchModal } = require("./log/picker");
 const { buildRaidLogNotice, buildRevokedNotice } = require("./log/notices");
 const { buildRecentLoading, buildRecentView } = require("./log/recent-view");
 const { buildListView } = require("./log/list-view");
 
-const PICKER_ACTION_TYPES = { search: "isButton", recent_open: "isButton", character: "isStringSelectMenu", submit: "isModalSubmit" };
-const CARD_ACTION_TYPES = { picker: "isButton", prev: "isButton", next: "isButton", refresh: "isButton" };
-// Each stage accepts only its own controls: the picker, the roster's recent logs, one character's logs.
-const ACTION_TYPES = { picker: PICKER_ACTION_TYPES, recent: CARD_ACTION_TYPES, list: { ...CARD_ACTION_TYPES, raid: "isStringSelectMenu" } };
+// The card of each stage: the picker, the roster's recent logs, one character's logs.
 const VIEWS = { picker: buildLogPicker, recent: buildRecentView, list: buildListView };
 const RUN_PAGE_STEPS = { prev: -1, next: 1 };
 // Errors meaning the character stopped sharing logs: the panel becomes a lock card.
@@ -121,13 +118,16 @@ function createRaidLogCommand({
       if (state) sessions.delete(state.id);
       const code = raidLogErrorCode(error);
       log.warn(`[raid-log] ${code}: ${error.message}${describeFailure(error)}`);
-      await interaction.editReply({ content: null, embeds: [buildRaidLogNotice(code, { EmbedBuilder, lang })],
-        components: [], allowedMentions: { parse: [] } });
+      await interaction.editReply(cardMessage(buildRaidLogNotice(code, { EmbedBuilder, lang })));
     } finally {
       if (state) state.busy = false;
       expireSessions();
     }
   }
+
+  const privateNotice = (code, context) => ({
+    embeds: [buildRaidLogNotice(code, { EmbedBuilder, ...context })], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] },
+  });
 
   const pickerActions = {
     search: (interaction, state) => interaction.showModal(buildLogSearchModal(state)),
@@ -178,10 +178,10 @@ function createRaidLogCommand({
   // The session fields a control of one character's card changes.
   async function listChanges(state, action, value) {
     if (action !== "raid") return { runPage: state.runPage + RUN_PAGE_STEPS[action] };
-    if (value === "__more") return { catalog: await logCatalog.more(state.catalog) };
+    if (value === OLDER_LOGS) return { catalog: await logCatalog.more(state.catalog) };
     const step = PAGE_STEPS.get(value);
     if (step) return { raidPage: state.raidPage + step };
-    return { raidKey: value === "__all" ? null : value, runPage: 0 };
+    return { raidKey: value === ALL_RAIDS ? null : value, runPage: 0 };
   }
   // Every change checks that the character still shares logs. Older logs load beside
   // that check, and a character that went private wins over whatever they returned.
@@ -203,29 +203,23 @@ function createRaidLogCommand({
     },
   };
 
-  const STAGE_ACTIONS = { picker: pickerActions, recent: recentActions, list: listActions };
+  const stageActions = { picker: pickerActions, recent: recentActions, list: listActions };
 
   async function handleRaidLogComponent(interaction) {
     const [, id, revision, action] = String(interaction.customId).split(":");
     const state = sessions.get(id);
-    const reject = code => interaction.reply({
-      // A missing session (expired, evicted or lost in a restart) has no stored
-      // language, so the clicker's cached one answers inside the 3 s window.
-      embeds: [buildRaidLogNotice(code, {
-        EmbedBuilder,
-        lang: state?.lang || getCachedUserLanguage(interaction.user.id),
-        owner: state && `<@${state.ownerId}>`,
-      })],
-      flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] },
-    });
+    // A missing session (expired, evicted or lost in a restart) has no stored
+    // language, so the clicker's cached one answers inside the 3 s window.
+    const reject = code => interaction.reply(privateNotice(code, {
+      lang: state?.lang || getCachedUserLanguage(interaction.user.id),
+      owner: state && `<@${state.ownerId}>`,
+    }));
     const rejection = PANEL_REJECTIONS.find(({ rejects }) => rejects({ state, interaction, revision, now }));
     if (rejection) return reject(rejection.code);
-    const actionTypes = ACTION_TYPES[state.stage];
-    const validAction = Object.hasOwn(actionTypes, action) && interaction[actionTypes[action]]?.();
     const { components } = cardOf(state);
     // The search box is a modal, so its answer is not a control of the card.
     const offered = action === "submit" || offersControl(components, action, interaction.values?.[0]);
-    if (!validAction || !offered) return reject("invalid_selection");
+    if (!offered) return reject("invalid_selection");
     // The public message is controlled by its caller throughout. Claim before any await.
     state.busy = true;
     const started = now();
@@ -243,19 +237,15 @@ function createRaidLogCommand({
         });
         waitingShown = true;
       }
-      await STAGE_ACTIONS[state.stage][action](interaction, state, action);
+      await stageActions[state.stage][action](interaction, state, action);
       completed = true;
     } catch (error) {
       const code = raidLogErrorCode(error);
       log.warn(`[raid-log] ${code}: ${error.message}${describeFailure(error)}`);
       if (state.stage === "list" && REVOKING_CODES.has(code)) {
         sessions.delete(id);
-        await interaction.editReply({
-          content: null, embeds: [buildRevokedNotice(code, {
-            EmbedBuilder, lang: state.lang, character: state.catalog.profile.name, className: state.catalog.profile.className,
-          })],
-          components: [], allowedMentions: { parse: [] },
-        });
+        const { name: character, className } = state.catalog.profile;
+        await interaction.editReply(cardMessage(buildRevokedNotice(code, { EmbedBuilder, lang: state.lang, character, className })));
       } else {
         // The session stayed on the card it showed, so its controls come back as they were.
         if (waitingShown && !error.cardRestored) {
@@ -263,10 +253,7 @@ function createRaidLogCommand({
             log.warn(`[raid-log] waiting notice cleanup: ${cleanupError.message}`);
           });
         }
-        const payload = {
-          embeds: [buildRaidLogNotice(code, { EmbedBuilder, lang: state.lang })],
-          flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] },
-        };
+        const payload = privateNotice(code, { lang: state.lang });
         if (interaction.deferred || interaction.replied) await interaction.followUp(payload);
         else await interaction.reply(payload);
       }

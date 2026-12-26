@@ -14,7 +14,7 @@ const { truncateSelectText } = require("../../../utils/discord/select-options");
 const { parseTier } = require("../../../services/raid-log/parse-tiers");
 const { summarizeRaids } = require("../../../services/raid-log/runs");
 const { formatPercent, formatWhen } = require("../../../services/raid-log/format");
-const { raidLogCustomId, pagedChoices, buildPageRow } = require("./controls");
+const { ALL_RAIDS, OLDER_LOGS, cardMessage, raidLogCustomId, pagedChoices, buildPageRow } = require("./controls");
 const { scoreBar, runField, pageOfRuns } = require("./run-fields");
 
 // The raid menu keeps room for "every raid" and "load older" beside previous and next.
@@ -23,7 +23,7 @@ const BEST_RAIDS = 5;
 const BEST_BAR_CELLS = 4;
 
 function profileText({ className }, { spec, itemLevel, combatPower }, lang) {
-  const heading = [className && [getClassEmoji(className), `**${className}**`].filter(Boolean).join(" "), spec].filter(Boolean).join(" · ");
+  const heading = [className && `${getClassEmoji(className)} **${className}**`.trim(), spec].filter(Boolean).join(" · ");
   const detail = [
     itemLevel !== null && Math.floor(itemLevel),
     combatPower !== null && `CP ${Math.floor(combatPower)}`,
@@ -43,10 +43,10 @@ function raidMenu(state, raids) {
     value: raidKey, emoji: { name: parseTier(best.percent).emoji }, default: raidKey === chosen,
     description: t("raid-log.list.raidOptionDetail", lang, { when: formatWhen(latest) }),
   }));
-  const older = { label: t("raid-log.list.loadMore", lang), value: "__more", emoji: { name: "⏬" }, description: t("raid-log.list.loadMoreDetail", lang) };
+  const older = { label: t("raid-log.list.loadMore", lang), value: OLDER_LOGS, emoji: { name: "⏬" }, description: t("raid-log.list.loadMoreDetail", lang) };
   return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(raidLogCustomId(state, "raid"))
     .setPlaceholder(t("raid-log.list.raidPlaceholder", lang)).addOptions([
-      { label: t("raid-log.list.allRaids", lang, { count: catalog.logs.length }), value: "__all", emoji: { name: "⚔️" }, default: chosen === null },
+      { label: t("raid-log.list.allRaids", lang, { count: catalog.logs.length }), value: ALL_RAIDS, emoji: { name: "⚔️" }, default: chosen === null },
       ...pagedChoices(options, state.raidPage, lang, RAID_PAGE_SIZE),
       ...(catalog.hasMore ? [older] : []),
     ]));
@@ -71,7 +71,7 @@ function buildListView(state, { EmbedBuilder, UI }) {
       ...runs.map(run => runField(run, lang)),
     ).setFooter(footer);
   if (icon) card.setThumbnail(`https://cdn.discordapp.com/emojis/${icon.id}.png`);
-  return { content: null, embeds: [card], components: [buildPageRow(state, pages), raidMenu(state, raids)], allowedMentions: { parse: [] } };
+  return cardMessage(card, [buildPageRow(state, pages), raidMenu(state, raids)]);
 }
 
 module.exports = { buildListView };

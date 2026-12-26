@@ -63,7 +63,7 @@ function logLines(entry) {
 function runField(run, lang, named = false) {
   const [newest] = run;
   const about = [
-    named && [getClassEmoji(newest.className), newest.character].filter(Boolean).join(" "),
+    named && `${getClassEmoji(newest.className)} ${newest.character}`.trim(),
     `<t:${Math.floor(newest.timestamp / 1000)}:R>`,
     run.some(entry => scoreLog(entry).normalized) && t("raid-log.card.normalized", lang),
   ].filter(Boolean).join(" · ");

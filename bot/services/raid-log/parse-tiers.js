@@ -18,7 +18,8 @@ const NO_TIER = Object.freeze({ emoji: "⚪", color: null });
 
 /**
  * @param {number|null} percent whole percent
- * @returns {{ emoji: string, color: number|null }} color is null without a value
+ * @returns {{ min?: number, emoji: string, color: number|null }} `min` is the tier's lowest percent;
+ *   without a value there is none, and the color is null
  */
 function parseTier(percent) {
   if (!Number.isFinite(percent)) return NO_TIER;

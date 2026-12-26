@@ -271,7 +271,7 @@ module.exports = {
       invalid_source: {
         title: "No character name",
         description: "Enter an NA character name so I can find their latest public log.",
-        tip: "Run /raid-log again with a character name",
+        tip: "Press 🔎 Search by name and enter one",
       },
       invalid_character: {
         title: "That name isn't valid",

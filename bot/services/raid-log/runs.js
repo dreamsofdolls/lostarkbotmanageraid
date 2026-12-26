@@ -20,8 +20,8 @@ const LOGS_PER_RUN = 2;
  * @returns {{ support: boolean, percent: number|null, normalized: boolean }}
  */
 function scoreLog({ contributionPercentile, rContribution, percentile, normalizedPercentile }) {
-  const support = contributionPercentile !== null || rContribution !== null;
-  const normalized = !support && percentile === null && normalizedPercentile !== null;
+  const support = contributionPercentile != null || rContribution != null;
+  const normalized = !support && percentile == null && normalizedPercentile != null;
   const dealer = normalized ? normalizedPercentile : percentile;
   return { support, percent: percentOf(support ? contributionPercentile : dealer), normalized };
 }

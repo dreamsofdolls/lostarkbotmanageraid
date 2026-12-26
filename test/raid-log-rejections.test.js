@@ -58,11 +58,10 @@ test("each refusal code answers its own ephemeral notice and leaves the panel al
     await assertRejection(f, f.owner("next", undefined, overrides), "invalid_selection");
   }
   await assertRejection(f, f.component("next"), "owner_only");
-  // A control the card does not offer, a disabled one, a forged value and the wrong kind of interaction.
+  // A control the card does not offer, a disabled one and a forged value.
   await assertRejection(f, f.owner("tab_next"), "invalid_selection");
   await assertRejection(f, f.owner("prev"), "invalid_selection");
   for (const value of ["forged", "__next", "__more", undefined]) await assertRejection(f, f.owner("raid", value), "invalid_selection");
-  await assertRejection(f, f.owner("next", undefined, { isButton: () => false }), "invalid_selection");
   assert.equal(JSON.stringify(f.payload), before);
 
   // An older card of the same panel is stale once another action moved the revision.

@@ -273,7 +273,7 @@ module.exports = {
       invalid_source: {
         title: "キャラクター名がありませんわ",
         description: "NA のキャラクター名を入力してくだされば、わたくしが最新の公開ログをお探ししますわ。",
-        tip: "キャラクター名を付けて /raid-log をもう一度どうぞ",
+        tip: "🔎 名前で検索 を押して、お名前をご入力くださいませ",
       },
       invalid_character: {
         title: "その名前は使えませんわ",

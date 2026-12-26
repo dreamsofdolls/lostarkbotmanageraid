@@ -4,7 +4,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { EmbedBuilder } = require("discord.js");
 const { RAID_LOG_EMOJI_MAP } = require("../bot/models/RaidLogEmoji");
 const { getEmojiAssetDirs } = require("../bot/services/discord/emoji-bootstrap");
 const { scoreBar } = require("../bot/handlers/raid/log/run-fields");
@@ -86,19 +85,23 @@ test("the fullest card stays inside Discord's limits in every language", async t
   withRaidLogIcons(t);
   withClassIcons(t, { Bard: "<:shadow_hunter_a1b2c3:12345678901234567890>" });
   const raids = [SERCA, HORIZON, { raidKey: "belgardin", raidLabel: "Belgardin" }, { raidKey: "armoche", raidLabel: "Act 4" }, {}];
-  const logs = Array.from({ length: 40 }, (_, i) => logEntry(`Abc${1000 + i}`, i, { ...raids[Math.floor(i / 2) % 5], ...support, gate: i % 2 ? "G1" : "G2",
-    difficulty: "Nightmare", character: "Abcdefghijklmnop", duration: 754_000, isDead: true, isBus: true }));
+  const logs = Array.from({ length: 40 }, (_, i) => logEntry(String(i).padStart(36, "a"), i, { ...raids[Math.floor(i / 2) % 5], ...support, gate: i % 2 ? "G1" : "G2",
+    difficulty: "Nightmare", character: "Abcdefghijklmnop", className: "Bard", duration: 754_000, isDead: true, isBus: true }));
+  const accounts = [{ accountName: "Main", characters: [{ name: "Abcdefghijklmnop", class: "Bard", itemLevel: 1760 }] }];
+  const recent = { entries: logs.slice(0, 25), private: Array(12).fill("Abcdefghijklmnop"), characters: 24, capped: true, timedOut: true };
   for (const lang of ["vi", "en", "jp"]) {
-    const f = fixture({ lang, logs, profile: { name: "Abcdefghijklmnop", className: "Bard" }, hasMore: true });
-    await f.run();
-    const { fields, title, description, footer } = card(f);
-    assert.equal(fields.length, 5);
-    for (const { name, value } of fields) assert.ok(value.length <= 1000 && name.length <= 256, `${lang} ${name}: ${value.length}`);
-    const total = [title, description, footer.text, ...fields.flatMap(({ name, value }) => [name, value])].join("").length;
-    assert.ok(total <= 5800, `${lang}: ${total}`);
-    assert.doesNotMatch(JSON.stringify(f.payload), /raid-log\.|\{\w+\}/);
-    // The builder itself refuses an embed over a field or description limit.
-    assert.ok(new EmbedBuilder(card(f)).toJSON());
+    const f = fixture({ lang, logs, accounts, profile: { name: "Abcdefghijklmnop", className: "Bard" }, hasMore: true });
+    f.recentResult = recent;
+    await f.open();
+    // Discord.js itself refuses a field or description over its limit, but not the embed's total.
+    for (const [action, value, fieldCount] of [["recent_open", undefined, 4], ["picker"], ["character", "0", 5]]) {
+      await f.click(f.owner(action, value));
+      const { fields, title, description, footer } = card(f);
+      if (fieldCount) assert.equal(fields.length, fieldCount, `${lang} ${action}`);
+      const total = [title, description, footer.text, ...fields.flatMap(({ name, value: text }) => [name, text])].join("").length;
+      assert.ok(total <= 6000, `${lang} ${action}: ${total}`);
+      assert.doesNotMatch(JSON.stringify(f.payload), /raid-log\.|\{\w+\}/);
+    }
   }
 });
 

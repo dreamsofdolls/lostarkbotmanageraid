@@ -78,28 +78,29 @@ test("overlapping privacy checks and refreshes share one read, then verify priva
   assert.equal(requests.length, 2, "completed reads must not cache a character's public status");
 });
 
-test("an explicitly cancellable catalog read cannot cancel another panel's privacy check", async () => {
+test("an open that runs out of time does not cut another card's privacy check of the same page", async t => {
+  const deadlines = [];
+  t.mock.method(AbortSignal, "timeout", () => {
+    deadlines.push(new AbortController());
+    return deadlines.at(-1).signal;
+  });
   let release;
   const held = new Promise(resolve => { release = resolve; });
-  const requests = [];
   const service = createRaidLogCatalog({ client: {
+    fetchBibleCharacterProfileWithLimiter: async () => ({ name: "Qiylyn" }),
     fetchBibleLogsWithLimiter: async (_, { signal }) => {
-      requests.push(signal);
       await Promise.race([held, new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }))]);
       return [row("new")];
     },
   } });
-  const catalog = { profile: { name: "Qiylyn" }, logs: [], page: 1, hasMore: false };
-  const controller = new AbortController();
-  const check = service.verify(catalog);
-  const cancelled = service.verify(catalog, { signal: controller.signal });
-  const reason = new Error("panel cancelled");
-  const rejected = assert.rejects(cancelled, error => error === reason);
-  controller.abort(reason);
+  const opening = assert.rejects(service.open("Qiylyn"), error => raidLogErrorCode(error) === "timeout");
+  await new Promise(resolve => setImmediate(resolve));
+  const check = service.verify({ profile: { name: "Qiylyn" }, logs: [], page: 1, hasMore: false });
+  assert.equal(deadlines.length, 2, "the check brings its own deadline");
+  deadlines[0].abort(new DOMException("expired", "TimeoutError"));
+  await opening;
   release();
-  await Promise.all([check, rejected]);
-  assert.equal(requests.length, 2);
-  assert.notEqual(requests[0], requests[1]);
+  await check;
 });
 
 test("empty or mismatching catalog never becomes a selectable panel", async () => {
@@ -326,30 +327,4 @@ test("overlapping default opens share fresh profile and log reads without sharin
   privateLogs = false;
   assert.equal((await catalog.open("Qiylyn")).logs[0].id, "latest");
   assert.deepEqual([profiles, logReads], [3, 3], "a failed open does not block a later retry");
-});
-
-test("an explicitly cancelled open remains independent from a default open", async () => {
-  let profiles = 0;
-  const controller = new AbortController();
-  const catalog = createRaidLogCatalog({ client: {
-    fetchBibleCharacterProfileWithLimiter: (name, { signal }) => {
-      profiles++;
-      return new Promise((resolve, reject) => {
-        const abort = () => reject(signal.reason);
-        signal.addEventListener("abort", abort, { once: true });
-        setImmediate(() => {
-          signal.removeEventListener("abort", abort);
-          if (!signal.aborted) resolve({ name: "Qiylyn" });
-        });
-      });
-    },
-    fetchBibleLogsWithLimiter: async () => [row("latest")],
-  } });
-  const cancelled = catalog.open("Qiylyn", { signal: controller.signal });
-  const completed = catalog.open("Qiylyn");
-  const rejected = assert.rejects(cancelled, error => error === controller.signal.reason);
-  controller.abort(new DOMException("Panel closed", "AbortError"));
-  await rejected;
-  assert.equal((await completed).logs[0].id, "latest");
-  assert.equal(profiles, 2);
 });

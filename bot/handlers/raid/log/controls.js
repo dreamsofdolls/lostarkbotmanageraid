@@ -2,7 +2,7 @@
 
 /**
  * bot/handlers/raid/log/controls.js
- * Buttons and menu pieces shared by the /raid-log cards.
+ * The message shape, buttons and menu pieces shared by the /raid-log cards.
  */
 
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
@@ -12,6 +12,18 @@ const { t } = require("../../../services/i18n");
 const PAGE_SIZE = 22;
 // The page offset of each previous/next entry pagedChoices adds.
 const PAGE_STEPS = new Map([["__prev", -1], ["__next", 1]]);
+// The raid menu's entries that are not a raid.
+const ALL_RAIDS = "__all";
+const OLDER_LOGS = "__more";
+
+/**
+ * @param {import("discord.js").EmbedBuilder} card
+ * @param {ActionRowBuilder[]} [components]
+ * @returns {object} the message that replaces the one on screen; names on a card notify nobody
+ */
+function cardMessage(card, components = []) {
+  return { content: null, embeds: [card], components, allowedMentions: { parse: [] } };
+}
 
 /**
  * @param {{ id: string, revision: number }} state panel session
@@ -76,4 +88,6 @@ function buildWaitingComponents(rows, { customId, values = [] }) {
   });
 }
 
-module.exports = { PAGE_SIZE, PAGE_STEPS, raidLogCustomId, pagedChoices, buildPageRow, buildWaitingComponents };
+module.exports = {
+  PAGE_SIZE, PAGE_STEPS, ALL_RAIDS, OLDER_LOGS, cardMessage, raidLogCustomId, pagedChoices, buildPageRow, buildWaitingComponents,
+};
