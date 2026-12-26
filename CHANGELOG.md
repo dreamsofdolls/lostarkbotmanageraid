@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-26
+
+### Fixed
+- Support auto-whitelist: a public log whose approver DM failed on the LoaLogs side stays unseen, so a later Auto Sync retries it instead of dropping the support for 35 days.
+
 ## 2026-12-24
 
 ### Changed

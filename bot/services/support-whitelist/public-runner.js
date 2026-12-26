@@ -46,6 +46,10 @@ const ABORT_PASS_FETCH_KINDS = new Set([
   "blocked_or_non_json",
 ]);
 
+// LoaLogs results that failed to produce a card, and those a later pass can still turn into one.
+const FAILED_RESULT_STATUSES = new Set(["error", "delivery_failed"]);
+const RETRYABLE_RESULT_STATUSES = new Set([...FAILED_RESULT_STATUSES, "deferred"]);
+
 const REQUIRED_RUNNER_DEPS = Object.freeze([
   { name: "forwarder", valid: (deps) => typeof deps.forwarder?.forwardCandidates === "function" },
   { name: "encounterClient", valid: (deps) => typeof deps.encounterClient?.fetchEncounterInfo === "function" },
@@ -248,15 +252,12 @@ function createPublicSupportWhitelistRunner(deps) {
       proposed = totalProposed;
     }
 
-    // Leave deferred or errored encounters unseen so a later pass can retry them.
-    const hasRetryableResult = results.some(
-      (entry) => entry?.status === "deferred" || entry?.status === "error"
-    );
-    if (!hasRetryableResult) {
+    // Leave the encounter unseen while any of its results can still be retried.
+    if (!results.some((entry) => RETRYABLE_RESULT_STATUSES.has(entry?.status))) {
       await stateStore.markEncounterSeen(encounterId, "forwarded");
     }
 
-    if (proposed === 0 && results.length > 0 && results.every((entry) => entry?.status === "error")) {
+    if (proposed === 0 && results.length > 0 && results.every((entry) => FAILED_RESULT_STATUSES.has(entry?.status))) {
       return { outcome: "forward_error", proposed: 0, skippedGuildMembers, abortReason: "" };
     }
 

@@ -457,7 +457,8 @@ test("file-persistence closes IndexedDB handles after transaction completion and
   }
 });
 
-test("public support runner keeps errored encounters unseen and withholds lookback completion on all-error results", async () => {
+// A result that failed on the LoaLogs side leaves its encounter unseen, so a later pass retries it.
+async function assertFailedResultsStayRetryable(failedStatus) {
   const weekResetMs = Date.UTC(2026, 11, 9, 10, 0, 0);
   const inWeekMs = Date.UTC(2026, 11, 10, 12, 0, 0);
   const histMs = Date.UTC(2026, 11, 3, 12, 0, 0);
@@ -520,7 +521,7 @@ test("public support runner keeps errored encounters unseen and withholds lookba
               passProposedCount: 0,
               nearProposedCount: 0,
               totalProposedCount: 0,
-              results: [{ supportName: "SupReal", status: "error", reason: "db_blip" }],
+              results: [{ supportName: "SupReal", status: failedStatus, reason: "db_blip" }],
             }
           : {
               forwarded: true,
@@ -531,7 +532,7 @@ test("public support runner keeps errored encounters unseen and withholds lookba
               totalProposedCount: 1,
               results: [
                 { supportName: "SupReal", status: "proposed", tier: "pass" },
-                { supportName: "SupPeer", status: "error", reason: "discord_503" },
+                { supportName: "SupPeer", status: failedStatus, reason: "discord_503" },
               ],
             };
       },
@@ -571,7 +572,11 @@ test("public support runner keeps errored encounters unseen and withholds lookba
   assert.equal(dailyRecorded, 1, "proposed support in partial-error batch must still count against daily budget");
   assert.deepEqual(seenMarked, [], "neither partial-error nor all-error encounter may be marked seen");
   assert.equal(lookbackCompleted, false, "all-error lookback result must not stamp weekly completion");
-});
+}
+
+for (const failedStatus of ["error", "delivery_failed"]) {
+  test(`public support runner keeps ${failedStatus} encounters unseen and withholds lookback completion when every result failed`, () => assertFailedResultsStayRetryable(failedStatus));
+}
 
 test("lookback pass emits concise summary logs without Discord IDs and dedupes monthly_budget_exhausted per VN day", async () => {
   const weekResetMs = Date.UTC(2026, 11, 16, 10, 0, 0);
