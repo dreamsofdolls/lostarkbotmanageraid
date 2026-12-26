@@ -15,6 +15,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ### Changed
 - `/raid-log` scores follow one Bible mode at a time: **🔀** switches dealers between Bracketed and Normalized, and a run without a score in that mode says so. The two were mixed before.
+- `/raid-log` shows both of Bible's scores for a support: performance (rContribution) as the bar, and uptime (Buff Performance) as a coloured dot beside the four uptimes. Only the first was there before.
 - `/raid-log` opening card shows each roster as its class icons, and the Hyper uptime has its game icon. While something loads, the card says so in its own place instead of a line above it, and a typed name that cannot be a character is refused before the card changes.
 - `/raid-log` is a text lookup now: one character's public logs, or the newest 25 of a whole roster, grouped by raid run with coloured score bars, support uptimes and a link to each log on Bible. New pages, a raid filter and a way back to the picker.
 - `/raid-log` no longer opens a log inside Discord: the images, MVP fields, tabs and player views are gone, and with them the bot's browser. The image installs no Chromium, `json5` is removed, and Playwright is a development package for `npm run test:browser`.

@@ -17,16 +17,17 @@ const LOGS_PER_RUN = 2;
 const isSupport = ({ contributionPercentile, rContribution }) => contributionPercentile != null || rContribution != null;
 
 /**
- * The percentile a log is judged by. Bible's log lists have no Normalized figure for supports, so
- * the mode changes a dealer's score alone.
+ * The percentiles a log is judged by. A support has two: rContribution, and the buff uptimes Bible
+ * calls Buff Performance. Bible's log lists have no Normalized figure for either, so the mode changes
+ * a dealer's score alone.
  * @param {object} entry catalog log
  * @param {boolean} bracketed Bible's Bracketed mode, else Normalized
- * @returns {{ support: boolean, percent: number|null }} `percent` is null where Bible has no score in that mode
+ * @returns {{ support: boolean, percent: number|null, uptime: number|null }} `percent` is null where Bible has
+ *   no score in that mode, `uptime` also for every dealer
  */
 function scoreLog(entry, bracketed) {
-  const support = isSupport(entry);
-  const dealer = bracketed ? entry.percentile : entry.normalizedPercentile;
-  return { support, percent: percentOf(support ? entry.contributionPercentile : dealer) };
+  if (isSupport(entry)) return { support: true, percent: percentOf(entry.contributionPercentile), uptime: percentOf(entry.percentile) };
+  return { support: false, percent: percentOf(bracketed ? entry.percentile : entry.normalizedPercentile), uptime: null };
 }
 
 /**
@@ -58,25 +59,27 @@ function groupRuns(logs) {
   return runs;
 }
 
+// The highest of some scores, or null when none is known.
+function highest(scores) {
+  const known = scores.filter(score => score !== null);
+  return known.length ? Math.max(...known) : null;
+}
+
 /**
  * @param {object[]} logs catalog logs, newest first
  * @param {boolean} bracketed Bible's Bracketed mode, else Normalized
- * @returns {{ raidKey: string, raidLabel: string, count: number, latest: number, best: number|null }[]}
- *   one summary per raid in the order of its newest log; `best` is its highest score
+ * @returns {{ raidKey: string, raidLabel: string, count: number, latest: number, best: number|null, bestUptime: number|null }[]}
+ *   one summary per raid in the order of its newest log; `best` and `bestUptime` are its highest scores
  */
 function summarizeRaids(logs, bracketed) {
-  const raids = new Map();
-  for (const entry of logs) {
-    const { percent } = scoreLog(entry, bracketed);
-    const raid = raids.get(entry.raidKey);
-    if (!raid) {
-      raids.set(entry.raidKey, { raidKey: entry.raidKey, raidLabel: entry.raidLabel, count: 1, latest: entry.timestamp, best: percent });
-      continue;
-    }
-    raid.count += 1;
-    if ((percent ?? -1) > (raid.best ?? -1)) raid.best = percent;
-  }
-  return [...raids.values()];
+  return [...Map.groupBy(logs, ({ raidKey }) => raidKey).values()].map(entries => {
+    const [{ raidKey, raidLabel, timestamp }] = entries;
+    const scores = entries.map(entry => scoreLog(entry, bracketed));
+    return {
+      raidKey, raidLabel, count: entries.length, latest: timestamp,
+      best: highest(scores.map(({ percent }) => percent)), bestUptime: highest(scores.map(({ uptime }) => uptime)),
+    };
+  });
 }
 
 module.exports = { scoreLog, hasDealerLogs, groupRuns, summarizeRaids };

@@ -15,7 +15,7 @@ const { parseTier } = require("../../../services/raid-log/parse-tiers");
 const { hasDealerLogs, summarizeRaids } = require("../../../services/raid-log/runs");
 const { formatPercent, formatWhen } = require("../../../services/raid-log/format");
 const { ALL_RAIDS, OLDER_LOGS, cardMessage, raidLogCustomId, pagedChoices, buildPageRow } = require("./controls");
-const { modeName, scoreBar, runField, pageOfRuns } = require("./run-fields");
+const { modeName, scoreBar, scoreDot, runField, pageOfRuns } = require("./run-fields");
 
 // The raid menu keeps room for "every raid" and "load older" beside previous and next.
 const RAID_PAGE_SIZE = 21;
@@ -32,8 +32,9 @@ function profileText({ className }, { spec, itemLevel, combatPower }, lang) {
   return [heading, `-# ${detail}`].filter(Boolean).join("\n");
 }
 
-function bestLine({ raidLabel, best }) {
-  return `${scoreBar(best, BEST_BAR_CELLS)} **${best}** ${raidLabel}`;
+function bestLine({ raidLabel, best, bestUptime }) {
+  const line = `${scoreBar(best, BEST_BAR_CELLS)} **${best}** ${raidLabel}`;
+  return bestUptime === null ? line : `${line} · uptime ${scoreDot(bestUptime)}`;
 }
 
 function raidMenu(state, raids) {

@@ -11,14 +11,14 @@ const log = (id, gate, hour, extra = {}) => ({
 });
 const ids = runs => runs.map(run => run.map(entry => entry.id));
 
-test("a dealer is scored in the chosen mode and never in the other one; a support by its rContribution percentile in both", () => {
+test("a dealer is scored in the chosen mode and never in the other one; a support by both of its scores, whatever the mode", () => {
   const scores = extra => [true, false].map(bracketed => scoreLog(log("a", "G1", 1, extra), bracketed));
-  assert.deepEqual(scores(), [{ support: false, percent: 80 }, { support: false, percent: 70 }]);
-  assert.deepEqual(scores({ percentile: null }), [{ support: false, percent: null }, { support: false, percent: 70 }]);
-  assert.deepEqual(scores({ normalizedPercentile: null }), [{ support: false, percent: 80 }, { support: false, percent: null }]);
-  assert.deepEqual(scores({ contributionPercentile: 0.91, rContribution: 0.5 }), Array(2).fill({ support: true, percent: 91 }));
+  assert.deepEqual(scores(), [{ support: false, percent: 80, uptime: null }, { support: false, percent: 70, uptime: null }]);
+  assert.deepEqual(scores({ percentile: null }), [{ support: false, percent: null, uptime: null }, { support: false, percent: 70, uptime: null }]);
+  assert.deepEqual(scores({ normalizedPercentile: null }), [{ support: false, percent: 80, uptime: null }, { support: false, percent: null, uptime: null }]);
+  assert.deepEqual(scores({ contributionPercentile: 0.91, rContribution: 0.5 }), Array(2).fill({ support: true, percent: 91, uptime: 80 }));
   // A support log Bible has not ranked yet keeps its figures and has no score.
-  assert.deepEqual(scores({ rContribution: 0.5 }), Array(2).fill({ support: true, percent: null }));
+  assert.deepEqual(scores({ rContribution: 0.5, percentile: null }), Array(2).fill({ support: true, percent: null, uptime: null }));
 });
 
 test("the gates of one raid run are grouped; another character, raid, difficulty, day or repeated gate starts a new run", () => {
@@ -42,8 +42,12 @@ test("each raid is summed up with its log count, newest log and best score in th
   ];
   for (const [bracketed, best] of [[true, 93], [false, 95]]) {
     assert.deepEqual(summarizeRaids(logs, bracketed), [
-      { raidKey: "serca", raidLabel: "Serca", count: 3, latest: 9 * HOUR, best },
-      { raidKey: "kazeros", raidLabel: "Kazeros", count: 1, latest: 8 * HOUR, best: null },
+      { raidKey: "serca", raidLabel: "Serca", count: 3, latest: 9 * HOUR, best, bestUptime: null },
+      { raidKey: "kazeros", raidLabel: "Kazeros", count: 1, latest: 8 * HOUR, best: null, bestUptime: null },
     ]);
   }
+  // A support's best scores may come from two different logs.
+  const support = (contributionPercentile, percentile) => ({ contributionPercentile, percentile, rContribution: 0.5 });
+  const [raid] = summarizeRaids([log("x", "G2", 9, support(0.7, 0.99)), log("y", "G1", 8, support(0.9, 0.6)), log("z", "G1", 7, support(0.8, null))], true);
+  assert.deepEqual([raid.best, raid.bestUptime], [90, 99]);
 });

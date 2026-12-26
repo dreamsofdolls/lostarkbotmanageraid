@@ -76,14 +76,15 @@ test("a support's card has no mode button, because its score is the same in both
   assert.equal(card(f).fields[2].value.split("\n")[0], `-# ${when(30)}`, "a missing score is not blamed on the mode");
 });
 
-test("a support log shows rCon and the four uptimes with their icons and a percent sign", async t => {
+test("a support log shows its performance score with rCon, and its uptime score with the four uptimes", async t => {
   withRaidLogIcons(t);
   const f = fixture({ logs: [logEntry("s", 1, support)], profile: { name: "Canameo", className: "Bard" } });
   await f.run();
   assert.deepEqual(card(f).fields[1].value.split("\n").slice(1), [
     `${["bar75l4", "bar75m4", "bar75m4", "bar75m4", "barr0"].map(emoji).join("")} **82** · **[G2](https://lostark.bible/logs/s)** · 53.7% rCon · 1:30`,
-    `-# ${emoji("brand")} 93% ${emoji("atk")} 96% ${emoji("identity")} 80% ${emoji("hyper")} 32%`,
+    `-# 🟣 **91** ${emoji("brand")} 93% ${emoji("atk")} 96% ${emoji("identity")} 80% ${emoji("hyper")} 32%`,
   ]);
+  assert.match(card(f).fields[0].value, /\*\*82\*\* Kazeros · uptime 🟣 \*\*91\*\*$/);
 });
 
 test("figures Bible left out read -, and an unknown boss keeps its own name", async () => {
@@ -91,7 +92,7 @@ test("figures Bible left out read -, and an unknown boss keeps its own name", as
     logEntry("bare", 1, { raidKey: "boss-1", raidLabel: "Unknown boss", gate: "", difficulty: "", spec: "", itemLevel: null, combatPower: null,
       dps: null, percentile: null, normalizedPercentile: null }),
     logEntry("bareSupport", 2, { rContribution: 0.5, buffs: null, percentile: null }),
-    logEntry("holes", 3, { ...support, buffs: [null, 0.9, 0.8, null] }),
+    logEntry("holes", 3, { ...support, percentile: null, buffs: [null, 0.9, 0.8, null] }),
   ] });
   await f.run();
   const { description, fields, thumbnail } = card(f);
@@ -99,7 +100,7 @@ test("figures Bible left out read -, and an unknown boss keeps its own name", as
   assert.equal(thumbnail, undefined);
   assert.deepEqual([fields[1].name, fields[1].value.split("\n")[1]], ["⚔️ Unknown boss", "⚪ **-** · **[Log](https://lostark.bible/logs/bare)** · - DPS · 1:30"]);
   assert.equal(fields[2].value.split("\n").length, 2, "no uptime line without uptimes");
-  assert.equal(fields[3].value.split("\n")[2], "-# Brand 90% Atk - Identity 80% Hyper -");
+  assert.equal(fields[3].value.split("\n")[2], "-# ⚪ **-** Brand 90% Atk - Identity 80% Hyper -");
 });
 
 test("a bar fills by quarters, and the tier's dot stands in until every segment is uploaded", t => {
@@ -121,7 +122,7 @@ test("the fullest card stays inside Discord's limits in every language", async t
   withRaidLogIcons(t);
   withClassIcons(t, { Bard: "<:devil_hunter_female_a1b2c3:1234567890123456789>" });
   const raids = [SERCA, HORIZON, { raidKey: "belgardin", raidLabel: "Belgardin" }, { raidKey: "armoche", raidLabel: "Act 4" }, {}];
-  const logs = Array.from({ length: 40 }, (_, i) => logEntry(String(i).padStart(32, "a"), i, { ...raids[Math.floor(i / 2) % 5], ...support, gate: i % 2 ? "G1" : "G2",
+  const logs = Array.from({ length: 40 }, (_, i) => logEntry(String(i).padStart(21, "a"), i, { ...raids[Math.floor(i / 2) % 5], ...support, gate: i % 2 ? "G1" : "G2",
     difficulty: "Nightmare", character: "Abcdefghijklmnop", className: "Bard", duration: 754_000, isDead: true, isBus: true }));
   const accounts = [{ accountName: "Main", characters: [{ name: "Abcdefghijklmnop", class: "Bard", itemLevel: 1760 }] }];
   const recent = { entries: logs.slice(0, 25), private: Array(12).fill("Abcdefghijklmnop"), characters: 24, capped: true, timedOut: true };

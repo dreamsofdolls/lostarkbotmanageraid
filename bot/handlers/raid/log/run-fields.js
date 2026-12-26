@@ -43,8 +43,15 @@ function scoreBar(percent, cells) {
   return icons.every(Boolean) ? icons.join("") : tier.emoji;
 }
 
+/**
+ * A score as its tier's dot and the number, for a second score beside a bar.
+ * @param {number|null} percent
+ * @returns {string}
+ */
+const scoreDot = percent => `${parseTier(percent).emoji} **${percent ?? "-"}**`;
+
 function logLines(entry, bracketed) {
-  const { support, percent } = scoreLog(entry, bracketed);
+  const { support, percent, uptime } = scoreLog(entry, bracketed);
   const line = [
     `${scoreBar(percent, LOG_BAR_CELLS)} **${percent ?? "-"}**`,
     `**[${entry.gate || "Log"}](${entry.url})**`,
@@ -55,7 +62,7 @@ function logLines(entry, bracketed) {
   ].join(" · ");
   if (!support || !entry.buffs) return [line];
   const uptimes = UPTIMES.map(({ icon, label, at }) => `${getRaidLogEmoji(icon) || label} ${formatPercent(percentOf(entry.buffs[at]))}`);
-  return [line, `-# ${uptimes.join(" ")}`];
+  return [line, `-# ${scoreDot(uptime)} ${uptimes.join(" ")}`];
 }
 
 /**
@@ -93,4 +100,4 @@ function pageOfRuns(logs, page, lang) {
   };
 }
 
-module.exports = { modeName, scoreBar, runField, pageOfRuns };
+module.exports = { modeName, scoreBar, scoreDot, runField, pageOfRuns };
