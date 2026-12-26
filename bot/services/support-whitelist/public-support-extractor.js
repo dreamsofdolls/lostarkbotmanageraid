@@ -13,6 +13,7 @@ const {
   ANONYMOUS_NAME_RE,
   ELIGIBLE_RAID_MODES,
   classifyPartyMemberRole,
+  countSupportDeaths,
   extractBardZFromDamageStats,
   normalizeText,
   parseNonNegativeInt,
@@ -157,7 +158,11 @@ function parseLogTimestampMs(rawTimestamp) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-function extractCandidateFromParty(memberNames, entityByName, { raidKey, difficulty, gate, logsUrl, clearedAtMs }) {
+function extractCandidateFromParty(
+  memberNames,
+  entityByName,
+  { raidKey, difficulty, gate, logsUrl, clearedAtMs, playerDeathRows = [] }
+) {
   if (!Array.isArray(memberNames) || memberNames.length !== 4) return null;
   const uniqueNames = [...new Set(memberNames.map((name) => String(name || "").trim()).filter(Boolean))];
   if (uniqueNames.length !== 4) return null;
@@ -187,6 +192,8 @@ function extractCandidateFromParty(memberNames, entityByName, { raidKey, difficu
   const dpsRows = dpsEntities.map((dps) => buildDpsRowFromEntity(dps, { includeBardZ }));
   if (dpsRows.some((row) => row === null)) return null;
 
+  const supportDeaths = countSupportDeaths(playerDeathRows, supportName);
+
   return {
     raidKey,
     difficulty,
@@ -199,6 +206,7 @@ function extractCandidateFromParty(memberNames, entityByName, { raidKey, difficu
       className: canonicalClass,
       spec: String(supportEntity.spec || "").trim(),
       isSupportSpec: true,
+      ...(supportDeaths !== undefined ? { deaths: supportDeaths } : {}),
     },
     dpsRows,
   };
@@ -323,6 +331,12 @@ function extractPublicSupportCandidates(
     if (name && !entityByName.has(name)) entityByName.set(name, entity);
   }
 
+  const playerDeathRows = [...entityByName.values()].map((entity) => ({
+    name: entity?.name,
+    deaths: entity?.damageStats?.deaths,
+    deathTime: entity?.damageStats?.deathTime,
+  }));
+
   const id = String(encounterId || "").trim();
   const resolvedClearedAtMs = parseLogTimestampMs(clearedAtMs)
     ?? parseLogTimestampMs(encounter?.lastCombatPacket)
@@ -334,6 +348,7 @@ function extractPublicSupportCandidates(
     gate: raidGate.gate,
     logsUrl: id ? `${origin}/logs/${encodeURIComponent(id)}` : "",
     clearedAtMs: resolvedClearedAtMs,
+    playerDeathRows,
   };
   const candidates = Object.values(partyInfo)
     .map((memberNames) => extractCandidateFromParty(memberNames, entityByName, meta))

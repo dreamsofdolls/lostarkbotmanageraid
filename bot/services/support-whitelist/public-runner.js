@@ -117,20 +117,30 @@ function createPublicSupportWhitelistRunner(deps) {
   } = deps;
 
   let runningPromise = null;
-  let cachedEnabled = null;
-  let cachedEnabledUntil = 0;
+  let cachedConfig = null;
+  let cachedConfigUntil = 0;
   let lastMonthlyExhaustedLogKey = "";
 
-  async function isFeatureEnabled() {
+  async function getFeatureConfig() {
     const now = nowFn();
-    if (cachedEnabled !== null && now < cachedEnabledUntil) {
-      return cachedEnabled;
+    if (cachedConfig !== null && now < cachedConfigUntil) {
+      return cachedConfig;
     }
-    const enabled = await forwarder.fetchConfigEnabled();
-    if (enabled === null) return false;
-    cachedEnabled = enabled;
-    cachedEnabledUntil = now + configCacheTtlMs;
-    return enabled;
+    let status = null;
+    if (typeof forwarder.fetchConfigStatus === "function") {
+      status = await forwarder.fetchConfigStatus();
+    } else {
+      const enabled = await forwarder.fetchConfigEnabled();
+      if (enabled !== null) {
+        status = { enabled, whitelistEnabled: enabled, blacklistEnabled: false };
+      }
+    }
+    if (status === null) {
+      return { enabled: false, whitelistEnabled: false, blacklistEnabled: false };
+    }
+    cachedConfig = status;
+    cachedConfigUntil = now + configCacheTtlMs;
+    return status;
   }
 
   function logRunnerSummary(
@@ -229,8 +239,8 @@ function createPublicSupportWhitelistRunner(deps) {
     }
 
     if (forwarded.enabled === false) {
-      cachedEnabled = false;
-      cachedEnabledUntil = nowFn() + configCacheTtlMs;
+      cachedConfig = { enabled: false, whitelistEnabled: false, blacklistEnabled: false };
+      cachedConfigUntil = nowFn() + configCacheTtlMs;
       return { outcome: "feature_disabled", proposed: 0, skippedGuildMembers, abortReason: "feature_disabled" };
     }
 
@@ -407,11 +417,17 @@ function createPublicSupportWhitelistRunner(deps) {
     if (encounterIds.length === 0 && !hasLookback) {
       return { ran: false, reason: "no_eligible_logs", fetched: 0, proposed: 0 };
     }
-    if (!(await isFeatureEnabled())) {
+    const featureConfig = await getFeatureConfig();
+    if (!featureConfig.enabled) {
       if (encounterIds.length > 0) {
         logPassSummary({ outcome: "feature_disabled", eligible: encounterIds.length, unseen: 0, batch: 0 });
       }
       return { ran: false, reason: "feature_disabled", fetched: 0, proposed: 0 };
+    }
+    // The 30-day look-back belongs to auto-whitelist only; skip it when only blacklist is on.
+    const shouldRunLookback = hasLookback && featureConfig.whitelistEnabled;
+    if (encounterIds.length === 0 && !shouldRunLookback) {
+      return { ran: false, reason: "no_eligible_logs", fetched: 0, proposed: 0 };
     }
 
     const unseenIds = encounterIds.length > 0
@@ -423,7 +439,7 @@ function createPublicSupportWhitelistRunner(deps) {
       if (encounterIds.length > 0) {
         logPassSummary({ outcome: "all_seen", eligible: encounterIds.length, unseen: 0, batch: 0 });
       }
-      if (!hasLookback) {
+      if (!shouldRunLookback) {
         return {
           ran: false,
           reason: emptyReason,
@@ -473,7 +489,7 @@ function createPublicSupportWhitelistRunner(deps) {
       }
     }
 
-    if (!abortedReason && hasLookback) {
+    if (!abortedReason && shouldRunLookback) {
       const lookback = await runHistoricalLookbackPass({
         discordId,
         weekResetStart,

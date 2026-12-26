@@ -9,6 +9,7 @@ import {
   ANONYMOUS_NAME_RE,
   ELIGIBLE_RAID_MODES,
   classifyPartyMemberRole,
+  countSupportDeaths,
   extractBardZBreakdownFromDamageStats,
   normalizeText,
 } from "./support-whitelist-shared.js";
@@ -100,6 +101,8 @@ function resolveSupportBuffSchema({ entityCols, encounterCols, previewCols }) {
     supported: true,
     encounterSource,
     hasDamageStats: Boolean(entityCols.has("damage_stats")),
+    hasPlainDeaths: Boolean(entityCols.has("deaths") && entityCols.has("death_time")),
+    hasIsDead: Boolean(entityCols.has("is_dead")),
   };
 }
 
@@ -264,6 +267,7 @@ export function extractSupportCandidatesFromEncounter(encounter, { includeDpsNam
     }
     if (!validDps) continue;
 
+    const supportDeaths = countSupportDeaths(encounter?.entities || [], supportName);
     candidates.push({
       encounterId: encounter.encounterId,
       raidKey,
@@ -274,6 +278,7 @@ export function extractSupportCandidatesFromEncounter(encounter, { includeDpsNam
         name: supportName,
         className: supports[0].canonicalClass,
         spec: String(supports[0].member.spec || "").trim(),
+        ...(supportDeaths !== undefined ? { deaths: supportDeaths } : {}),
       },
       dpsRows,
       ...(includeDpsNames && supports[0].canonicalClass === "Bard"
@@ -315,31 +320,62 @@ async function decodeDamageStatsJson(raw) {
   }
 }
 
-async function enrichBardCandidatesWithDamageStats(sqlite3, db, candidates, hasDamageStats) {
-  const bardCandidates = candidates.filter((candidate) => candidate.support?.className === "Bard");
-  if (bardCandidates.length === 0) return candidates;
+async function enrichCandidatesWithDamageStats(
+  sqlite3,
+  db,
+  candidates,
+  entitiesById,
+  { hasDamageStats, hasPlainDeaths, hasIsDead },
+) {
+  const hasBards = candidates.some((candidate) => candidate.support?.className === "Bard");
+  // Only fall back to decoding damage_stats for deaths on encounters where a
+  // support candidate actually has is_dead = 1, keeping alive clears at zero cost.
+  const deadSupportEncIds = new Set();
+  if (!hasPlainDeaths && hasDamageStats && hasIsDead) {
+    for (const candidate of candidates) {
+      if (candidate.support?.deaths !== undefined) continue;
+      const supportKey = normalizeText(candidate.support?.name);
+      const supportEntity = (entitiesById.get(candidate.encounterId) || []).find(
+        (entity) => normalizeText(entity.name) === supportKey,
+      );
+      if (supportEntity?.isDead) deadSupportEncIds.add(candidate.encounterId);
+    }
+  }
+  const needDeathFallback = deadSupportEncIds.size > 0;
+  if (!hasBards && !needDeathFallback) return candidates;
   if (!hasDamageStats) {
     return candidates.filter((candidate) => candidate.support?.className !== "Bard");
   }
 
   const neededNamesByEnc = new Map();
   const rawNamesByEnc = new Map();
-  for (const candidate of bardCandidates) {
-    if (!neededNamesByEnc.has(candidate.encounterId)) {
-      neededNamesByEnc.set(candidate.encounterId, new Set());
-      rawNamesByEnc.set(candidate.encounterId, new Set());
+  const addNeededPlayer = (encId, rawName) => {
+    const key = normalizeText(rawName);
+    if (!key) return;
+    if (!neededNamesByEnc.has(encId)) {
+      neededNamesByEnc.set(encId, new Set());
+      rawNamesByEnc.set(encId, new Set());
     }
-    const nameSet = neededNamesByEnc.get(candidate.encounterId);
-    for (const key of candidate._dpsNames || []) nameSet.add(key);
-    const rawSet = rawNamesByEnc.get(candidate.encounterId);
-    for (const rawName of candidate._dpsRawNames || []) {
-      if (rawName) rawSet.add(rawName);
+    neededNamesByEnc.get(encId).add(key);
+    rawNamesByEnc.get(encId).add(String(rawName));
+  };
+
+  for (const candidate of candidates) {
+    if (candidate.support?.className === "Bard") {
+      for (const rawName of candidate._dpsRawNames || []) {
+        addNeededPlayer(candidate.encounterId, rawName);
+      }
+    }
+  }
+  for (const encId of deadSupportEncIds) {
+    for (const entity of entitiesById.get(encId) || []) {
+      addNeededPlayer(encId, entity.name);
     }
   }
 
   const rawBlobByKey = new Map();
-  const bardEncIds = [...neededNamesByEnc.keys()];
-  for (const batch of chunkIds(bardEncIds)) {
+  const encIds = [...neededNamesByEnc.keys()];
+  for (const batch of chunkIds(encIds)) {
     const batchRawNames = new Set();
     for (const encId of batch) {
       for (const rawName of rawNamesByEnc.get(encId) || []) {
@@ -366,26 +402,51 @@ async function enrichBardCandidatesWithDamageStats(sqlite3, db, candidates, hasD
     );
   }
 
-  const parsedCache = new Map();
-  async function getBardZ(encId, nameKey) {
+  const decodedCache = new Map();
+  async function getDecodedDamageStats(encId, nameKey) {
     const cacheKey = `${encId}::${nameKey}`;
-    if (parsedCache.has(cacheKey)) return parsedCache.get(cacheKey);
+    if (decodedCache.has(cacheKey)) return decodedCache.get(cacheKey);
     const decoded = await decodeDamageStatsJson(rawBlobByKey.get(cacheKey));
-    const breakdown = extractBardZBreakdownFromDamageStats(decoded);
-    parsedCache.set(cacheKey, breakdown);
-    return breakdown;
+    decodedCache.set(cacheKey, decoded);
+    return decoded;
+  }
+
+  const deathRowsByEnc = new Map();
+  async function getEncounterDeathRows(encId) {
+    if (!deadSupportEncIds.has(encId)) return null;
+    if (deathRowsByEnc.has(encId)) return deathRowsByEnc.get(encId);
+    const entities = entitiesById.get(encId) || [];
+    const rows = await Promise.all(entities.map(async (entity) => {
+      const decoded = await getDecodedDamageStats(encId, normalizeText(entity.name));
+      return {
+        name: entity.name,
+        deaths: decoded?.deaths,
+        deathTime: decoded?.deathTime,
+      };
+    }));
+    deathRowsByEnc.set(encId, rows);
+    return rows;
   }
 
   const finalCandidates = [];
   for (const candidate of candidates) {
+    let support = candidate.support;
+    if (deadSupportEncIds.has(candidate.encounterId) && support?.deaths === undefined) {
+      const deathRows = await getEncounterDeathRows(candidate.encounterId);
+      const deaths = countSupportDeaths(deathRows, support?.name);
+      if (deaths !== undefined) support = { ...support, deaths };
+    }
+
     if (candidate.support?.className !== "Bard") {
-      finalCandidates.push(candidate);
+      finalCandidates.push({ ...candidate, support });
       continue;
     }
     const dpsNames = candidate._dpsNames || [];
     if (dpsNames.length !== candidate.dpsRows.length) continue;
     const breakdowns = await Promise.all(
-      dpsNames.map((nameKey) => getBardZ(candidate.encounterId, nameKey)),
+      dpsNames.map(async (nameKey) => extractBardZBreakdownFromDamageStats(
+        await getDecodedDamageStats(candidate.encounterId, nameKey),
+      )),
     );
     if (breakdowns.some((entry) => !entry)) continue;
     const enrichedRows = candidate.dpsRows.map((row, idx) => ({
@@ -393,7 +454,7 @@ async function enrichBardCandidatesWithDamageStats(sqlite3, db, candidates, hasD
       bardZ: breakdowns[idx],
     }));
     const { _dpsNames, _dpsRawNames, ...cleanCandidate } = candidate;
-    finalCandidates.push({ ...cleanCandidate, dpsRows: enrichedRows });
+    finalCandidates.push({ ...cleanCandidate, support, dpsRows: enrichedRows });
   }
   return finalCandidates;
 }
@@ -487,9 +548,12 @@ export async function querySupportBuffCandidates(
         miscById.set(Number(row[0]), typeof row[1] === "string" ? row[1] : "");
       },
     );
+    const extraCols = schema.hasPlainDeaths
+      ? ', "deaths", "death_time"'
+      : (schema.hasIsDead ? ', "is_dead"' : "");
     await sqlite3.exec(
       db,
-      `SELECT "encounter_id", "name", "class", "spec", "dps", "support_ap", "support_brand", "support_identity"
+      `SELECT "encounter_id", "name", "class", "spec", "dps", "support_ap", "support_brand", "support_identity"${extraCols}
        FROM "entity"
        WHERE "encounter_id" IN (${inClause})
          AND "entity_type" = 'PLAYER';`,
@@ -504,6 +568,9 @@ export async function querySupportBuffCandidates(
           supportAp: Number(row[5]),
           supportBrand: Number(row[6]),
           supportIdentity: Number(row[7]),
+          ...(schema.hasPlainDeaths
+            ? { deaths: row[8], deathTime: row[9] }
+            : (schema.hasIsDead ? { isDead: Boolean(row[8]) } : {})),
         });
       },
     );
@@ -523,11 +590,12 @@ export async function querySupportBuffCandidates(
     candidates.push(...extracted);
   }
 
-  const enriched = await enrichBardCandidatesWithDamageStats(
+  const enriched = await enrichCandidatesWithDamageStats(
     sqlite3,
     db,
     candidates,
-    schema.hasDamageStats,
+    entitiesById,
+    schema,
   );
   return { supported: true, candidates: enriched };
 }

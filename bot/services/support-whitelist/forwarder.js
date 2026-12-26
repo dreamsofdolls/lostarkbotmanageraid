@@ -153,7 +153,7 @@ function createSupportWhitelistForwarder({
     dailyUserCounts.set(key, (dailyUserCounts.get(key) || 0) + count);
   }
 
-  async function fetchConfigEnabled() {
+  async function fetchConfigStatus() {
     if (!configured) return null;
     try {
       const res = await fetchImpl(`${resolvedBaseUrl}/internal/whitelist-sup-auto/config`, {
@@ -186,7 +186,15 @@ function createSupportWhitelistForwarder({
         return null;
       }
       lastConfigErrorKey = "";
-      return data.enabled === true;
+      const whitelistEnabled = typeof data.whitelistEnabled === "boolean"
+        ? data.whitelistEnabled
+        : data.enabled === true;
+      const blacklistEnabled = data.blacklistEnabled === true;
+      return {
+        enabled: data.enabled === true || whitelistEnabled || blacklistEnabled,
+        whitelistEnabled,
+        blacklistEnabled,
+      };
     } catch (err) {
       warnConfigErrorOnce(
         "network_error",
@@ -195,6 +203,11 @@ function createSupportWhitelistForwarder({
       );
       return null;
     }
+  }
+
+  async function fetchConfigEnabled() {
+    const status = await fetchConfigStatus();
+    return status ? status.enabled : null;
   }
 
   async function forwardCandidates({
@@ -296,16 +309,31 @@ function createSupportWhitelistForwarder({
       } else {
         passCapReached = remainingDailyBudget(reporterId, dayKey) <= 0;
       }
+      const whitelistEnabled = typeof data?.whitelistEnabled === "boolean"
+        ? data.whitelistEnabled
+        : data?.enabled === true;
+      const blacklistEnabled = data?.blacklistEnabled === true;
+      const blacklistProposedCount = Number.isInteger(data?.blacklistProposedCount)
+        ? data.blacklistProposedCount
+        : 0;
+      const blacklistBudgetExhausted = data?.blacklistBudgetExhausted === true
+        || results.some((entry) => entry?.reason === "blacklist_budget_exhausted");
       const nearMissBudgetExhausted = results.some((entry) => entry?.reason === "near_miss_budget_exhausted");
-      // Stop Local Reader chunking only when LoaLogs is off or neither pass nor near-miss budget can accept more.
-      const budgetExhausted = useHistorical ? passCapReached : (passCapReached && nearMissBudgetExhausted);
+      // Stop Local Reader chunking only when LoaLogs is off or every enabled list's budget is exhausted.
+      const whitelistDone = !whitelistEnabled || (passCapReached && nearMissBudgetExhausted);
+      const blacklistDone = !blacklistEnabled || blacklistBudgetExhausted;
+      const budgetExhausted = useHistorical ? passCapReached : (whitelistDone && blacklistDone);
       return {
         forwarded: true,
         skippedGuildMembers,
         enabled: data?.enabled === true,
+        whitelistEnabled,
+        blacklistEnabled,
         proposedCount: passProposedCount,
         passProposedCount,
         nearProposedCount,
+        blacklistProposedCount,
+        blacklistBudgetExhausted,
         totalProposedCount,
         passCapReached,
         capReached: data?.enabled === false || budgetExhausted,
@@ -323,6 +351,7 @@ function createSupportWhitelistForwarder({
 
   return {
     isConfigured: () => configured,
+    fetchConfigStatus,
     fetchConfigEnabled,
     forwardCandidates,
     invalidateRosterCache,

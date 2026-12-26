@@ -123,3 +123,55 @@ export function extractBardZBreakdownFromDamageStats(damageStats) {
   if (damageDealt === null || hyperDamage === null) return null;
   return extractBardZFromDamageStats(damageStats, damageDealt - hyperDamage);
 }
+
+const SHARED_DEATH_WINDOW_MS = 5_000;
+
+/**
+ * Count one support's non-shared deaths across an encounter's player list.
+ * When at least half of the players in the encounter (4-player or 8-player)
+ * have a deathTime within a 5-second window containing the support's deathTime,
+ * one scripted/shared death is subtracted while earlier deaths still count.
+ * Returns `undefined` when death data is absent for the support.
+ * @param {Array<{ name?: string, deaths?: unknown, deathTime?: unknown }>} players
+ * @param {string} supportName
+ * @returns {number | undefined}
+ */
+export function countSupportDeaths(players, supportName) {
+  if (!Array.isArray(players) || players.length === 0) return undefined;
+  const targetKey = normalizeText(supportName);
+  if (!targetKey) return undefined;
+  const target = players.find((player) => normalizeText(player?.name) === targetKey);
+  if (!target) return undefined;
+
+  const rawDeaths = parseNonNegativeInt(target.deaths);
+  if (rawDeaths === null) return undefined;
+  if (rawDeaths === 0) return 0;
+
+  const targetTime = Number(target.deathTime);
+  if (!Number.isFinite(targetTime) || targetTime <= 0 || players.length < 2) {
+    return rawDeaths;
+  }
+
+  const deathTimes = [];
+  for (const player of players) {
+    const deaths = parseNonNegativeInt(player?.deaths);
+    const time = Number(player?.deathTime);
+    if (deaths !== null && deaths > 0 && Number.isFinite(time) && time > 0) {
+      deathTimes.push(time);
+    }
+  }
+  deathTimes.sort((a, b) => a - b);
+
+  const sharedThreshold = Math.ceil(players.length / 2);
+  let left = 0;
+  for (let right = 0; right < deathTimes.length; right += 1) {
+    while (deathTimes[right] - deathTimes[left] > SHARED_DEATH_WINDOW_MS) {
+      left += 1;
+    }
+    const windowContainsTarget = deathTimes[left] <= targetTime && targetTime <= deathTimes[right];
+    if (windowContainsTarget && (right - left + 1) >= sharedThreshold) {
+      return Math.max(0, rawDeaths - 1);
+    }
+  }
+  return rawDeaths;
+}
