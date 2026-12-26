@@ -1,18 +1,21 @@
 "use strict";
 
-const test = require("node:test");
+const { test, mock } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { RAID_LOG_EMOJI_MAP } = require("../bot/models/RaidLogEmoji");
+const { RAID_LOG_EMOJI_MAP, isRaidLogIcon, getSpecEmoji, difficultyTag } = require("../bot/models/RaidLogEmoji");
 const { getEmojiAssetDirs } = require("../bot/services/discord/emoji-bootstrap");
 const { scoreBar } = require("../bot/handlers/raid/log/run-fields");
 const { fixture, logEntry, HOUR, NOW, SERCA, HORIZON, control, card, linkedLogs, eventCount, lastNotice, withClassIcons, withEmojis } = require("./helpers/raid-log-fixture");
 
 const ICONS = fs.readdirSync(getEmojiAssetDirs().raidLogIconsDir).map(file => path.parse(file).name);
-const emoji = name => `<:${name}_a1b2c3:1234567890123456789>`;
-const withRaidLogIcons = t => withEmojis(t, RAID_LOG_EMOJI_MAP, Object.fromEntries(ICONS.map(name => [name, emoji(name)])));
-const when = hours => `<t:${Math.floor((NOW - hours * HOUR) / 1000)}:R>`;
+const idOf = name => `1234567890123456${100 + ICONS.indexOf(name)}`;
+// What a card writes for an icon, and the icons a text holds.
+const emoji = name => `<:em:${idOf(name)}>`;
+const iconsIn = text => [...text.matchAll(/<:em:\d{16}(\d{3})>/g)].map(match => ICONS[match[1] - 100]);
+const withRaidLogIcons = t => withEmojis(t, RAID_LOG_EMOJI_MAP, Object.fromEntries(ICONS.map(name => [name, `<:${name}_a1b2c3:${idOf(name)}>`])));
+mock.timers.enable({ apis: ["Date"], now: NOW });
 const support = { percentile: 0.91, normalizedPercentile: null, contributionPercentile: 0.82, rContribution: 0.537 };
 
 test("a character's card shows the class, the best score per raid and each run with its gates in order", async t => {
@@ -25,16 +28,15 @@ test("a character's card shows the class, the best score per raid and each run w
   await f.run();
   const { title, description, fields, footer, thumbnail, color, image } = card(f);
   assert.equal(title, "📜 Log của Qiylyn");
-  assert.equal(description, "<:aeromancer:111111111111111111> **Aeromancer** · Wind Fury\n-# 1775 · CP 6911 · server NA");
+  assert.equal(description, "<:aeromancer:111111111111111111> **Aeromancer** · Wind Fury\n-# 1775 · CP 6911 · server NA\n\n**🏆 Cao nhất**\n**42** **Kazeros** Hard **[G2](https://lostark.bible/logs/k2)**");
   assert.equal(thumbnail.url, "https://cdn.discordapp.com/emojis/111111111111111111.png");
   assert.equal(color, 0x1eff00, "the colour of the best score");
   assert.equal(image, undefined);
   assert.deepEqual(fields.map(({ name, value }) => [name, value.split("\n")]), [
-    ["🏆 Điểm cao nhất trong 3 log · Bracketed", ["🟢 **42** Kazeros"]],
-    ["⚔️ Serca Hard", [`-# ${when(1)} · chưa có điểm Bracketed`,
+    ["Serca Hard 🕘\u00a01\u00a0giờ\u00a0trước", ["-# chưa có điểm Bracketed",
       "⚪ **-** · **[G1](https://lostark.bible/logs/s1)** · 1.06B DPS · 1:30 · 🚌",
       "⚪ **-** · **[G2](https://lostark.bible/logs/s2)** · 1.06B DPS · 1:30 · 💀"]],
-    ["⚔️ Kazeros Hard", [`-# ${when(30)}`, "🟢 **42** · **[G2](https://lostark.bible/logs/k2)** · 925M DPS · 1:30"]],
+    ["Kazeros Hard 🕘\u00a01\u00a0ngày\u00a0trước", ["🟢 **42** · **[G2](https://lostark.bible/logs/k2)** · 925M DPS · 1:30"]],
   ]);
   assert.match(footer.text, /^Trang 1\/1 · .*Bible/);
   assert.equal(f.payload.files, undefined);
@@ -55,9 +57,8 @@ test("one button switches every score between Bracketed and Normalized, keeps th
   assert.equal(eventCount(f, "verify"), 1, "the switch checks privacy like every change of the card");
   assert.equal(control(f, "mode").label, "Normalized");
   assert.deepEqual(linkedLogs(f), ["s4"]);
-  assert.deepEqual(card(f).fields.map(({ name, value }) => [name, value.split("\n").at(0)]), [
-    ["🏆 Điểm cao nhất trong 6 log · Normalized", "🟣 **90** Serca"], ["⚔️ Serca Hard", `-# ${when(96)}`],
-  ]);
+  assert.match(card(f).description, /\*\*🏆 Cao nhất\*\*\n\*\*90\*\* \*\*Serca\*\* Hard .*s0\)\*\*\n\*\*60\*\* \*\*Kazeros\*\* Hard .*k\)\*\*$/);
+  assert.equal(card(f).fields[0].value, "🟣 **90** · **[G2](https://lostark.bible/logs/s4)** · 1.06B DPS · 1:30", "nothing is missing in this mode");
   assert.deepEqual(control(f, "raid").options.map(option => option.label), ["Tất cả raid · 6 log", "Serca · 5 log · tốt nhất 90%", "Kazeros · 1 log · tốt nhất 60%"]);
   await f.click(f.owner("refresh"));
   assert.equal(control(f, "mode").label, "Normalized");
@@ -72,19 +73,69 @@ test("a support's card has no mode button, because its score is the same in both
   const f = fixture({ logs: [logEntry("s", 1, support), logEntry("unranked", 30, { ...support, contributionPercentile: null })] });
   await f.run();
   assert.equal(control(f, "mode"), undefined);
-  assert.equal(card(f).fields[0].name, "🏆 Điểm cao nhất trong 2 log");
-  assert.equal(card(f).fields[2].value.split("\n")[0], `-# ${when(30)}`, "a missing score is not blamed on the mode");
+  assert.doesNotMatch(card(f).fields[1].value, /Bracketed/, "a missing score is not blamed on the mode");
 });
 
-test("a support log shows its performance score with rCon, and its uptime score with the four uptimes", async t => {
+test("a support run shows both scores per gate, and one line of uptimes with a figure per gate", async t => {
   withRaidLogIcons(t);
-  const f = fixture({ logs: [logEntry("s", 1, support)], profile: { name: "Canameo", className: "Bard" } });
+  const f = fixture({ logs: [
+    logEntry("s", 1, support), logEntry("s1", 2, { ...support, gate: "G1", contributionPercentile: 0.79, percentile: 0.79, buffs: [0.9, 1, null, 0.4] }), logEntry("alone", 60, support),
+  ], profile: { name: "Canameo", className: "Bard" } });
   await f.run();
-  assert.deepEqual(card(f).fields[1].value.split("\n").slice(1), [
-    `${["bar75l4", "bar75m4", "bar75m4", "bar75m4", "barr0"].map(emoji).join("")} **82** · **[G2](https://lostark.bible/logs/s)** · 53.7% rCon · 1:30`,
-    `-# 🟣 **91** ${emoji("brand")} 93% ${emoji("atk")} 96% ${emoji("identity")} 80% ${emoji("hyper")} 32%`,
+  const [run, alone] = card(f).fields;
+  const bar = end => ["bar75l4", "bar75m4", "bar75m4", ...end].map(emoji).join("");
+  assert.deepEqual(run.value.split("\n"), [
+    `${bar(["bar75m4", "barr0"])} ${emoji("score79")} / ${emoji("score79")} · **[G1](https://lostark.bible/logs/s1)** · 53.7% rCon · 1:30`,
+    `${bar(["bar75m4", "barr0"])} ${emoji("score82")} / ${emoji("score91")} · **[G2](https://lostark.bible/logs/s)** · 53.7% rCon · 1:30`,
+    `-# ${emoji("brand")} 100 / 93% ${emoji("atk")} 90 / 96% ${emoji("identity")} - / 80% ${emoji("hyper")} 40 / 32%`,
   ]);
-  assert.match(card(f).fields[0].value, /\*\*82\*\* Kazeros · uptime 🟣 \*\*91\*\*$/);
+  assert.equal(alone.value.split("\n").at(-1), `-# ${emoji("brand")} 93% ${emoji("atk")} 96% ${emoji("identity")} 80% ${emoji("hyper")} 32%`);
+});
+
+test("the best scores name one log per raid, highest first, and a support's pair is of that same log", async t => {
+  withRaidLogIcons(t);
+  const score = (contributionPercentile, percentile) => ({ ...support, contributionPercentile, percentile });
+  const f = fixture({ profile: { name: "Canameo", className: "Bard" }, logs: [
+    logEntry("steady", 1, { ...SERCA, ...score(0.7, 0.99) }), logEntry("tied", 2, { ...SERCA, ...score(0.9, 0.5) }), logEntry("top", 3, { ...SERCA, ...score(0.9, 0.6), gate: "G1", difficulty: "Nightmare" }),
+    logEntry("k", 4, score(1, 0.97)), logEntry("none", 5, { ...HORIZON, ...score(null, 0.8) }),
+  ] });
+  await f.run();
+  const hard = iconsIn(difficultyTag("Hard")).map(emoji).join(""), nightmare = iconsIn(difficultyTag("Nightmare")).map(emoji).join("");
+  assert.deepEqual(card(f).description.split("\n\n")[1].split("\n"), [
+    "**🏆 Cao nhất · perf / uptime**",
+    `${emoji("score100")} / ${emoji("score97")} **Kazeros** ${hard} **[G2](https://lostark.bible/logs/k)**`,
+    `${emoji("score90")} / ${emoji("score60")} **Serca** ${nightmare} **[G1](https://lostark.bible/logs/top)**`,
+  ]);
+});
+
+test("the class branch and the difficulty get their icons, and stay plain text without one", async t => {
+  const names = { Hard: 2, Nightmare: 3, "Level 3": 2, "Extreme Nightmare": 5 };
+  assert.equal(difficultyTag("Nightmare"), "Nightmare", "before the upload");
+  withRaidLogIcons(t);
+  for (const [difficulty, pieces] of Object.entries(names)) assert.equal(iconsIn(difficultyTag(difficulty)).filter(name => name.startsWith("tag_")).length, pieces, difficulty);
+  RAID_LOG_EMOJI_MAP.tag_hard2 = "";
+  assert.equal(difficultyTag("Hard"), "Hard", "one piece still uploading");
+  for (const other of ["Inferno", "constructor", ""]) assert.equal(difficultyTag(other), other);
+  for (const spec of ["Wind Fury", "Night's Edge", "Ultimate Skill: Taijutsu", "Esoteric Skill Enhancement", "Order of the Emperor", "Supreme Art", "Energy Overflow"]) assert.match(iconsIn(getSpecEmoji(spec))[0], /^spec_/, spec);
+  assert.deepEqual([getSpecEmoji("Princess"), getSpecEmoji("")], ["", ""]);
+
+  const f = fixture({ logs: [logEntry("n", 1, { ...SERCA, difficulty: "Nightmare" }), logEntry("old", 50, { raidKey: "x", raidLabel: "Vykas", difficulty: "Inferno" })] });
+  await f.run();
+  assert.ok(card(f).description.includes(`**Aeromancer** · ${emoji("spec_wind_fury")} Wind Fury\n`));
+  assert.deepEqual(card(f).fields.map(({ name }) => name), [
+    `Serca ${[1, 2, 3].map(piece => emoji(`tag_nightmare${piece}`)).join("")} ${emoji("clock")}\u00a01\u00a0giờ\u00a0trước`, `Vykas Inferno ${emoji("clock")}\u00a02\u00a0ngày\u00a0trước`]);
+});
+
+test("every icon file has a name the upload accepts and Discord allows", t => {
+  for (const name of ICONS) {
+    assert.ok(isRaidLogIcon(name), name);
+    assert.ok(name.length + "_a1b2c3".length <= 32, `${name} is too long for an emoji name`);
+  }
+  const tags = ["Solo", "Normal", "Hard", "Nightmare", "Level 1", "Level 2", "Level 3", "Extreme Normal", "Extreme Hard", "Extreme Nightmare"];
+  withRaidLogIcons(t);
+  const used = tags.flatMap(tag => iconsIn(difficultyTag(tag)));
+  assert.deepEqual(used.sort(), ICONS.filter(name => name.startsWith("tag_")).sort(), "every piece of every tag is a file, and no other");
+  assert.deepEqual(ICONS.filter(name => name.startsWith("score")).sort(), Array.from({ length: 101 }, (_, score) => `score${score}`).sort(), "every score is a file");
 });
 
 test("figures Bible left out read -, and an unknown boss keeps its own name", async () => {
@@ -96,25 +147,26 @@ test("figures Bible left out read -, and an unknown boss keeps its own name", as
   ] });
   await f.run();
   const { description, fields, thumbnail } = card(f);
-  assert.equal(description, "-# server NA");
+  assert.match(description, /^-# server NA\n\n/);
   assert.equal(thumbnail, undefined);
-  assert.deepEqual([fields[1].name, fields[1].value.split("\n")[1]], ["⚔️ Unknown boss", "⚪ **-** · **[Log](https://lostark.bible/logs/bare)** · - DPS · 1:30"]);
-  assert.equal(fields[2].value.split("\n").length, 2, "no uptime line without uptimes");
-  assert.equal(fields[3].value.split("\n")[2], "-# ⚪ **-** Brand 90% Atk - Identity 80% Hyper -");
+  assert.equal(fields[0].name, "Unknown boss 🕘\u00a01\u00a0giờ\u00a0trước");
+  assert.deepEqual(fields[0].value.split("\n"), ["-# chưa có điểm Bracketed", "⚪ **-** · **[Log](https://lostark.bible/logs/bare)** · - DPS · 1:30"]);
+  assert.equal(fields[1].value.split("\n").length, 1, "no uptime line without uptimes");
+  assert.equal(fields[2].value.split("\n")[1], "-# Brand 90% Atk - Identity 80% Hyper -");
 });
 
 test("a bar fills by quarters, and the tier's dot stands in until every segment is uploaded", t => {
-  assert.equal(scoreBar(93, 5), "🟣");
+  assert.equal(scoreBar(93), "🟣");
   withRaidLogIcons(t);
-  const names = (percent, cells) => [...scoreBar(percent, cells).matchAll(/<:(bar[^_]+)_/g)].map(match => match[1]);
-  assert.deepEqual(names(100, 4), ["bar99l4", "bar99m4", "bar99m4", "bar99r4"]);
-  assert.deepEqual(names(59, 4), ["bar50l4", "bar50m4", "bar50m1", "barr0"]);
-  assert.deepEqual(names(0, 4), ["bar0l1", "barm0", "barm0", "barr0"], "a ranked log never looks unranked");
-  assert.deepEqual(names(null, 4), ["barl0", "barm0", "barm0", "barr0"]);
-  const used = new Set([4, 5].flatMap(cells => [null, ...Array(101).keys()].flatMap(percent => {
-    assert.equal(names(percent, cells).length, cells, `${percent} in ${cells} cells has every icon`);
-    return names(percent, cells);
-  })));
+  const names = percent => iconsIn(scoreBar(percent));
+  assert.deepEqual(names(100), ["bar99l4", "bar99m4", "bar99m4", "bar99m4", "bar99r4"]);
+  assert.deepEqual(names(57), ["bar50l4", "bar50m4", "bar50m3", "barm0", "barr0"]);
+  assert.deepEqual(names(0), ["bar0l1", "barm0", "barm0", "barm0", "barr0"], "a ranked log never looks unranked");
+  assert.deepEqual(names(null), ["barl0", "barm0", "barm0", "barm0", "barr0"]);
+  const used = new Set([null, ...Array(101).keys()].flatMap(percent => {
+    assert.equal(names(percent).length, 5, `${percent} has every icon`);
+    return names(percent);
+  }));
   assert.deepEqual(ICONS.filter(name => name.startsWith("bar") && !used.has(name)), [], "no icon is uploaded without a use");
 });
 
@@ -122,8 +174,8 @@ test("the fullest card stays inside Discord's limits in every language", async t
   withRaidLogIcons(t);
   withClassIcons(t, { Bard: "<:devil_hunter_female_a1b2c3:1234567890123456789>" });
   const raids = [SERCA, HORIZON, { raidKey: "belgardin", raidLabel: "Belgardin" }, { raidKey: "armoche", raidLabel: "Act 4" }, {}];
-  const logs = Array.from({ length: 40 }, (_, i) => logEntry(String(i).padStart(21, "a"), i, { ...raids[Math.floor(i / 2) % 5], ...support, gate: i % 2 ? "G1" : "G2",
-    difficulty: "Nightmare", character: "Abcdefghijklmnop", className: "Bard", duration: 754_000, isDead: true, isBus: true }));
+  const logs = Array.from({ length: 40 }, (_, i) => logEntry(String(i).padStart(32, "a"), i, { ...raids[Math.floor(i / 2) % 5], ...support, gate: i % 2 ? "G1" : "G2",
+    difficulty: "Extreme Nightmare", spec: "Desperate Salvation", character: "Abcdefghijklmnop", className: "Bard", duration: 754_000, isDead: true, isBus: true }));
   const accounts = [{ accountName: "Main", characters: [{ name: "Abcdefghijklmnop", class: "Bard", itemLevel: 1760 }] }];
   const recent = { entries: logs.slice(0, 25), private: Array(12).fill("Abcdefghijklmnop"), characters: 24, capped: true, timedOut: true };
   for (const lang of ["vi", "en", "jp"]) {
@@ -131,7 +183,7 @@ test("the fullest card stays inside Discord's limits in every language", async t
     f.recentResult = recent;
     await f.open();
     // Discord.js itself refuses a field or description over its limit, but not the embed's total.
-    for (const [action, value, fieldCount] of [["recent_open", undefined, 4], ["picker"], ["character", "0", 5]]) {
+    for (const [action, value, fieldCount] of [["recent_open", undefined, 4], ["picker"], ["character", "0", 4]]) {
       await f.click(f.owner(action, value));
       const { fields, title, description, footer } = card(f);
       if (fieldCount) assert.equal(fields.length, fieldCount, `${lang} ${action}`);
@@ -168,7 +220,7 @@ test("the raid menu filters the list from its first page, and its first entry sh
   await f.click(f.owner("raid", "serca"));
   assert.deepEqual(linkedLogs(f), ["serca"]);
   assert.deepEqual(options().filter(option => option.default).map(option => option.value), ["serca"]);
-  assert.match(card(f).fields[0].name, /10 log/, "the best scores still cover every raid");
+  assert.deepEqual([...card(f).description.matchAll(/\*\*(\w+)\*\* Hard/g)].map(match => match[1]), ["Kazeros", "Serca"], "the best scores still cover every raid");
   await f.click(f.owner("raid", "__all"));
   assert.deepEqual(linkedLogs(f), ["l0", "l1", "l2", "l3"]);
   await f.click(f.owner("raid", "forged"));

@@ -15,7 +15,9 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ### Changed
 - `/raid-log` scores follow one Bible mode at a time: **🔀** switches dealers between Bracketed and Normalized, and a run without a score in that mode says so. The two were mixed before.
-- `/raid-log` shows both of Bible's scores for a support: performance (rContribution) as the bar, and uptime (Buff Performance) as a coloured dot beside the four uptimes. Only the first was there before.
+- `/raid-log` shows both of Bible's scores for a support: performance (rContribution) and uptime (Buff Performance), written `77 / 91`. Only the first was there before. The four uptimes take one line per run, with a figure per gate.
+- `/raid-log` shows scores in their tier's colour and the difficulty in Bible's (Hard yellow, Nightmare violet), and puts the class branch's icon before its name. The first start after the update uploads about 200 small icons; until that ends, a score or a difficulty may still be plain text.
+- `/raid-log` lists the best log of each raid with its difficulty and a link, under a shorter title. A support's two best figures are now always of one log; they could come from two before. A run's age stands beside the raid's name.
 - `/raid-log` opening card shows each roster as its class icons, and the Hyper uptime has its game icon. While something loads, the card says so in its own place instead of a line above it, and a typed name that cannot be a character is refused before the card changes.
 - `/raid-log` is a text lookup now: one character's public logs, or the newest 25 of a whole roster, grouped by raid run with coloured score bars, support uptimes and a link to each log on Bible. New pages, a raid filter and a way back to the picker.
 - `/raid-log` no longer opens a log inside Discord: the images, MVP fields, tabs and player views are gone, and with them the bot's browser. The image installs no Chromium, `json5` is removed, and Playwright is a development package for `npm run test:browser`.

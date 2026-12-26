@@ -14,8 +14,8 @@ test("a typed name is trimmed with its accents kept; anything but one plain name
 
 test("a log link is built only from a plain Bible id", () => {
   assert.deepEqual(publicLogLink("zEn59i4"), { id: "zEn59i4", url: "https://lostark.bible/logs/zEn59i4" });
-  assert.equal(publicLogLink("a".repeat(21)).id.length, 21);
-  for (const id of ["../bad", "a/b", "a?b", "a)b", "a b", "a\n", "", "a".repeat(22)]) assert.throws(() => publicLogLink(id), { code: "unavailable" }, JSON.stringify(id));
+  assert.equal(publicLogLink("a".repeat(32)).id.length, 32);
+  for (const id of ["../bad", "a/b", "a?b", "a)b", "a b", "a\n", "", "a".repeat(33)]) assert.throws(() => publicLogLink(id), { code: "unavailable" }, JSON.stringify(id));
 });
 
 test("assertMatchingProfile handles Unicode forms and missing names", () => {

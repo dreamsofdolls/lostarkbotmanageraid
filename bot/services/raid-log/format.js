@@ -71,4 +71,18 @@ function formatWhen(timestamp) {
   return `${parts.day}/${parts.month} ${parts.hour}:${parts.minute}`;
 }
 
-module.exports = { formatCompact, percentOf, formatPercent, formatShare, formatClock, formatWhen };
+const AGE_UNITS = [["month", 2_592_000_000], ["day", 86_400_000], ["hour", 3_600_000], ["minute", 60_000]];
+
+/**
+ * An age as plain text, for an embed field's name: Discord may show a `<t:...>` mark there as it is written.
+ * @param {number} timestamp epoch ms
+ * @param {string} lang
+ * @returns {string} "2 giờ trước" at the moment of the call, with spaces that do not break
+ */
+function formatAge(timestamp, lang) {
+  const age = Math.max(0, Date.now() - timestamp);
+  const [unit, size] = AGE_UNITS.find(([, ms]) => age >= ms) ?? AGE_UNITS.at(-1);
+  return new Intl.RelativeTimeFormat(lang === "jp" ? "ja" : lang).format(-Math.floor(age / size), unit).replaceAll(" ", "\u00a0");
+}
+
+module.exports = { formatCompact, percentOf, formatPercent, formatShare, formatClock, formatWhen, formatAge };

@@ -236,7 +236,7 @@ module.exports = {
     list: {
       title: "Log của {character}",
       server: "server NA",
-      best: "Điểm cao nhất trong {count} log",
+      best: "Cao nhất",
       raidPlaceholder: "Chọn raid",
       allRaids: "Tất cả raid · {count} log",
       raidOption: "{raid} · {count} log · tốt nhất {best}",
@@ -2093,7 +2093,7 @@ module.exports = {
         notes: [
           "Gọi `/raid-log` không cần điền gì để mở thẻ tra log: **🔎 Tìm theo tên** cho bất kỳ ai ở server NA, menu các char đã lưu của riêng cậu (thẻ hiện sẵn icon class của từng roster), hoặc **🕘 Log gần đây** để gom 25 log mới nhất của cả roster (tối đa 24 char iLvl cao nhất có bật Public Log). Chưa lưu roster thì chỉ hiện nút tìm theo tên.",
           "Thẻ hiện công khai trong kênh, nhưng chỉ người gọi lệnh bấm nút được (hết hạn sau 15 phút không dùng). Lỗi thì chỉ người bấm thấy; nếu nhân vật tắt Public Log giữa chừng, tớ gỡ danh sách và đóng thẻ.",
-          "Mỗi lần đi raid là một mục, bên trong mỗi gate một dòng: thanh màu và điểm theo percentile của Bible, DPS, thời gian đánh, 💀 nếu chết, 🚌 nếu là bus. Support có hai điểm như trên Bible: thanh màu là performance (rContribution, kèm rCon), chấm màu là uptime (Buff Performance, kèm bốn uptime Brand, Atk, Identity, Hyper). Bấm tên gate để mở log đó trên Bible.",
+          "Mỗi lần đi raid là một mục, bên trong mỗi gate một dòng: thanh màu và điểm theo percentile của Bible, DPS, thời gian đánh, 💀 nếu chết, 🚌 nếu là bus. Support có hai điểm như trên Bible, ghi là performance / uptime: performance là rContribution (thanh màu theo điểm này), uptime là Buff Performance. Dòng dưới cùng là uptime Brand, Atk, Identity, Hyper, mỗi gate một số theo thứ tự G1 / G2. Bấm tên gate để mở log đó trên Bible.",
           "Đầu thẻ là điểm cao nhất của từng raid trong số log đã tải. Nút 🔀 đổi điểm của dealer giữa Bracketed và Normalized như trên Bible; mỗi lúc chỉ tính một loại, raid nào chưa có điểm loại đó thì ghi rõ. Điểm support giống nhau ở cả hai.",
           "Nút ◀️ ▶️ lật trang, 🔄 tải log mới nhất, ↩️ quay lại chọn nhân vật. Menu raid lọc theo raid, có thêm ⏬ tải log cũ hơn tới tối đa 250 log.",
           "Chỉ hỗ trợ log public trên lostark.bible. Lệnh này chỉ để xem, không tự ghi nhận tiến độ raid.",

@@ -35,19 +35,19 @@ test("a run holds at most two logs, so a raid with more gates continues in the n
   assert.deepEqual(ids(groupRuns([log("c", "G3", 9), log("b", "G2", 8), log("a", "G1", 7)])), [["c", "b"], ["a"]]);
 });
 
-test("each raid is summed up with its log count, newest log and best score in the chosen mode", () => {
+test("each raid is summed up with its log count, newest log and best log in the chosen mode", () => {
   const logs = [
     log("a", "G2", 9, { percentile: 0.6 }), log("k", "G2", 8, { raidKey: "kazeros", raidLabel: "Kazeros", percentile: null, normalizedPercentile: null }),
     log("b", "G1", 7, { percentile: null, normalizedPercentile: 0.95 }), log("c", "G1", 6, { percentile: 0.93 }),
   ];
-  for (const [bracketed, best] of [[true, 93], [false, 95]]) {
+  for (const [bracketed, best] of [[true, { entry: logs[3], support: false, percent: 93, uptime: null }], [false, { entry: logs[2], support: false, percent: 95, uptime: null }]]) {
     assert.deepEqual(summarizeRaids(logs, bracketed), [
-      { raidKey: "serca", raidLabel: "Serca", count: 3, latest: 9 * HOUR, best, bestUptime: null },
-      { raidKey: "kazeros", raidLabel: "Kazeros", count: 1, latest: 8 * HOUR, best: null, bestUptime: null },
+      { raidKey: "serca", raidLabel: "Serca", count: 3, latest: 9 * HOUR, best },
+      { raidKey: "kazeros", raidLabel: "Kazeros", count: 1, latest: 8 * HOUR, best: null },
     ]);
   }
-  // A support's best scores may come from two different logs.
+  // A support's best log is one log: the highest performance, then the higher uptime.
   const support = (contributionPercentile, percentile) => ({ contributionPercentile, percentile, rContribution: 0.5 });
-  const [raid] = summarizeRaids([log("x", "G2", 9, support(0.7, 0.99)), log("y", "G1", 8, support(0.9, 0.6)), log("z", "G1", 7, support(0.8, null))], true);
-  assert.deepEqual([raid.best, raid.bestUptime], [90, 99]);
+  const [raid] = summarizeRaids([log("x", "G2", 9, support(0.7, 0.99)), log("y", "G1", 8, support(0.9, 0.5)), log("z", "G1", 7, support(0.9, 0.6)), log("n", "G1", 6, support(null, 1))], true);
+  assert.deepEqual([raid.best.entry.id, raid.best.percent, raid.best.uptime], ["z", 90, 60]);
 });

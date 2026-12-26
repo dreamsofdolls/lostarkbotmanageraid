@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { formatCompact, percentOf, formatPercent, formatShare, formatClock, formatWhen } = require("../bot/services/raid-log/format");
+const { formatCompact, percentOf, formatPercent, formatShare, formatClock, formatWhen, formatAge } = require("../bot/services/raid-log/format");
 const { parseTier } = require("../bot/services/raid-log/parse-tiers");
 
 test("large numbers keep three significant digits with a unit", () => {
@@ -22,6 +22,15 @@ test("durations read m:ss and times read dd/MM HH:mm in Vietnam", () => {
   assert.deepEqual([447637, 288001, 0].map(formatClock), ["7:27", "4:48", "0:00"]);
   assert.equal(formatWhen(Date.UTC(2026, 8, 24, 16, 40)), "24/09 23:40");
   assert.equal(formatWhen(Date.UTC(2025, 11, 31, 17, 5)), "01/01 00:05");
+});
+
+test("an age reads in the card's language, in its largest unit, and never breaks across lines", t => {
+  const NOW = Date.UTC(2026, 8, 27), HOUR = 3_600_000;
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const age = (hours, lang = "vi") => formatAge(NOW - hours * HOUR, lang).replaceAll("\u00a0", "_");
+  assert.deepEqual([0, 0.99, 1, 23.9, 24, 24 * 29.9, 24 * 30, 24 * 400].map(hours => age(hours)),
+    ["0_phút_trước", "59_phút_trước", "1_giờ_trước", "23_giờ_trước", "1_ngày_trước", "29_ngày_trước", "1_tháng_trước", "13_tháng_trước"]);
+  assert.deepEqual([age(50, "en"), age(50, "jp"), age(-1)], ["2_days_ago", "2_日前", "0_phút_trước"], "a clock that runs behind reads as now");
 });
 
 test("parse tiers follow the badge colours Bible shows", () => {

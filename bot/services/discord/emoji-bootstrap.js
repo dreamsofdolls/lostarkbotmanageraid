@@ -10,8 +10,9 @@
  *   - **Bot expression icons** (`assets/artist-icons/`) -> expression names
  *     in `ARTIST_EMOJI_MAP` -> used in pinned welcome embeds and other
  *     public bot messages.
- *   - **Raid log icons** (`assets/raid-log-icons/`) -> score bar segments
- *     and support buffs in `RAID_LOG_EMOJI_MAP` -> used by /raid-log.
+ *   - **Raid log icons** (`assets/raid-log-icons/`) -> score bar segments,
+ *     coloured scores, support buffs, class branches and difficulty tags
+ *     in `RAID_LOG_EMOJI_MAP` -> used by /raid-log.
  *
  * **Content-addressed naming.** Each emoji is uploaded with the name
  * `{fileBaseName}_{md5short}` where md5short is the first 6 chars of

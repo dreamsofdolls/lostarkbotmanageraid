@@ -5,12 +5,12 @@ const { BIBLE_ORIGIN } = require("../bible-endpoint");
 
 /**
  * The public address of a log. Bible's id goes into a link, so anything but a plain id is refused.
- * Ids have 7 characters today; two support logs with ids over 21 would not fit a card's field.
+ * Ids have 7 characters today; a far longer one could push a card over Discord's limits.
  * @param {unknown} id
  * @returns {{ id: string, url: string }}
  */
 function publicLogLink(id) {
-  if (!/^[A-Za-z0-9_-]{1,21}$/.test(id)) throw new RaidLogError("unavailable");
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) throw new RaidLogError("unavailable");
   return { id: String(id), url: `${BIBLE_ORIGIN}/logs/${id}` };
 }
 

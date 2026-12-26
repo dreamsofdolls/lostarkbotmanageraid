@@ -13,7 +13,10 @@ const RUN_WINDOW_MS = 12 * 60 * 60 * 1000;
 // A run fills one embed field, and two support logs take most of its 1024 characters.
 const LOGS_PER_RUN = 2;
 
-// Bible gives rContribution figures to support logs only.
+/**
+ * @param {object} entry catalog log
+ * @returns {boolean} whether it is a support's: Bible gives rContribution figures to no one else
+ */
 const isSupport = ({ contributionPercentile, rContribution }) => contributionPercentile != null || rContribution != null;
 
 /**
@@ -59,27 +62,23 @@ function groupRuns(logs) {
   return runs;
 }
 
-// The highest of some scores, or null when none is known.
-function highest(scores) {
-  const known = scores.filter(score => score !== null);
-  return known.length ? Math.max(...known) : null;
+// The log with the highest score, or null when none has one. Of two equal ones, the higher uptime wins, then the newer log.
+function bestLog(entries, bracketed) {
+  const scored = entries.map(entry => ({ entry, ...scoreLog(entry, bracketed) })).filter(({ percent }) => percent !== null);
+  return scored.sort((a, b) => b.percent - a.percent || b.uptime - a.uptime)[0] ?? null;
 }
 
 /**
  * @param {object[]} logs catalog logs, newest first
  * @param {boolean} bracketed Bible's Bracketed mode, else Normalized
- * @returns {{ raidKey: string, raidLabel: string, count: number, latest: number, best: number|null, bestUptime: number|null }[]}
- *   one summary per raid in the order of its newest log; `best` and `bestUptime` are its highest scores
+ * @returns {{ raidKey: string, raidLabel: string, count: number, latest: number, best: object|null }[]}
+ *   one summary per raid in the order of its newest log; `best` is its best log, `{ entry, support, percent, uptime }`
  */
 function summarizeRaids(logs, bracketed) {
   return [...Map.groupBy(logs, ({ raidKey }) => raidKey).values()].map(entries => {
     const [{ raidKey, raidLabel, timestamp }] = entries;
-    const scores = entries.map(entry => scoreLog(entry, bracketed));
-    return {
-      raidKey, raidLabel, count: entries.length, latest: timestamp,
-      best: highest(scores.map(({ percent }) => percent)), bestUptime: highest(scores.map(({ uptime }) => uptime)),
-    };
+    return { raidKey, raidLabel, count: entries.length, latest: timestamp, best: bestLog(entries, bracketed) };
   });
 }
 
-module.exports = { scoreLog, hasDealerLogs, groupRuns, summarizeRaids };
+module.exports = { isSupport, scoreLog, hasDealerLogs, groupRuns, summarizeRaids };
