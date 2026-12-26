@@ -101,7 +101,7 @@ function createPendingMessageDeleteService({
       }
     }
 
-    setTimeoutFn(() => {
+    const timer = setTimeoutFn(() => {
       void (async () => {
         if (messageId && inFlightIds.has(messageId)) return;
         if (messageId) inFlightIds.add(messageId);
@@ -118,6 +118,7 @@ function createPendingMessageDeleteService({
         }
       })();
     }, ttlMs);
+    timer?.unref?.();
   }
 
   async function resolveTextChannel(client, channelId) {

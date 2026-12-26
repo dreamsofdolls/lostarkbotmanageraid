@@ -257,3 +257,25 @@ test("sweep backs off persistent non-terminal failures so newer due deletes are 
   assert.deepEqual(deletedIds, ["fresh-due"]);
   assert.equal(PendingMessageDelete.rows.has("fresh-due"), false);
 });
+
+test("scheduleMessageDelete unrefs its in-process timer handle so graceful shutdown is not held open", async () => {
+  const PendingMessageDelete = createFakePendingDeleteModel();
+  let unrefCalls = 0;
+  const service = createPendingMessageDeleteService({
+    PendingMessageDelete,
+    nowMs: () => 1_000_000,
+    setTimeoutFn: () => ({
+      unref() {
+        unrefCalls += 1;
+      },
+    }),
+  });
+
+  await service.scheduleMessageDelete({
+    sent: { id: "msg-unref", channelId: "chan-unref", delete: async () => {} },
+    ttlMs: 30 * 60 * 1000,
+    logTag: "weekly-reset",
+  });
+
+  assert.equal(unrefCalls, 1);
+});
