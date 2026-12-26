@@ -59,7 +59,6 @@ test("one button switches every score between Bracketed and Normalized, keeps th
   assert.deepEqual(linkedLogs(f), ["s4"]);
   assert.match(card(f).description, /\*\*🏆 Cao nhất\*\*\n\*\*90\*\* \*\*Serca\*\* Hard .*s0\)\*\*\n\*\*60\*\* \*\*Kazeros\*\* Hard .*k\)\*\*$/);
   assert.equal(card(f).fields[0].value, "🟣 **90** · **[G2](https://lostark.bible/logs/s4)** · 1.06B DPS · 1:30", "nothing is missing in this mode");
-  assert.deepEqual(control(f, "raid").options.map(option => option.label), ["Tất cả raid · 6 log", "Serca · 5 log · tốt nhất 90%", "Kazeros · 1 log · tốt nhất 60%"]);
   await f.click(f.owner("refresh"));
   assert.equal(control(f, "mode").label, "Normalized");
   await f.click(f.owner("picker"));
@@ -108,6 +107,46 @@ test("the best scores name one log per raid, highest first, and a support's pair
   ]);
 });
 
+test("the raid menu shows each raid's best score as its icon, then its uptime, log count and age", async t => {
+  const logs = [
+    logEntry("s", 1, { ...SERCA, ...support }), logEntry("k", 30, { percentile: 0.42, normalizedPercentile: 0.6 }), logEntry("k2", 60, { percentile: 0.4, normalizedPercentile: 0.5 }),
+    logEntry("h", 90, { ...HORIZON, percentile: null, normalizedPercentile: 0.9 }), logEntry("p", 95, { raidKey: "p", raidLabel: "Act 4", ...support, percentile: null }),
+  ];
+  const f = fixture({ logs, hasMore: true });
+  await f.run();
+  const entries = () => control(f, "raid").options.map(({ label, emoji: { name }, description = "" }) => [name, label, description.replaceAll("\u00a0", " ")]);
+  const older = ["Tải thêm log cũ hơn", "Thêm 25 log mỗi lần, tối đa 250"];
+  assert.deepEqual(entries(), [
+    ["⚔️", "Tất cả raid · 5 log", ""],
+    ["🟣", "Serca", "🛡️ uptime 91 · 📜 1 log · 🕘 1 giờ trước"], ["🟢", "Kazeros", "📜 2 log · 🕘 1 ngày trước"],
+    ["⚪", "Horizon", "chưa có điểm · 📜 1 log · 🕘 3 ngày trước"], ["🟣", "Act 4", "🛡️ uptime - · 📜 1 log · 🕘 3 ngày trước"],
+    ["⏬", ...older],
+  ]);
+  withRaidLogIcons(t);
+  await f.click(f.owner("raid", "__all"));
+  assert.deepEqual(entries().map(([name]) => name.replace("_a1b2c3", "")), ["ui_all", "score82", "score42", "ui_none", "score82", "ui_older"]);
+  await f.click(f.owner("mode"));
+  assert.deepEqual(entries().map(([name]) => name.replace("_a1b2c3", "")), ["ui_all", "score82", "score60", "score90", "score82", "ui_older"], "a dealer's follows the mode");
+});
+
+test("every button has its drawn icon, and a default emoji until that is uploaded", async t => {
+  const DRAWN = { picker: "ui_back", prev: "ui_prev", next: "ui_next", refresh: "ui_refresh", mode: "ui_mode", search: "ui_search", recent_open: "clock" };
+  const DEFAULTS = { picker: "↩️", prev: "◀️", next: "▶️", refresh: "🔄", mode: "🔀", search: "🔎", recent_open: "🕘" };
+  const buttons = async () => {
+    const f = fixture({ accounts: [{ accountName: "Main", characters: [{ name: "Qiylyn", class: "Aeromancer", itemLevel: 1760 }] }], logs: [logEntry("a", 1)] });
+    await f.open();
+    const read = () => f.payload.components.flatMap(row => row.toJSON().components).filter(({ emoji: icon }) => icon).map(({ custom_id, emoji: icon }) => [custom_id.split(":").at(-1), icon]);
+    const opening = read();
+    await f.click(f.owner("character", "0"));
+    return Object.fromEntries([...opening, ...read()]);
+  };
+  assert.deepEqual(Object.fromEntries(Object.entries(await buttons()).map(([action, icon]) => [action, icon.name])), DEFAULTS);
+  withRaidLogIcons(t);
+  // Discord may check a component's emoji, so it goes out under its real name.
+  assert.deepEqual(Object.fromEntries(Object.entries(await buttons()).map(([action, icon]) => [action, [icon.name, icon.id]])),
+    Object.fromEntries(Object.entries(DRAWN).map(([action, name]) => [action, [`${name}_a1b2c3`, idOf(name)]])));
+});
+
 test("the class branch and the difficulty get their icons, and stay plain text without one", async t => {
   const names = { Hard: 2, Nightmare: 3, "Level 3": 2, "Extreme Nightmare": 5 };
   assert.equal(difficultyTag("Nightmare"), "Nightmare", "before the upload");
@@ -136,6 +175,7 @@ test("every icon file has a name the upload accepts and Discord allows", t => {
   const used = tags.flatMap(tag => iconsIn(difficultyTag(tag)));
   assert.deepEqual(used.sort(), ICONS.filter(name => name.startsWith("tag_")).sort(), "every piece of every tag is a file, and no other");
   assert.deepEqual(ICONS.filter(name => name.startsWith("score")).sort(), Array.from({ length: 101 }, (_, score) => `score${score}`).sort(), "every score is a file");
+  assert.deepEqual(ICONS.filter(name => name.startsWith("ui_")).sort(), ["all", "back", "mode", "next", "none", "older", "prev", "refresh", "search"].map(name => `ui_${name}`));
 });
 
 test("figures Bible left out read -, and an unknown boss keeps its own name", async () => {
@@ -215,7 +255,7 @@ test("the raid menu filters the list from its first page, and its first entry sh
   await f.run();
   const options = () => control(f, "raid").options;
   assert.deepEqual(options().map(({ value, label, default: chosen }) => [value, label, chosen]), [
-    ["__all", "Tất cả raid · 10 log", true], ["kazeros", "Kazeros · 9 log · tốt nhất 99%", false], ["serca", "Serca · 1 log · tốt nhất 50%", false]]);
+    ["__all", "Tất cả raid · 10 log", true], ["kazeros", "Kazeros", false], ["serca", "Serca", false]]);
   await f.click(f.owner("next"));
   await f.click(f.owner("raid", "serca"));
   assert.deepEqual(linkedLogs(f), ["serca"]);

@@ -14,8 +14,8 @@ const { customEmojiUrl } = require("../../../utils/discord/emoji");
 const { truncateSelectText } = require("../../../utils/discord/select-options");
 const { parseTier } = require("../../../services/raid-log/parse-tiers");
 const { hasDealerLogs, summarizeRaids } = require("../../../services/raid-log/runs");
-const { formatPercent, formatWhen } = require("../../../services/raid-log/format");
-const { ALL_RAIDS, OLDER_LOGS, cardMessage, raidLogCustomId, pagedChoices, buildPageRow } = require("./controls");
+const { formatAge } = require("../../../services/raid-log/format");
+const { ALL_RAIDS, OLDER_LOGS, cardMessage, raidLogCustomId, controlIcon, pagedChoices, buildPageRow } = require("./controls");
 const { modeName, scoreText, gateLink, runField, pageOfRuns } = require("./run-fields");
 
 // The raid menu keeps room for "every raid" and "load older" beside previous and next.
@@ -43,14 +43,19 @@ function bestText(bests, lang) {
 function raidMenu(state, raids) {
   const { catalog, raidKey: chosen, lang } = state;
   const options = raids.map(({ raidKey, raidLabel, count, latest, best }) => ({
-    label: truncateSelectText(t("raid-log.list.raidOption", lang, { raid: raidLabel, count, best: formatPercent(best?.percent ?? null) }), 100),
-    value: raidKey, emoji: { name: parseTier(best?.percent).emoji }, default: raidKey === chosen,
-    description: t("raid-log.list.raidOptionDetail", lang, { when: formatWhen(latest) }),
+    label: truncateSelectText(raidLabel, 100), value: raidKey, default: raidKey === chosen,
+    emoji: controlIcon(best ? `score${best.percent}` : "ui_none", parseTier(best?.percent).emoji),
+    description: [
+      !best && t("raid-log.list.noScore", lang),
+      best?.support && `🛡️ uptime ${best.uptime ?? "-"}`,
+      `📜 ${t("raid-log.list.raidLogs", lang, { count })}`,
+      `🕘 ${formatAge(latest, lang)}`,
+    ].filter(Boolean).join(" · "),
   }));
-  const older = { label: t("raid-log.list.loadMore", lang), value: OLDER_LOGS, emoji: { name: "⏬" }, description: t("raid-log.list.loadMoreDetail", lang) };
+  const older = { label: t("raid-log.list.loadMore", lang), value: OLDER_LOGS, emoji: controlIcon("ui_older", "⏬"), description: t("raid-log.list.loadMoreDetail", lang) };
   return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(raidLogCustomId(state, "raid"))
     .setPlaceholder(t("raid-log.list.raidPlaceholder", lang)).addOptions([
-      { label: t("raid-log.list.allRaids", lang, { count: catalog.logs.length }), value: ALL_RAIDS, emoji: { name: "⚔️" }, default: chosen === null },
+      { label: t("raid-log.list.allRaids", lang, { count: catalog.logs.length }), value: ALL_RAIDS, emoji: controlIcon("ui_all", "⚔️"), default: chosen === null },
       ...pagedChoices(options, state.raidPage, lang, RAID_PAGE_SIZE),
       ...(catalog.hasMore ? [older] : []),
     ]));

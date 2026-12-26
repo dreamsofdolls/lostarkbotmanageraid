@@ -50,7 +50,7 @@ test("roster card lists saved characters with class icon, roster and item level 
     assert.deepEqual(f.payload.components[0].toJSON().components.map(c => c.custom_id.split(":").at(-1)), ["search", "recent_open"]);
     const choices = controls(f)[1].options;
     assert.deepEqual(choices.map(c => c.label), ["Qiylyn", "Altchar"]);
-    assert.equal(choices[0].description, { vi: "Roster Main roster · 1760", en: "Roster Main roster · 1760", jp: "ロスター Main roster · 1760" }[lang]);
+    assert.equal(choices[0].description, "👤 Main roster · 1760");
     assert.deepEqual(choices[0].emoji, parseCustomEmoji(getClassEmoji("Wardancer")));
     assert.equal(choices[1].emoji, undefined);
     assert.equal(controls(f)[1].placeholder, { vi: "Chọn nhân vật trong roster", en: "Choose a roster character", jp: "ロスターのキャラクターを選択" }[lang]);

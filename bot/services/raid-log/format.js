@@ -7,9 +7,6 @@
  */
 
 const UNITS = [["T", 1e12], ["B", 1e9], ["M", 1e6], ["K", 1e3]];
-const WHEN = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-});
 
 /**
  * @param {number|null|undefined} value
@@ -38,14 +35,6 @@ function percentOf(fraction) {
 }
 
 /**
- * @param {number|null} percent whole percent from percentOf
- * @returns {string} "99%", or "-" without a value
- */
-function formatPercent(percent) {
-  return percent === null ? "-" : `${percent}%`;
-}
-
-/**
  * @param {number|null|undefined} fraction a share such as rContribution (0.5259)
  * @returns {string} percent with one decimal ("52.6%"), or "-" without a value
  */
@@ -62,19 +51,10 @@ function formatClock(ms) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/**
- * @param {number} timestamp epoch ms
- * @returns {string} dd/MM HH:mm in Vietnam time, as the panel has always shown
- */
-function formatWhen(timestamp) {
-  const parts = Object.fromEntries(WHEN.formatToParts(timestamp).map(part => [part.type, part.value]));
-  return `${parts.day}/${parts.month} ${parts.hour}:${parts.minute}`;
-}
-
 const AGE_UNITS = [["month", 2_592_000_000], ["day", 86_400_000], ["hour", 3_600_000], ["minute", 60_000]];
 
 /**
- * An age as plain text, for an embed field's name: Discord may show a `<t:...>` mark there as it is written.
+ * An age as plain text, for an embed field's name or a menu entry, where Discord may show a `<t:...>` mark as it is written.
  * @param {number} timestamp epoch ms
  * @param {string} lang
  * @returns {string} "2 giờ trước" at the moment of the call, with spaces that do not break
@@ -85,4 +65,4 @@ function formatAge(timestamp, lang) {
   return new Intl.RelativeTimeFormat(lang === "jp" ? "ja" : lang).format(-Math.floor(age / size), unit).replaceAll(" ", "\u00a0");
 }
 
-module.exports = { formatCompact, percentOf, formatPercent, formatShare, formatClock, formatWhen, formatAge };
+module.exports = { formatCompact, percentOf, formatShare, formatClock, formatAge };

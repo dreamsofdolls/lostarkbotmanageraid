@@ -4,7 +4,7 @@
  * bot/models/RaidLogEmoji.js
  * The /raid-log icons: the segments of a score bar, the scores 0 to 100 as
  * coloured numbers (`score<n>`), the support buffs Brand, Atk, Identity and
- * Hyper, a clock, the class branches (`spec_<name>`), and the pieces of a difficulty's
+ * Hyper, a clock, the class branches (`spec_<name>`), the buttons and menus (`ui_<name>`), and the pieces of a difficulty's
  * coloured tag (`tag_<code><piece>`). The map starts empty; `bootstrapRaidLogEmoji`
  * fills it from `assets/raid-log-icons/` at startup, keyed by file name.
  *
@@ -14,7 +14,7 @@
  */
 
 const RAID_LOG_EMOJI_MAP = {};
-const ICON_NAME = /^(?:brand|atk|identity|hyper|clock|bar\d*[lmr][0-4]|score\d{1,3}|spec_[a-z_]+|tag_[a-z]+(?:\d_)?\d)$/;
+const ICON_NAME = /^(?:brand|atk|identity|hyper|clock|bar\d*[lmr][0-4]|score\d{1,3}|ui_[a-z]+|spec_[a-z_]+|tag_[a-z]+(?:\d_)?\d)$/;
 // Discord allows 32 characters in an emoji name, and the upload adds a hash of seven.
 const SPEC_NAME_LENGTH = 20;
 // The code and the number of pieces of each difficulty's tag. Embed text has no

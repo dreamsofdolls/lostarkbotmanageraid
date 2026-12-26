@@ -7,6 +7,8 @@
 
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
 const { t } = require("../../../services/i18n");
+const { RAID_LOG_EMOJI_MAP } = require("../../../models/RaidLogEmoji");
+const { parseCustomEmoji } = require("../../../utils/discord/emoji");
 
 // Menus hold 25 options: a page leaves room for previous and next.
 const PAGE_SIZE = 22;
@@ -35,6 +37,15 @@ function raidLogCustomId(state, action) {
 }
 
 /**
+ * @param {string} name icon file without its extension, such as "ui_refresh"
+ * @param {string} fallback emoji that stands in until the icon is uploaded
+ * @returns {{ name: string, id?: string }} emoji of a button or a menu entry
+ */
+function controlIcon(name, fallback) {
+  return parseCustomEmoji(RAID_LOG_EMOJI_MAP[name]) ?? { name: fallback };
+}
+
+/**
  * @param {object[]} choices menu options
  * @param {number} page zero-based page
  * @param {string} lang
@@ -55,14 +66,14 @@ function pagedChoices(choices, page, lang, size = PAGE_SIZE) {
  * @returns {ActionRowBuilder} back to the picker, previous and next page, refresh, and the mode switch
  */
 function buildPageRow(state, pages, mode) {
-  const button = (action, emoji) => new ButtonBuilder().setCustomId(raidLogCustomId(state, action))
-    .setEmoji(emoji).setStyle(ButtonStyle.Secondary);
+  const button = (action, icon, fallback) => new ButtonBuilder().setCustomId(raidLogCustomId(state, action))
+    .setEmoji(controlIcon(icon, fallback)).setStyle(ButtonStyle.Secondary);
   return new ActionRowBuilder().addComponents(
-    button("picker", "↩️").setLabel(t("raid-log.card.back", state.lang)),
-    button("prev", "◀️").setDisabled(state.runPage === 0),
-    button("next", "▶️").setDisabled(state.runPage >= pages - 1),
-    button("refresh", "🔄").setLabel(t("raid-log.card.refresh", state.lang)),
-    ...(mode ? [button("mode", "🔀").setLabel(mode)] : []),
+    button("picker", "ui_back", "↩️").setLabel(t("raid-log.card.back", state.lang)),
+    button("prev", "ui_prev", "◀️").setDisabled(state.runPage === 0),
+    button("next", "ui_next", "▶️").setDisabled(state.runPage >= pages - 1),
+    button("refresh", "ui_refresh", "🔄").setLabel(t("raid-log.card.refresh", state.lang)),
+    ...(mode ? [button("mode", "ui_mode", "🔀").setLabel(mode)] : []),
   );
 }
 
@@ -91,5 +102,5 @@ function buildWaitingComponents(rows, { customId, values = [] }) {
 }
 
 module.exports = {
-  PAGE_SIZE, PAGE_STEPS, ALL_RAIDS, OLDER_LOGS, cardMessage, raidLogCustomId, pagedChoices, buildPageRow, buildWaitingComponents,
+  PAGE_SIZE, PAGE_STEPS, ALL_RAIDS, OLDER_LOGS, cardMessage, raidLogCustomId, controlIcon, pagedChoices, buildPageRow, buildWaitingComponents,
 };

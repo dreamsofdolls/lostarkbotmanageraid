@@ -17,7 +17,7 @@ const { parseCustomEmoji, customEmojiUrl } = require("../../../utils/discord/emo
 const { truncateSelectText } = require("../../../utils/discord/select-options");
 const { normalizeCharacterName } = require("../../../services/raid-log/source");
 const { getCharacterName, getCharacterClass } = require("../../../utils/raid/common/shared");
-const { cardMessage, raidLogCustomId, pagedChoices, PAGE_SIZE } = require("./controls");
+const { cardMessage, raidLogCustomId, controlIcon, pagedChoices, PAGE_SIZE } = require("./controls");
 
 // An embed holds 6000 characters and a field 1024, and one class icon takes up to 52. More rosters
 // or icons than this are counted instead of drawn.
@@ -45,7 +45,7 @@ function pickerOptions(state) {
     const emoji = parseCustomEmoji(getClassEmoji(choice.className));
     return {
       label: truncateSelectText(choice.name, 100), value: choice.value,
-      description: truncateSelectText(t("raid-log.picker.rosterOption", state.lang, { roster: choice.roster, itemLevel: choice.itemLevel }), 100),
+      description: truncateSelectText(`👤 ${choice.roster} · ${choice.itemLevel}`, 100),
       ...(emoji ? { emoji } : {}),
     };
   });
@@ -73,7 +73,7 @@ function rosterField([roster, characters], lang) {
 function buildLogPicker(state, builders) {
   const { choices, lang } = state;
   const id = action => raidLogCustomId(state, action);
-  const search = new ButtonBuilder().setCustomId(id("search")).setEmoji("🔎")
+  const search = new ButtonBuilder().setCustomId(id("search")).setEmoji(controlIcon("ui_search", "🔎"))
     .setLabel(t("raid-log.picker.search", lang)).setStyle(ButtonStyle.Primary);
   // Without saved characters the description names the only way in.
   if (!choices.length) {
@@ -88,7 +88,7 @@ function buildLogPicker(state, builders) {
   ].filter(Boolean).join(" · ");
   const card = pickerCard(builders, lang, `${t("raid-log.picker.withRoster", lang)}\n-# ${summary}`)
     .addFields(rosters.slice(0, ROSTERS_SHOWN).map(roster => rosterField(roster, lang)));
-  const recent = new ButtonBuilder().setCustomId(id("recent_open")).setEmoji("🕘")
+  const recent = new ButtonBuilder().setCustomId(id("recent_open")).setEmoji(controlIcon("clock", "🕘"))
     .setLabel(t("raid-log.picker.recent", lang)).setStyle(ButtonStyle.Secondary);
   const pages = Math.ceil(choices.length / PAGE_SIZE);
   const roster = new StringSelectMenuBuilder().setCustomId(id("character"))

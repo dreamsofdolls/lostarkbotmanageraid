@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { formatCompact, percentOf, formatPercent, formatShare, formatClock, formatWhen, formatAge } = require("../bot/services/raid-log/format");
+const { formatCompact, percentOf, formatShare, formatClock, formatAge } = require("../bot/services/raid-log/format");
 const { parseTier } = require("../bot/services/raid-log/parse-tiers");
 
 test("large numbers keep three significant digits with a unit", () => {
@@ -14,14 +14,11 @@ test("large numbers keep three significant digits with a unit", () => {
 test("percentiles floor like Bible's badges; shares keep one decimal; an empty figure reads -", () => {
   // 0.29 * 100 is 28.999999999999996 in floating point; the badge still reads 29.
   assert.deepEqual([0.9925, 0.6074, 0.9931, 0.1613, 0.29, 0.57, null].map(percentOf), [99, 60, 99, 16, 29, 57, null]);
-  assert.deepEqual([99, 0, null].map(formatPercent), ["99%", "0%", "-"]);
   assert.deepEqual([0.525898, 0.4722, null, undefined].map(formatShare), ["52.6%", "47.2%", "-", "-"]);
 });
 
-test("durations read m:ss and times read dd/MM HH:mm in Vietnam", () => {
+test("durations read m:ss", () => {
   assert.deepEqual([447637, 288001, 0].map(formatClock), ["7:27", "4:48", "0:00"]);
-  assert.equal(formatWhen(Date.UTC(2026, 8, 24, 16, 40)), "24/09 23:40");
-  assert.equal(formatWhen(Date.UTC(2025, 11, 31, 17, 5)), "01/01 00:05");
 });
 
 test("an age reads in the card's language, in its largest unit, and never breaks across lines", t => {
