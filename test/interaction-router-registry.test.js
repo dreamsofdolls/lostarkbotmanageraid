@@ -8,6 +8,7 @@ const {
   createRaidInteractionRouter,
 } = require("../bot/app/interaction-router-registry");
 const commandModule = require("../bot/commands");
+const { RAID_BOARD_MENU_ID } = require("../bot/services/raid/channel-monitor/channel-monitor-embeds");
 const {
   commands,
   __test: commandsTest,
@@ -120,6 +121,26 @@ test("Local Sync roster selects route through the exported console handler", asy
 
   assert.equal(rosterSelectCalls, 1);
   assert.equal(typeof commandModule.handleLocalSyncRosterSelect, "function");
+});
+
+test("a pick on the raid channel board routes to the exported board handler", async () => {
+  let picks = 0;
+  const router = createRaidInteractionRouter({
+    MessageFlags: { Ephemeral: 64 },
+    handlers: { handleRaidBoardSelect: async () => { picks += 1; } },
+  });
+
+  await router.handle({
+    id: "raid-board-interaction",
+    isChatInputCommand: () => false,
+    isAutocomplete: () => false,
+    isStringSelectMenu: () => true,
+    isButton: () => false,
+    customId: RAID_BOARD_MENU_ID,
+  });
+
+  assert.equal(picks, 1);
+  assert.equal(typeof commandModule.handleRaidBoardSelect, "function");
 });
 
 test("roster picker selects route to the roster component handlers", async () => {
