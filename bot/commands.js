@@ -37,7 +37,6 @@ const {
   announcementTypeKeys,
   announcementTypeEntry,
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled,
   announcementOverridableTypeKeys,
 } = require("./utils/raid/schedule/announcements");
 const {
@@ -605,7 +604,6 @@ function applyLocalSyncPreviewJob(jobId, discordId, options = {}) {
 // schedulers and /raid-announce and /raid-channel all read it.
 const getAnnouncementsConfig = createAnnouncementsConfigReader({
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled,
 });
 
 const {
@@ -699,7 +697,6 @@ const {
   buildAnnouncementWhenItFiresText,
 } = createSchedulingHelpers({
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled,
   resolveWeeklyResetStarted: () => getWeeklyResetSchedulerStartedAtMs(),
   resolveWeeklyResetTickMs: () => WEEKLY_RESET_TICK_MS,
   resolveAutoCleanupStarted: () => getAutoCleanupSchedulerStartedAtMs(),

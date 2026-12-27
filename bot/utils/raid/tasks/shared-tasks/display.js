@@ -21,21 +21,16 @@ function formatSharedResetLabel(reset, lang) {
  * @param {object} task - Shared task.
  * @param {Date} [now=new Date()] - Clock for the reset cycle.
  * @param {string} [lang] - Viewer language.
- * @returns {object} Name, emoji, completed flag, status texts and schedule state.
+ * @returns {{name: string, emoji: string, completed: boolean, status: string}}
  */
 function getSharedTaskDisplay(task, now = new Date(), lang) {
   const preset = getSharedTaskPreset(task?.preset);
   const name = String(task?.name || preset.defaultName).trim();
-  const label = formatSharedResetLabel(task?.reset, lang);
   return {
     name,
     emoji: preset.emoji,
     completed: isTaskDone(task, now),
-    status: label,
-    optionStatus: label,
-    scheduleText: label,
-    active: true,
-    key: null,
+    status: formatSharedResetLabel(task?.reset, lang),
   };
 }
 

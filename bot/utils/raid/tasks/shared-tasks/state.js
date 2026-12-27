@@ -22,9 +22,7 @@ function ensureSharedTasks(account) {
  * @returns {boolean}
  */
 function isRetiredSharedTask(task) {
-  if (!task || typeof task !== "object") return false;
-  if (task.reset === "scheduled") return true;
-  return Boolean(task.preset && !SHARED_TASK_PRESETS[task.preset]);
+  return Boolean(task && typeof task === "object" && task.preset && !SHARED_TASK_PRESETS[task.preset]);
 }
 
 function countSharedTasksByReset(sharedTasks, reset, nowMs = Date.now()) {

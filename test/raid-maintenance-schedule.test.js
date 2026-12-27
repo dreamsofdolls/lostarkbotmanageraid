@@ -6,7 +6,6 @@ const {
   announcementOverridableTypeKeys,
   announcementTypeEntry,
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled,
 } = require("../bot/utils/raid/schedule/announcements");
 const {
   MAINTENANCE_TIME_ZONE,
@@ -25,7 +24,6 @@ const { createSchedulingHelpers } = require("../bot/utils/raid/schedule/scheduli
 const noopNull = () => null;
 const { nextAnnouncementEligibleBoundaryMs } = createSchedulingHelpers({
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled,
   resolveWeeklyResetStarted: noopNull,
   resolveWeeklyResetTickMs: noopNull,
   resolveAutoCleanupStarted: noopNull,

@@ -154,20 +154,6 @@ function announcementSubdocKeys() {
 }
 
 /**
- * Resolve the legacy/missing-field default for one announcement subdoc.
- * Most historical types are on by default; high-volume opt-in types can
- * declare `defaultEnabled: false` in the registry without introducing a
- * second hard-coded defaults table.
- * @param {string} subdocKey
- * @returns {boolean}
- */
-function announcementSubdocDefaultEnabled(subdocKey) {
-  const entry = Object.values(ANNOUNCEMENT_REGISTRY)
-    .find((candidate) => candidate.subdocKey === subdocKey);
-  return entry?.defaultEnabled !== false;
-}
-
-/**
  * Type keys whose destination admins can redirect via /raid-announce
  * set-channel. Channel-bound types (greeting, cleanup, whisper-ack) are
  * excluded because their message text refers to the monitor channel.
@@ -183,6 +169,5 @@ module.exports = {
   announcementTypeKeys,
   announcementTypeEntry,
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled,
   announcementOverridableTypeKeys,
 };

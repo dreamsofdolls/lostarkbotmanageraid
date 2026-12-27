@@ -108,7 +108,6 @@ function buildSharedTaskRecord(request, now, deps) {
     reset: request.reset,
     completed: false,
     completedAt: null,
-    completedForKey: "",
     lastResetAt: cycleStartForReset(request.reset, deps),
     createdAt: now,
     expiresAt: request.expiresAt,

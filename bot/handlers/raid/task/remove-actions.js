@@ -3,7 +3,7 @@
 const { tPick: t } = require("../../../services/i18n");
 const { createTaskMutationHandler } = require("./write-handler");
 const { findCharacterInUser, findAccountInUser, ensureSideTasks } = require("../../../utils/raid/tasks/side-tasks");
-const { ensureSharedTasks, isRetiredSharedTask } = require("../../../utils/raid/tasks/shared-tasks");
+const { ensureSharedTasks } = require("../../../utils/raid/tasks/shared-tasks");
 const {
   NoticeKind,
   buildRosterNotFoundNotice,
@@ -46,9 +46,7 @@ function createTaskRemoveHandler(deps, { shared = false } = {}) {
         ? target.accountName
         : formatCharacterLabel(getCharacterName(target), getCharacterClass(target));
       const tasks = shared ? ensureSharedTasks(target) : ensureSideTasks(target);
-      const index = tasks.findIndex(
-        task => task?.taskId === request.taskId && (!shared || !isRetiredSharedTask(task))
-      );
+      const index = tasks.findIndex(task => task?.taskId === request.taskId);
       if (index === -1) {
         result.outcome = "task-not-found";
         return false;

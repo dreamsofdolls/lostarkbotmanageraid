@@ -68,7 +68,7 @@ function createSharedTaskAutocompleteHandlers({
       .map((task) => {
         const display = getSharedTaskDisplay(task, now, lang);
         return truncateChoice(
-          `${display.emoji} ${display.name} \u00b7 ${display.optionStatus || display.status}`,
+          `${display.emoji} ${display.name} \u00b7 ${display.status}`,
           task.taskId,
         );
       });

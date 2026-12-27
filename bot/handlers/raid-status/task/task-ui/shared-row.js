@@ -23,7 +23,7 @@ function createSharedTaskToggleRow({
       const icon = display.completed ? UI.icons.done : UI.icons.pending;
       return {
         label: truncateText(
-          `${icon} ${display.name} \u00B7 ${display.optionStatus || display.status}`,
+          `${icon} ${display.name} \u00B7 ${display.status}`,
           100
         ),
         value: `shared::${task.taskId}`.slice(0, 100),

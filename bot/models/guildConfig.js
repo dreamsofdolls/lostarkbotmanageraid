@@ -1,11 +1,8 @@
 const mongoose = require("mongoose");
 
-function createAnnouncementSetting({
-  channelOverridable = false,
-  enabledByDefault = true,
-} = {}) {
+function createAnnouncementSetting({ channelOverridable = false } = {}) {
   const fields = {
-    enabled: { type: Boolean, default: enabledByDefault },
+    enabled: { type: Boolean, default: true },
   };
   if (channelOverridable) {
     fields.channelId = { type: String, default: null };
@@ -90,9 +87,7 @@ const guildConfigSchema = new mongoose.Schema(
     //   - channelId: override destination (null = fallback to raidChannelId).
     //       Only subdocs with a channelId field accept overrides; channel-bound
     //       types omit it and always fire into the raid monitor channel.
-    // Low-frequency historical types default enabled=true / channelId=null.
-    // High-frequency reminders may opt out in the registry/schema so legacy
-    // guilds are not surprised by a noisy migration.
+    // All announcement types default enabled=true / channelId=null.
     announcements: {
       type: new mongoose.Schema(
         {

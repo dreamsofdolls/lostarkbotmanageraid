@@ -6,7 +6,6 @@ const {
   announcementTypeEntry,
   announcementTypeKeys,
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled,
 } = require("../bot/utils/raid/schedule/announcements");
 const { buildCleanupNoticePreview } = require("../bot/utils/raid/schedule/cleanup-notices");
 const { buildMaintenancePreview } = require("../bot/utils/raid/schedule/maintenance");
@@ -24,7 +23,6 @@ const { AUTO_MANAGE_DAILY_TICK_MS } = createAutoManageDailySchedulerService({});
 const noopNull = () => null;
 const __test = createSchedulingHelpers({
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled,
   resolveWeeklyResetStarted: noopNull,
   // Mirrors WEEKLY_RESET_TICK_MS (30 min) without loading the mongoose-backed scheduler module.
   resolveWeeklyResetTickMs: () => 30 * 60 * 1000,

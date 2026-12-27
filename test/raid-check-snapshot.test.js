@@ -23,7 +23,6 @@ const {
 const { createSchedulingHelpers } = require("../bot/utils/raid/schedule/scheduling");
 const {
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled,
 } = require("../bot/utils/raid/schedule/announcements");
 const {
   isManagerId,
@@ -53,7 +52,6 @@ const { lookupArray } = require("../bot/utils/raid/schedule/locale-arrays");
 const noopNull = () => null;
 const { nextAnnouncementEligibleBoundaryMs } = createSchedulingHelpers({
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled,
   resolveWeeklyResetStarted: noopNull,
   resolveWeeklyResetTickMs: noopNull,
   resolveAutoCleanupStarted: noopNull,

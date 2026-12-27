@@ -20,12 +20,11 @@ const { normalizeLanguage, t } = require("../../../services/i18n");
 
 /**
  * Build the reader that normalizes a guild's `announcements` subdoc.
- * @param {{announcementSubdocKeys: function, announcementSubdocDefaultEnabled?: function}} deps
+ * @param {{announcementSubdocKeys: function}} deps
  * @returns {function(object): object} getAnnouncementsConfig
  */
 function createAnnouncementsConfigReader({
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled = () => true,
 }) {
   /**
    * Load (or lazily initialize) the `announcements` subdoc for a guild.
@@ -40,9 +39,7 @@ function createAnnouncementsConfigReader({
     for (const subdocKey of announcementSubdocKeys()) {
       const sub = raw[subdocKey] || {};
       normalized[subdocKey] = {
-        enabled: typeof sub.enabled === "boolean"
-          ? sub.enabled
-          : announcementSubdocDefaultEnabled(subdocKey),
+        enabled: typeof sub.enabled === "boolean" ? sub.enabled : true,
         channelId: sub.channelId || null,
       };
     }
@@ -86,7 +83,6 @@ const NEXT_CHECK_NOTICES = Object.freeze([
 function createSchedulingHelpers({
   // Pure dep - just the registry-key list
   announcementSubdocKeys,
-  announcementSubdocDefaultEnabled = () => true,
   // Resolvers for timestamps + interval values. Getters, because a
   // scheduler's start time is only known once it has started.
   resolveWeeklyResetStarted,
@@ -102,7 +98,6 @@ function createSchedulingHelpers({
 
   const getAnnouncementsConfig = createAnnouncementsConfigReader({
     announcementSubdocKeys,
-    announcementSubdocDefaultEnabled,
   });
 
   /**
