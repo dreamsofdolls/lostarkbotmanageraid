@@ -2,7 +2,7 @@
  * emoji-bootstrap.js
  *
  * Bot-startup bootstrap that mirrors PNG files in an assets folder onto
- * the bot's Discord application emoji slots. Used for three distinct
+ * the bot's Discord application emoji slots. Used for four distinct
  * concerns through the same extensible structure:
  *   - **Class icons** (`assets/class-icons/`) -> class display names in
  *     `CLASS_EMOJI_MAP` -> rendered before character names in
@@ -13,6 +13,9 @@
  *   - **Raid log icons** (`assets/raid-log-icons/`) -> score bar segments,
  *     coloured scores, support buffs, class branches and difficulty tags
  *     in `RAID_LOG_EMOJI_MAP` -> used by /raid-log.
+ *   - **Help icons** (`assets/help-icons/`) -> icon names in
+ *     `HELP_ICON_EMOJI_MAP` -> used by the raid channel board and
+ *     /raid-help.
  *
  * **Content-addressed naming.** Each emoji is uploaded with the name
  * `{fileBaseName}_{md5short}` where md5short is the first 6 chars of
@@ -49,6 +52,7 @@ const crypto = require("crypto");
 
 const { CLASS_NAMES, CLASS_EMOJI_MAP } = require("../../models/Class");
 const { ARTIST_EMOJI_MAP } = require("../../models/ArtistEmoji");
+const { HELP_ICON_EMOJI_MAP, isHelpIcon } = require("../../models/HelpIcon");
 const { RAID_LOG_EMOJI_MAP, isRaidLogIcon } = require("../../models/RaidLogEmoji");
 const { sleep: delay } = require("../../utils/async/sleep");
 
@@ -56,6 +60,7 @@ const ROOT_ASSETS_DIR = path.resolve(__dirname, "..", "..", "..", "assets");
 const CLASS_ICONS_DIR = path.join(ROOT_ASSETS_DIR, "class-icons");
 const ARTIST_ICONS_DIR = path.join(ROOT_ASSETS_DIR, "artist-icons");
 const RAID_LOG_ICONS_DIR = path.join(ROOT_ASSETS_DIR, "raid-log-icons");
+const HELP_ICONS_DIR = path.join(ROOT_ASSETS_DIR, "help-icons");
 
 // Class IDs that share art with another class - upload ONE emoji and
 // point both display names at the same emoji ID. Saves application
@@ -491,12 +496,26 @@ function bootstrapRaidLogEmoji(client) {
   });
 }
 
+/**
+ * Bootstrap the icons of the raid channel board and /raid-help
+ * (`assets/help-icons/` -> `HELP_ICON_EMOJI_MAP`, keyed by file name).
+ */
+function bootstrapHelpEmoji(client) {
+  return bootstrapEmojiFolder(client, {
+    namespace: "help-emoji",
+    iconsDir: HELP_ICONS_DIR,
+    emojiMap: HELP_ICON_EMOJI_MAP,
+    resolveDisplayKey: (fileBase) => (isHelpIcon(fileBase) ? fileBase : null),
+  });
+}
+
 function getEmojiAssetDirs() {
   return {
     rootAssetsDir: ROOT_ASSETS_DIR,
     classIconsDir: CLASS_ICONS_DIR,
     artistIconsDir: ARTIST_ICONS_DIR,
     raidLogIconsDir: RAID_LOG_ICONS_DIR,
+    helpIconsDir: HELP_ICONS_DIR,
   };
 }
 
@@ -504,6 +523,7 @@ module.exports = {
   bootstrapClassEmoji,
   bootstrapArtistEmoji,
   bootstrapRaidLogEmoji,
+  bootstrapHelpEmoji,
   bootstrapEmojiFolder,
   getEmojiAssetDirs,
 };

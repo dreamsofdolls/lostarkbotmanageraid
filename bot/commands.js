@@ -711,13 +711,8 @@ const {
 const {
   handleRaidHelpCommand,
   handleRaidHelpSelect,
-} = createRaidHelpCommand({
-  EmbedBuilder,
-  StringSelectMenuBuilder,
-  ActionRowBuilder,
-  MessageFlags,
-  UI,
-});
+  handleRaidBoardSelect,
+} = createRaidHelpCommand();
 
 const { handleRaidShareCommand } = createRaidShareCommand({
   EmbedBuilder,
@@ -889,6 +884,7 @@ module.exports = {
   handleRaidManagementCommand,
   handleRaidLogComponent,
   handleRaidHelpSelect,
+  handleRaidBoardSelect,
   handleRaidLanguageSelect,
   handleRaidSetAutocomplete,
   handleRemoveRosterAutocomplete,

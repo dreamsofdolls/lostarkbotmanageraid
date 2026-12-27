@@ -22,9 +22,9 @@ test("plain string keys pass straight through to t()", () => {
 });
 
 test("bare arrays are multi-line blocks, never variant pools", () => {
-  // welcome.description is a paragraph block consumed via joinIfArray.
-  const viaT = t("welcome.description", "vi");
-  const viaPick = tPick("welcome.description", "vi");
+  // welcome.examples is a block of lines.
+  const viaT = t("welcome.examples", "vi");
+  const viaPick = tPick("welcome.examples", "vi");
   assert.ok(Array.isArray(viaT), "fixture should be a bare array");
   assert.deepEqual(viaPick, viaT, "tPick must not collapse a block to one line");
 });

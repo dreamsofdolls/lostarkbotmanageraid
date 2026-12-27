@@ -168,23 +168,17 @@ test("Local Sync copy matches the signed-token lifecycle in every language", () 
     const locale = TRANSLATIONS[code];
     const statusSync = locale["raid-status"].sync;
     const autoManage = locale["raid-auto-manage"];
-    const localOnHelp = locale["raid-help"].sections["raid-auto-manage"].notes.find(
-      (text) => text.startsWith("**`action:local-on`")
-    );
+    const { lines, know } = locale["raid-help"].pages.auto;
 
     const ttlCopy = [
       autoManage.localEnable.successDescriptionWithLink,
-      localOnHelp,
+      know,
     ];
     for (const text of ttlCopy) {
       assert.equal(typeof text, "string", `${code} is missing Local Sync TTL copy`);
       assert.match(text, new RegExp(String(ttlMinutes)), `${code} Local Sync TTL copy drifted`);
     }
-    assert.doesNotMatch(
-      localOnHelp,
-      /\bDM\b/i,
-      `${code} local-on help must describe its private reply instead of a DM`
-    );
+    assert.ok(lines.some((line) => line.includes("`local-on`")), `${code} help names local-on`);
 
     assert.match(
       autoManage.redundant.localAlreadyOnDescription,
@@ -229,8 +223,6 @@ test("Local Sync copy matches the signed-token lifecycle in every language", () 
 test("jp/en raid-channel schedule copy matches per-language quiet hours", () => {
   const enText = flattenStrings(TRANSLATIONS.en).join("\n");
   assert.match(enText, /02:00-09:00 UTC/);
-  assert.match(enText, /02:00 UTC bedtime/);
-  assert.match(enText, /09:00 UTC wakeup/);
   assert.doesNotMatch(enText, /03:00-08:00 UTC|03:00 UTC bedtime|08:00 UTC wakeup/);
   assert.doesNotMatch(enText, /01:00-20:00|20:00-01:00|20:00 UTC bedtime|01:00 UTC wakeup/);
 

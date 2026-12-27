@@ -41,7 +41,7 @@ const {
 const User = require("./bot/models/user");
 const GuildConfig = require("./bot/models/guildConfig");
 const { startWeeklyResetJob } = require("./bot/services/raid/schedulers/weekly-reset");
-const { bootstrapClassEmoji, bootstrapArtistEmoji, bootstrapRaidLogEmoji } = require("./bot/services/discord/emoji-bootstrap");
+const { bootstrapClassEmoji, bootstrapArtistEmoji, bootstrapHelpEmoji, bootstrapRaidLogEmoji } = require("./bot/services/discord/emoji-bootstrap");
 const { registerSlashCommandsOnBoot } = require("./bot/app/slash-command-registration");
 const { startLocalSyncWebCompanion } = require("./bot/app/local-sync-web");
 const {
@@ -154,6 +154,10 @@ async function startBot() {
     // /raid-log icons; until they are uploaded a score shows its tier's dot.
     bootstrapRaidLogEmoji(readyClient).catch((err) =>
       console.warn("[bot] raid-log-emoji bootstrap rejected (non-fatal):", err?.message || err)
+    );
+    // Icons of the raid channel board and /raid-help; the text stands without them.
+    bootstrapHelpEmoji(readyClient).catch((err) =>
+      console.warn("[bot] help-emoji bootstrap rejected (non-fatal):", err?.message || err)
     );
     // Daily auto-cleanup scheduler for raid monitor channels. Runs always -
     // per-guild `autoCleanupEnabled` flag gates whether a given guild

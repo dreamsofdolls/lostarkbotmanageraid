@@ -5,7 +5,6 @@ const { EmbedBuilder } = require("discord.js");
 const { INLINE_SPACER, UI } = require("../bot/utils/raid/common/shared");
 const {
   createRaidChannelEmbedBuilders,
-  joinIfArray,
 } = require("../bot/services/raid/channel-monitor/channel-monitor-embeds");
 const { CLASS_EMOJI_MAP } = require("../bot/models/Class");
 const { getRaidRequirementMap } = require("../bot/domain/raid-catalog");
@@ -45,11 +44,6 @@ const soloQiaoli = () => character("Qiaoli", "Aeromancer", 1742, doneRaids("solo
 function builders() {
   return createRaidChannelEmbedBuilders({ EmbedBuilder, UI });
 }
-
-test("raid-channel embed helper joins locale arrays without touching strings", () => {
-  assert.equal(joinIfArray(["a", "b"]), "a\nb");
-  assert.equal(joinIfArray("already text"), "already text");
-});
 
 test("one receipt covers every raid of the post", (t) => {
   withClassIcons(t);
@@ -301,21 +295,6 @@ test("a written character the re-read no longer holds still counts but draws no 
 
   assert.equal(cardsOf(embed).length, 1);
   assert.match(embed.description, /\*\*2\*\* raid.*\*\*2\*\* character/);
-});
-
-test("raid-channel welcome embed renders the configured onboarding field set", () => {
-  const embed = builders().buildRaidChannelWelcomeEmbed("en").toJSON();
-
-  assert.equal(embed.color, UI.colors.neutral);
-  assert.ok(embed.title);
-  assert.ok(embed.description);
-  assert.equal(embed.fields.length, 10);
-  assert.ok(embed.fields.every((field) => typeof field.name === "string" && field.name.length > 0));
-  assert.ok(embed.fields.every((field) => typeof field.value === "string" && field.value.length > 0));
-  assert.doesNotMatch(
-    embed.fields.map((field) => `${field.name}\n${field.value}`).join("\n"),
-    /rosters wearing.*👑/i
-  );
 });
 
 test("a done post's rows use the mode the writer found for each character", () => {

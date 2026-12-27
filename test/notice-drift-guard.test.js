@@ -42,7 +42,6 @@ function findLines(pattern) {
 // itself. A simple notice anywhere else goes through buildNoticeEmbed.
 const RICH_CARD_FILES = new Set([
   "bot/handlers/local-sync/discord-console-ui.js",
-  "bot/handlers/meta/help.js",
   "bot/handlers/meta/language.js",
   "bot/handlers/meta/server.js",
   "bot/handlers/raid/announce/show.js",
@@ -62,6 +61,7 @@ const RICH_CARD_FILES = new Set([
   "bot/handlers/roster/gold-earner/render.js",
   "bot/handlers/roster/picker/render.js",
   "bot/services/auto-manage/reports/embeds.js",
+  "bot/services/help/pages.js",
   "bot/services/raid/channel-monitor/channel-monitor-embeds.js",
   "bot/utils/raid/common/notices.js",
 ]);

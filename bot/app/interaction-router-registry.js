@@ -12,6 +12,7 @@
 "use strict";
 
 const { createInteractionRouter } = require("../services/discord/interaction-router");
+const { RAID_BOARD_MENU_ID } = require("../services/raid/channel-monitor/channel-monitor-embeds");
 
 const RAID_COMMAND_NAMES = Object.freeze([
   "raid-add-roster",
@@ -77,6 +78,7 @@ function createRaidInteractionRouter({
       // is a different interaction type and needs its own entry.
       { prefix: "local-sync:roster:", handle: handlers.handleLocalSyncRosterSelect },
       { prefix: "raid-help:select:", handle: handlers.handleRaidHelpSelect },
+      { prefix: RAID_BOARD_MENU_ID, handle: handlers.handleRaidBoardSelect },
       { prefix: "raid-language:select", handle: handlers.handleRaidLanguageSelect },
       // The roster pickers' character dropdown; their Save/Cancel buttons
       // share the same handler through buttonRoutes below.

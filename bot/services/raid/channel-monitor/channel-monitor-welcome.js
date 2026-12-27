@@ -1,5 +1,6 @@
 "use strict";
 
+const { buildRaidChannelWelcomeComponents } = require("./channel-monitor-embeds");
 const { raidChannelGuard } = require("./channel-monitor-guard");
 
 async function firstResolved(resolvers) {
@@ -154,7 +155,7 @@ function createRaidChannelWelcomeService({
 
     let sent;
     try {
-      sent = await channel.send({ embeds: [embed] });
+      sent = await channel.send({ embeds: [embed], components: buildRaidChannelWelcomeComponents(guildLang) });
       outcome.posted = true;
       await sent.pin();
       outcome.pinned = true;

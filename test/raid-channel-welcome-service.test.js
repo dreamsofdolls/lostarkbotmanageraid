@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { deferred } = require("./helpers/deferred");
 
+const { buildRaidChannelWelcomeComponents } = require("../bot/services/raid/channel-monitor/channel-monitor-embeds");
 const {
   createRaidChannelWelcomeService,
 } = require("../bot/services/raid/channel-monitor/channel-monitor-welcome");
@@ -123,6 +124,17 @@ function createService({ GuildConfig, channelGuard = createRaidChannelGuard() })
     channelGuard,
   });
 }
+
+test("raid-channel welcome service sends the board with its menu in the server language", async () => {
+  const sent = createSentMessage("fresh");
+  const channel = createChannel({ pins: [], fetchById: new Map(), sent });
+
+  await createService({ GuildConfig: createGuildConfig({}) }).postRaidChannelWelcome(channel, "bot", "guild-1");
+
+  const [{ embeds, components }] = channel.sends;
+  assert.equal(embeds[0].lang, "en");
+  assert.deepEqual(components, buildRaidChannelWelcomeComponents("en"));
+});
 
 test("raid-channel welcome service deletes stale welcomes only after fresh pin is persisted", async () => {
   const trackedOld = createMessage("tracked-old", "vi welcome title");

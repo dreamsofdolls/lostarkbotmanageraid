@@ -51,8 +51,8 @@ Replies are private (ephemeral) unless a row says otherwise.
 | `/raid-log` | anyone | A character's public logs with scores and links to Bible ([Raid log lookup](#raid-log-lookup)) |
 | `/raid-share` | Raid Manager | `grant` / `revoke` / `list` sharing of all your rosters with another user |
 | `/raid-language` | anyone (self) | Your display language: 🇻🇳 Tiếng Việt (default) or 🇯🇵 日本語 (a cuter Artist voice) |
-| `/raid-help` | anyone | Drill-down help; `language:` overrides the language for one call (vi / en / jp) |
-| `/raid-channel` | admin | Register the monitor channel, toggle schedules, repin the welcome |
+| `/raid-help` | anyone | A short page for every command, picked from a menu; `language:` overrides the language for one call (vi / en / jp) |
+| `/raid-channel` | admin | Register the monitor channel, toggle schedules, repin the board (its menu opens help pages for the person who picks) |
 | `/raid-announce` | admin | List, enable, disable or redirect the 10 announcement types per guild |
 | `/raid-server` | bot owner | `list` the servers Artist is in, or `leave server:` one (see [Access](#access-and-sharing)) |
 

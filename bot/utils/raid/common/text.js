@@ -175,20 +175,14 @@ function splitEmbedFieldValue(value, limit = 1024) {
  * where possible; later fields repeat the name with a counter.
  * @param {string} name - field name
  * @param {string} value - field value, any length
- * @param {{limit?: number, inline?: boolean}} [options]
  * @returns {Array<{name: string, value: string, inline: boolean}>}
  */
-function buildChunkedFields(name, value, { limit = 1024, inline = false } = {}) {
-  return splitEmbedFieldValue(value, limit).map((chunk, index) => ({
+function buildChunkedFields(name, value) {
+  return splitEmbedFieldValue(value).map((chunk, index) => ({
     name: index === 0 ? name : `${name} (${index + 1})`,
     value: chunk,
-    inline,
+    inline: false,
   }));
-}
-
-function addChunkedEmbedField(embed, name, value, options) {
-  buildChunkedFields(name, value, options).forEach((field) => embed.addFields(field));
-  return embed;
 }
 
 function waitWithBudget(promise, budgetMs) {
@@ -265,7 +259,6 @@ module.exports = {
   truncateText,
   formatNextCooldownRemaining,
   buildChunkedFields,
-  addChunkedEmbedField,
   waitWithBudget,
   buildDiscordIdentityFields,
   INLINE_SPACER,

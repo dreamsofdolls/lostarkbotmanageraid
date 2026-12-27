@@ -3,8 +3,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
+const { HELP_ICON_EMOJI_MAP, getHelpIcon } = require("../bot/models/HelpIcon");
 const { RAID_LOG_EMOJI_MAP } = require("../bot/models/RaidLogEmoji");
 const {
+  bootstrapHelpEmoji,
   bootstrapRaidLogEmoji,
   bootstrapEmojiFolder,
   getEmojiAssetDirs,
@@ -54,6 +56,21 @@ test("generic emoji bootstrap uploads canonical art once and maps aliases to its
   assert.equal(result.aliasResolved, 1);
   assert.equal(result.total, 2);
   assert.equal(emojiMap.soulmaster, emojiMap.force_master);
+});
+
+test("the help bootstrap uploads every icon of its folder", async (t) => {
+  t.after(() => { for (const name of Object.keys(HELP_ICON_EMOJI_MAP)) delete HELP_ICON_EMOJI_MAP[name]; });
+  let nextId = 0;
+  const client = { application: { id: "app-1" }, rest: {
+    get: async () => [],
+    delete: async () => assert.fail("nothing to delete"),
+    post: async (_route, { body }) => ({ id: String(nextId += 1), name: body.name }),
+  } };
+
+  const result = await bootstrapHelpEmoji(client);
+
+  assert.deepEqual([result.uploaded, result.skipped], [fs.readdirSync(getEmojiAssetDirs().helpIconsDir).length, 0]);
+  assert.match(getHelpIcon("home"), /^<:help_home_[0-9a-f]{6}:\d+>$/);
 });
 
 test("the raid-log bootstrap reuses every uploaded icon and leaves the other emojis alone", async (t) => {

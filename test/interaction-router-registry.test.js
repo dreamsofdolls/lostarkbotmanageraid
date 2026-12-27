@@ -61,6 +61,7 @@ test("Local Sync confirmation buttons route globally outside raid-status collect
   const handlers = {
     handleRaidManagementCommand: noop,
     handleRaidHelpSelect: noop,
+    handleRaidBoardSelect: noop,
     handleRaidLanguageSelect: noop,
     handleRaidSetAutocomplete: noop,
     handleEditRosterAutocomplete: noop,

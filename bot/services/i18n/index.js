@@ -116,9 +116,9 @@ function t(key, lang = DEFAULT_LANGUAGE, vars = null) {
  * Resolve a key that MAY carry several phrasings, picking one at random.
  *
  * A pool is an object `{ variants: [...] }` - never a bare array. Bare arrays
- * already mean "multi-line block, join with \n" throughout these locales (42 of
- * the 43 array keys are consumed via joinIfArray), so treating any array as a
- * pool would silently render one random line out of a paragraph.
+ * already mean "multi-line block, join with \n" throughout these locales, so
+ * treating any array as a pool would silently render one random line out of a
+ * paragraph.
  *
  * Non-pool keys pass straight through to t(), so tPick is a safe drop-in and
  * pools can be introduced one call site at a time.

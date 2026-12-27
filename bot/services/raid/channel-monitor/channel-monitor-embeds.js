@@ -7,6 +7,9 @@
 "use strict";
 
 const { getArtistEmoji } = require("../../../models/ArtistEmoji");
+const { withHelpIcon } = require("../../../models/HelpIcon");
+const { customEmojiUrl } = require("../../../utils/discord/emoji");
+const { HELP_COLOR, buildPageMenu, pictureVars } = require("../../help/pages");
 const { t, tPick } = require("../../i18n");
 const {
   formatRaidStatusLine,
@@ -27,10 +30,8 @@ const { resolveResultRaidMeta } = require("./channel-monitor-parse-validation");
 const { classifyRaidChannelResult } = require("./channel-monitor-results");
 
 const RECEIPT_TEXT_LIMIT = 200;
-
-function joinIfArray(value) {
-  return Array.isArray(value) ? value.join("\n") : value;
-}
+const RAID_BOARD_MENU_ID = "raid-board:select";
+const BOARD_PAGES = ["post", "voice", "auto", "status", "task", "gold"];
 
 /** The post as typed, on one line and safe inside a code span. */
 function formatReceiptText(text) {
@@ -90,6 +91,21 @@ const RECEIPT_COPY = Object.freeze({
     nothingNew: "text-parser.raidUpdateNothingNew",
   }),
 });
+
+/**
+ * The "see more" menu of the raid channel board. handleRaidBoardSelect
+ * (handlers/meta/help.js) answers it.
+ * @param {string} lang
+ * @returns {import("discord.js").ActionRowBuilder[]}
+ */
+function buildRaidChannelWelcomeComponents(lang) {
+  return [buildPageMenu({
+    customId: RAID_BOARD_MENU_ID,
+    placeholder: t("welcome.more", lang),
+    pages: BOARD_PAGES,
+    lang,
+  })];
+}
 
 function createRaidChannelEmbedBuilders({ EmbedBuilder, UI }) {
   const RECEIPT_STYLE_RULES = Object.freeze([
@@ -246,24 +262,23 @@ function createRaidChannelEmbedBuilders({ EmbedBuilder, UI }) {
     return embed;
   }
 
+  /**
+   * The board pinned in the raid channel.
+   * @param {string} lang
+   * @returns {EmbedBuilder}
+   */
   function buildRaidChannelWelcomeEmbed(lang) {
+    const text = (key) => t(`welcome.${key}`, lang, pictureVars());
     return new EmbedBuilder()
-      .setColor(UI.colors.neutral)
-      .setTitle(t("welcome.title", lang, { icon: getArtistEmoji("shy") }).trim())
-      .setDescription(joinIfArray(t("welcome.description", lang)))
+      .setColor(HELP_COLOR)
+      .setTitle(withHelpIcon("post", text("title")))
+      .setThumbnail(customEmojiUrl(getArtistEmoji("neutral")))
+      .setDescription(["```", text("template"), "```", ...text("examples")].join("\n"))
       .addFields(
-        { name: t("welcome.onboardingName", lang), value: joinIfArray(t("welcome.onboardingValue", lang)) },
-        { name: t("welcome.examplesName", lang), value: joinIfArray(t("welcome.examplesValue", lang)) },
-        { name: t("welcome.aliasesName", lang), value: joinIfArray(t("welcome.aliasesValue", lang)) },
-        { name: t("welcome.notesName", lang), value: joinIfArray(t("welcome.notesValue", lang)) },
-        { name: t("welcome.voiceName", lang), value: joinIfArray(t("welcome.voiceValue", lang)) },
-        { name: t("welcome.maintenanceName", lang), value: joinIfArray(t("welcome.maintenanceValue", lang)) },
-        { name: t("welcome.autoManageName", lang), value: joinIfArray(t("welcome.autoManageValue", lang)) },
-        { name: t("welcome.sideTasksName", lang), value: joinIfArray(t("welcome.sideTasksValue", lang)) },
-        { name: t("welcome.goldName", lang), value: joinIfArray(t("welcome.goldValue", lang)) },
-        { name: t("welcome.iconName", lang), value: joinIfArray(t("welcome.iconValue", lang)) },
+        { name: withHelpIcon("tag", text("aliasesName")), value: text("aliases").join("\n") },
+        { name: withHelpIcon("start", text("startName")), value: text("start").join("\n") },
       )
-      .setFooter({ text: t("welcome.footer", lang) });
+      .setFooter({ text: text("footer") });
   }
 
   return {
@@ -273,6 +288,7 @@ function createRaidChannelEmbedBuilders({ EmbedBuilder, UI }) {
 }
 
 module.exports = {
+  RAID_BOARD_MENU_ID,
+  buildRaidChannelWelcomeComponents,
   createRaidChannelEmbedBuilders,
-  joinIfArray,
 };

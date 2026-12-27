@@ -1,87 +1,72 @@
-// Regression: welcome embed must not exceed Discord's 1024-char-per-field
-// cap. Live deploy on 2026-04-27 hit `s.string().lengthLessThanOrEqual()`
-// at addFields() because the maintenance bullet pushed the
-// "📣 Artist sẽ tự nói" field over 1024 chars. After the per-guild i18n
-// migration the welcome strings live in the locale tree, so the test now
-// reads from each locale and validates every locale stays under cap.
+"use strict";
+
+process.env.RAID_MANAGER_ID = "test-manager";
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { EmbedBuilder } = require("discord.js");
+const { ARTIST_EMOJI_MAP } = require("../bot/models/ArtistEmoji");
+const { RAID_LOG_EMOJI_MAP } = require("../bot/models/RaidLogEmoji");
+const {
+  RAID_BOARD_MENU_ID,
+  buildRaidChannelWelcomeComponents,
+  createRaidChannelEmbedBuilders,
+} = require("../bot/services/raid/channel-monitor/channel-monitor-embeds");
+const { parseRaidMessage } = require("../bot/services/raid/channel-monitor/channel-monitor-parser");
+const { UI } = require("../bot/utils/raid/common/shared");
 
-const { TRANSLATIONS } = require("../bot/locales");
+// Chosen, not measured: what fits one look on a phone. The rest is in the menu.
+const BOARD_LIMIT = 700;
+const { buildRaidChannelWelcomeEmbed } = createRaidChannelEmbedBuilders({ EmbedBuilder, UI });
+const board = (lang) => buildRaidChannelWelcomeEmbed(lang).toJSON();
+const textOf = ({ title, description, footer, fields }) => [title, description, footer.text, ...fields.flatMap(({ name, value }) => [name, value])].join("");
 
-function extractWelcomeFieldLengths(localeTree) {
-  // Mirror buildRaidChannelWelcomeEmbed's field order. Each entry is a
-  // (nameKey, valueKey) pair in the welcome.* namespace; values may be a
-  // string OR a string[] which the consumer joins with "\n".
-  const fieldKeys = [
-    ["onboardingName", "onboardingValue"],
-    ["examplesName", "examplesValue"],
-    ["aliasesName", "aliasesValue"],
-    ["notesName", "notesValue"],
-    ["voiceName", "voiceValue"],
-    ["maintenanceName", "maintenanceValue"],
-    ["autoManageName", "autoManageValue"],
-    ["sideTasksName", "sideTasksValue"],
-    ["goldName", "goldValue"],
-    ["iconName", "iconValue"],
-  ];
-  const welcome = localeTree.welcome || {};
-  const out = [];
-  for (const [nameKey, valueKey] of fieldKeys) {
-    const nameRaw = welcome[nameKey];
-    const valueRaw = welcome[valueKey];
-    if (typeof nameRaw !== "string") continue;
-    const value = Array.isArray(valueRaw) ? valueRaw.join("\n") : valueRaw;
-    if (typeof value !== "string") continue;
-    out.push({ name: nameRaw, length: value.length });
+// The title of the board is how the bot finds a board it no longer tracks
+// (channel-monitor-welcome.js), so it changes on purpose only.
+const TITLES = {
+  vi: "Clear xong thì báo tớ ở đây nha~",
+  en: "Cleared a raid? Tell Artist here~",
+  jp: "クリアしたら、こちらで教えてくださいませ～♪",
+};
+
+for (const [lang, title] of Object.entries(TITLES)) {
+  test(`raid channel board (${lang}): short, under its known title, with no gap in the text`, () => {
+    const embed = board(lang);
+    assert.equal(embed.title, title);
+    assert.ok(textOf(embed).length <= BOARD_LIMIT, `${textOf(embed).length} characters`);
+    assert.doesNotMatch(textOf(embed), /\{\w+\}|welcome\./);
+  });
+
+  test(`raid channel board (${lang}): the bot reads every example and every short name on it`, () => {
+    const examples = [...board(lang).description.matchAll(/^`([^`]+)`$/gm)].map(([, text]) => text);
+    const parsed = examples.map((text) => parseRaidMessage(text));
+    assert.equal(parsed.length, 4);
+    assert.deepEqual(parsed.filter((result) => !result || result.error), []);
+
+    const [raids, ...modes] = board(lang).fields[0].value.split("\n");
+    for (const [, alias] of raids.matchAll(/`([^`]+)`/g)) assert.ok(parseRaidMessage(`${alias} hard Someone`), alias);
+    for (const [, alias] of modes.join(" ").matchAll(/`([^`]+)`/g)) assert.ok(parseRaidMessage(`act4 ${alias} Someone`), alias);
+  });
+}
+
+test("raid channel board: its menu opens help pages in the language of the board", () => {
+  const [menu] = buildRaidChannelWelcomeComponents("jp")[0].toJSON().components;
+  assert.equal(menu.custom_id, RAID_BOARD_MENU_ID);
+  assert.equal(menu.placeholder, "もっと見る...");
+  assert.deepEqual(menu.options.map(({ value }) => value), ["post", "voice", "auto", "status", "task", "gold"]);
+});
+
+test("raid channel board: Artist's face and the difficulty tags stay within Discord's limits once uploaded", (t) => {
+  t.after(() => {
+    ARTIST_EMOJI_MAP.neutral = "";
+    for (const name of Object.keys(RAID_LOG_EMOJI_MAP)) delete RAID_LOG_EMOJI_MAP[name];
+  });
+  ARTIST_EMOJI_MAP.neutral = "<:neutral_a1b2c3:123456789012345678>";
+  for (const mode of ["solo", "normal", "hard", "nightmare"]) {
+    for (const piece of [1, 2, 3]) RAID_LOG_EMOJI_MAP[`tag_${mode}${piece}`] = `<:tag_${mode}${piece}_a1b2c3:1234567890123456789>`;
   }
-  return out;
-}
-
-for (const localeCode of Object.keys(TRANSLATIONS)) {
-  test(`REGRESSION: welcome embed (${localeCode}): every field value <= 1024 chars (Discord cap)`, () => {
-    const fields = extractWelcomeFieldLengths(TRANSLATIONS[localeCode]);
-    assert.ok(fields.length > 0, `expected to extract at least one field for ${localeCode}`);
-    for (const f of fields) {
-      assert.ok(
-        f.length <= 1024,
-        `[${localeCode}] field "${f.name}" is ${f.length} chars (cap 1024). Split into multiple fields if it grows past the limit.`
-      );
-    }
-  });
-
-  test(`welcome embed (${localeCode}): total field-value length leaves headroom under 6000-char embed cap`, () => {
-    const fields = extractWelcomeFieldLengths(TRANSLATIONS[localeCode]);
-    const totalValueChars = fields.reduce((sum, f) => sum + f.length, 0);
-    const totalNameChars = fields.reduce((sum, f) => sum + f.name.length, 0);
-    // Discord's hard cap is 6000 across title + description + every field
-    // name/value combined. Title/description add ~400 chars. Stay under 5500
-    // total to keep room for the icon emoji prefixes that resolve at runtime.
-    assert.ok(
-      totalValueChars + totalNameChars < 5500,
-      `[${localeCode}] welcome embed total ${totalValueChars + totalNameChars} chars - approaching Discord 6000 cap`
-    );
-  });
-
-  test(`welcome embed (${localeCode}): documents raid-channel reset aliases`, () => {
-    const examples = TRANSLATIONS[localeCode]?.welcome?.examplesValue;
-    const aliases = TRANSLATIONS[localeCode]?.welcome?.aliasesValue;
-    assert.match(Array.isArray(examples) ? examples.join("\n") : String(examples || ""), /act4 reset/i);
-    assert.match(Array.isArray(aliases) ? aliases.join("\n") : String(aliases || ""), /`reset`.*`rs`/i);
-  });
-
-  test(`welcome embed (${localeCode}): documents supported Solo text syntax`, () => {
-    const examples = TRANSLATIONS[localeCode]?.welcome?.examplesValue;
-    const aliases = TRANSLATIONS[localeCode]?.welcome?.aliasesValue;
-    assert.match(Array.isArray(examples) ? examples.join("\n") : String(examples || ""), /act4 solo/i);
-    assert.match(Array.isArray(aliases) ? aliases.join("\n") : String(aliases || ""), /solo/i);
-  });
-
-  test(`welcome embed (${localeCode}): documents multi-raid text and Final alias`, () => {
-    const examples = TRANSLATIONS[localeCode]?.welcome?.examplesValue;
-    const aliases = TRANSLATIONS[localeCode]?.welcome?.aliasesValue;
-    assert.match(Array.isArray(examples) ? examples.join("\n") : String(examples || ""), /act4.*final/i);
-    assert.match(Array.isArray(aliases) ? aliases.join("\n") : String(aliases || ""), /`final`/i);
-  });
-}
+  const embed = board("en");
+  assert.equal(embed.thumbnail.url, "https://cdn.discordapp.com/emojis/123456789012345678.png");
+  assert.match(embed.description, /-# (<:em:\d+>){2} Serca/);
+  assert.ok(embed.fields.every(({ value }) => value.length <= 1024));
+});
