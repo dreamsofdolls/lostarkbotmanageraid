@@ -2319,25 +2319,6 @@ module.exports = {
           "**Xem nhanh 1 lần**: gọi `/raid-help language:en` (hoặc `vi` / `jp`) để đọc hướng dẫn bằng ngôn ngữ khác mà không đổi cài đặt đang lưu.",
         ],
       },
-      "raid-bg": {
-        label: "/raid-bg",
-        short: "Đặt, xem và chỉnh ảnh nền cho thẻ /raid-status",
-        example: "/raid-bg set image:<file>",
-        notes: [
-          "Gửi 1 đến 4 ảnh mỗi lần gọi lệnh, tớ lưu vào bộ sưu tập tối đa 6 ảnh nền, gắn cho từng roster rồi hiện kèm trên thẻ `/raid-status` của cậu. Ai chưa đặt ảnh vẫn xem thẻ chữ bình thường.",
-          "",
-          "**set image:<file> [image_2] [image_3] [image_4] [mode] [action]**: gửi tối đa 4 ảnh một lần (`action:overwrite` để thay cả bộ mới, `action:extend` để thêm vào bộ cũ cho tới đủ 6 ảnh). Mỗi ảnh tối đa 8 MB, kích thước tối thiểu 800x600 và dưới khoảng 25 triệu điểm ảnh, định dạng PNG / JPG / WEBP / SVG (SVG không chứa hiệu ứng hay ảnh nhúng). Cậu chọn chia đều hoặc random theo roster; kể cả roster được người khác chia sẻ vẫn dùng bộ ảnh nền của chính cậu.",
-          "**view**: mở trình xem ảnh nền: xem từng ảnh cỡ lớn, xem đang gắn với roster nào, chuyển ảnh bằng dropdown hoặc nút ◀/▶.",
-          "**edit [image:<file>]**: gửi kèm ảnh mới để thay đúng ảnh đang chọn; bỏ trống `image` nếu cậu muốn xoá một ảnh hoặc xoá cả bộ.",
-          "",
-          "**Gọn nhẹ, không cần kênh phụ**: ảnh được lưu thẳng trong bot nên admin không cần dựng kênh chứa ảnh hay copy link. Ảnh khổ dọc hay tỉ lệ lạ đều được tớ tự cân vào khung 16:9 (1600x900) với phần nền mờ khớp tông để hiện trọn vẹn trên Discord mà không bị cắt mất nhân vật.",
-        ],
-        optionDescriptions: {
-          "set image:<file> image_2:<file> image_3:<file> image_4:<file> mode:<even|random> action:<overwrite|extend>": "Gửi 1-4 ảnh; `mode:even` / `random` để chia cho các roster; `overwrite` thay cả bộ, `extend` thêm tới tối đa 6 ảnh",
-          view: "Xem từng ảnh nền và danh sách roster đang gắn",
-          "edit image:<file>": "Thay ảnh đang chọn bằng ảnh gửi kèm; bỏ trống `image` để xoá ảnh",
-        },
-      },
     },
   },
   // Per-guild language config exposed via /raid-channel config action:set-language.
@@ -2776,83 +2757,5 @@ module.exports = {
         "Một phút thôi đó! Thoát game gấp đi các cậu~ Artist với server cùng đi nghỉ giờ này, biển báo này 5 phút nữa cũng tự đi luôn. Hẹn gặp lại nha.",
       ],
     },
-  },
-  raidBg: {
-    errors: {
-      downloadFailed:
-        "Tớ tải ảnh từ Discord không xong (HTTP {status}).",
-      sizeTooBig:
-        "File nặng {sizeMb} MB, mà tớ chỉ nhận tối đa {maxMb} MB.",
-      formatUnsupported:
-        'Tớ chưa đọc được định dạng "{mime}"; tớ nhận PNG, JPG, WEBP và SVG.',
-      decodeFailed:
-        "Tớ mở file ra nhưng không giải mã được ảnh.",
-      tooSmall:
-        "Ảnh chỉ {width}x{height}, mà tớ cần tối thiểu {minW}x{minH} để raid card vẫn nét.",
-      tooLarge:
-        "Ảnh {width}x{height} to quá, tớ chỉ xử lý được khoảng {maxMp} triệu điểm ảnh.",
-      storageFailed:
-        "Tớ lưu ảnh vào database không xong.",
-    },
-    set: {
-      downloadFailedTitle: "Không tải được ảnh",
-      downloadFailedTip: "Upload lại sau một lúc nhé",
-      rejectTitle: "Ảnh chưa đạt yêu cầu",
-      rejectTip: "Sửa ảnh theo yêu cầu bên trên rồi upload lại nhé",
-      requirementsHeader: "📋 Ảnh cần có",
-      requirementsLines:
-        "• Kích thước: tối thiểu **{minW}x{minH}**, tối đa khoảng **{maxMp}** triệu điểm ảnh (tớ tự đưa về khung 1600x900)\n• Dung lượng upload: tối đa **{maxMb} MB**\n• Định dạng: PNG / JPG / WEBP / SVG (không chứa filter hay ảnh nhúng)",
-      saveFailedTitle: "Không lưu được ảnh",
-      saveFailedTip: "Thử lại sau một lúc; nếu vẫn lỗi thì báo admin",
-      successTitle: "✅ Background đã yên vị rồi nhé~",
-      successDescription:
-        "Lần kế tiếp cậu chạy `/raid-status`, Artist sẽ render raid card với ảnh này làm background cho cậu. Chờ xem nhé~ ✨",
-      tooManyImagesTitle: "Thư viện đầy rồi",
-      tooManyImagesDescription:
-        "Thư viện chứa tối đa **{max}** cảnh và đã có {existing}, nên ảnh mới sẽ vượt giới hạn.",
-      tooManyImagesTip: "Dọn bớt cảnh bằng /raid-bg edit rồi thử lại nhé",
-      imagesLabel: "🖼️ Ảnh",
-      imagesValue: "Lưu {count}/{max} ảnh · tổng {totalKb} KB",
-      modeLabel: "🔀 Cách chia",
-      mode: {
-        even: "Chia đều",
-        random: "Random lúc lưu",
-      },
-      assignmentLabel: "📌 Map roster",
-      dimsLabel: "📐 Kích thước",
-      footer: "/raid-bg view để xem lại · /raid-bg edit để thay/xoá cảnh",
-    },
-    browse: {
-      viewTitle: "🖼️ Thư viện nền · cảnh #{index}/{total}",
-      viewDesc: "Đang xem **{file}**",
-      replaceTitle: "✏️ Sửa thư viện · chọn cảnh để THAY",
-      replaceDesc: "Ảnh mới sẽ thay vào cảnh **{file}** cậu đang chọn.",
-      deleteTitle: "🗑️ Dọn thư viện · chọn cảnh để xoá",
-      deleteDesc: "Chọn 1 cảnh để xoá, hoặc xoá cả thư viện. Account đang gán sẽ tự dồn lại.",
-      dimsLabel: "📐 Kích thước",
-      modeLabel: "🔀 Chế độ",
-      assignedLabel: "📌 Đang gán cho",
-      assignedNone: "_chưa gán account nào_",
-      assignedMore: "+{count} roster nữa",
-      selectPlaceholder: "🗓 Chọn cảnh để xem…",
-    },
-    edit: {
-      replaceBtn: "🔁 Thay cảnh #{index} bằng ảnh vừa up",
-      deleteBtn: "🗑 Xoá cảnh #{index}",
-      deleteAllBtn: "🗑 Xoá hết",
-      replacedTitle: "Đã thay cảnh",
-      replacedDescription: "Tớ đã thay cảnh **#{index}** bằng ảnh mới.",
-      replacedTip: "Gõ /raid-bg view để xem lại thư viện",
-      clearedTitle: "Đã dọn thư viện",
-      clearedDescription:
-        "Tớ đã xoá hết cảnh, nên /raid-status quay về card chữ mặc định.",
-      clearedTip: "Muốn có background lại thì dùng /raid-bg set",
-    },
-    view: {
-      slotsLabel: "🖼️ Slot đã lưu",
-    },
-    noLibraryTitle: "Cậu chưa có background nào",
-    noLibraryDescription: "Tớ chưa thấy cảnh nào trong thư viện background của cậu.",
-    noLibraryTip: "Upload cảnh đầu tiên bằng /raid-bg set image:<file>",
   },
 };

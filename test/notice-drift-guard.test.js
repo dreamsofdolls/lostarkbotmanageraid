@@ -48,8 +48,6 @@ const RICH_CARD_FILES = new Set([
   "bot/handlers/raid/announce/show.js",
   "bot/handlers/raid/auction.js",
   "bot/handlers/raid/auto-manage/basic-actions.js",
-  "bot/handlers/raid/bg/library.js",
-  "bot/handlers/raid/bg/scene-browser.js",
   "bot/handlers/raid/channel/core-actions.js",
   "bot/handlers/raid/log/list-view.js",
   "bot/handlers/raid/log/picker.js",
@@ -97,10 +95,6 @@ function enclosingObject(lines, index) {
   return lines.slice(Math.max(start, 0), end + 1).join("\n");
 }
 
-// Rich-card builders called from files that also send simple notices; their
-// options carry a colour and footer of their own instead of a kind.
-const RICH_CARD_BUILDERS = /\bbuildRaidBgEmbed\(/;
-
 test("every notice options object outside the rich cards names a kind", () => {
   // A `title:` property is how a notice options object reads; without a
   // kind (or a spread that brings one) the card ships grey with no icon.
@@ -111,7 +105,6 @@ test("every notice options object outside the rich cards names a kind", () => {
       // set where the table is read.
       if (!/^\s*title:\s/.test(line) || /^\s*title:\s*["'][\w.-]+["'],?\s*$/.test(line)) return [];
       const object = enclosingObject(lines, index);
-      if (RICH_CARD_BUILDERS.test(object.split("\n")[0])) return [];
       return /\bkind\b|\.\.\./.test(object) ? [] : [`${file}:${index + 1}`];
     }));
   assert.deepEqual(missing, []);

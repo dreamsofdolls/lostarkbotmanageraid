@@ -13,8 +13,12 @@ const {
   __test: commandsTest,
 } = commandModule;
 
-test("interaction router allowlist includes /raid-bg", () => {
-  assert.ok(RAID_COMMAND_NAMES.includes("raid-bg"));
+test("/raid-bg is retired: not registered, routed or dispatched", () => {
+  const registeredCommandNames = commands.map((command) => command.toJSON().name);
+
+  assert.ok(!registeredCommandNames.includes("raid-bg"));
+  assert.ok(!RAID_COMMAND_NAMES.includes("raid-bg"));
+  assert.ok(!commandsTest.getRaidCommandDispatchNames().includes("raid-bg"));
 });
 
 test("/raid-schedule-preview is retired: not registered, routed or dispatched", () => {

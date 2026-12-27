@@ -24,7 +24,6 @@ const {
   createRaidServerCommandDefinition,
 } = require("./admin");
 const { createRaidTaskCommandDefinition } = require("./task");
-const { createRaidBgCommandDefinition } = require("./background");
 const { createRaidLogCommandDefinition } = require("./public-log");
 
 function createRaidCommandDefinitions({
@@ -49,7 +48,6 @@ function createRaidCommandDefinitions({
     createRaidTaskCommandDefinition(),
     createRaidShareCommandDefinition(),
     createRaidLanguageCommandDefinition(),
-    createRaidBgCommandDefinition(),
     createRaidAuctionCommandDefinition(),
     createRaidLogCommandDefinition(),
     createRaidServerCommandDefinition(),

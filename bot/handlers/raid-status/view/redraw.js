@@ -4,8 +4,7 @@
  * The one way to redraw the /raid-status message after it first renders.
  *
  * The card and the controls are built from the same moment of the session:
- * buildEmbedAndCanvas builds its embeds before it awaits the roster
- * background, so the controls are built right before it is called. A redraw
+ * the controls are built right before buildEmbedAndCanvas is called. A redraw
  * that a newer one started after it is dropped. Discord writes run one at
  * a time, retaining only the latest waiting payload. finish() writes the
  * expired card last, including when an earlier edit is already in flight.

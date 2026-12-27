@@ -22,7 +22,6 @@ async function ensureApplicationIndexes() {
     const LocalSyncPreview = require("./models/localSyncPreview");
     const PendingMessageDelete = require("./models/pendingMessageDelete");
     const RosterShare = require("./models/RosterShare");
-    const UserBackground = require("./models/userBackground");
     const {
       PublicSupportSeenEncounter,
       PublicSupportDailyBudget,
@@ -33,7 +32,6 @@ async function ensureApplicationIndexes() {
       LocalSyncPreview.createIndexes(),
       PendingMessageDelete.createIndexes(),
       RosterShare.createIndexes(),
-      UserBackground.createIndexes(),
       PublicSupportSeenEncounter.createIndexes(),
       PublicSupportDailyBudget.createIndexes(),
     ]);

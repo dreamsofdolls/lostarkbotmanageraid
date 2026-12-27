@@ -1,6 +1,6 @@
 "use strict";
 
-// B notices on /raid-set, /raid-bg and /raid-share.
+// B notices on /raid-set and /raid-share.
 
 process.env.RAID_MANAGER_ID = "manager-1";
 
@@ -10,14 +10,12 @@ const { EmbedBuilder } = require("discord.js");
 
 const { createRaidSetResultResponder } = require("../bot/handlers/raid/set/command-result");
 const { createRaidShareCommand } = require("../bot/handlers/raid/share");
-const { RaidBgError } = require("../bot/handlers/raid/bg/image-pipeline");
 const { CLASS_EMOJI_MAP } = require("../bot/models/Class");
 const { buildNoticeEmbed, UI } = require("../bot/utils/raid/common/shared");
 const { clearUserLanguageCache, t, tPick } = require("../bot/services/i18n");
 
 const icon = (kind) => buildNoticeEmbed(EmbedBuilder, { kind, title: "x" }).toJSON().title.slice(0, -1);
 const render = (entry) => (entry?.toJSON ? entry.toJSON() : buildNoticeEmbed(EmbedBuilder, entry).toJSON());
-const detailName = t("common.fields.details", "vi");
 
 test("raid-set with an unknown roster uses the shared not-found copy", async () => {
   const notices = [];
@@ -91,26 +89,6 @@ test("raid-set result sends one notice per outcome and the first outcome that ap
     /^raid-set\.character\.notEligibleDescription .*"itemLevel":1700,"minItemLevel":1720/);
 });
 
-test("raid-bg storage failure is failure with the detail field and no typed glyph", () => {
-  const { buildSaveFailedNotice } = require("../bot/handlers/raid/bg/notices");
-  const card = render(buildSaveFailedNotice(new Error("E11000 duplicate key"), "vi"));
-  assert.ok(card.title.startsWith(icon("failure")), card.title);
-  assert.doesNotMatch(card.title.slice(icon("failure").length), /❌/);
-  assert.doesNotMatch(card.description, /E11000/);
-  assert.match(card.fields.find((field) => field.name === detailName)?.value || "", /E11000 duplicate key/);
-});
-
-test("raid-bg image rejection is input with the decoder message in the detail field", () => {
-  const { buildUploadErrorNotice } = require("../bot/handlers/raid/bg/notices");
-  const err = new RaidBgError("raidBg.errors.decodeFailed", { message: "Unsupported marker 0xffc2" });
-  const card = render(buildUploadErrorNotice(err, "vi"));
-  assert.ok(card.title.startsWith(icon("input")), card.title);
-  assert.doesNotMatch(card.description, /0xffc2/);
-  assert.match(card.fields.find((field) => field.name === detailName)?.value || "", /Unsupported marker 0xffc2/);
-  // A download failure is not a validation problem.
-  const download = render(buildUploadErrorNotice(new RaidBgError("raidBg.errors.downloadFailed", { status: 502 }), "vi"));
-  assert.ok(download.title.startsWith(icon("failure")), download.title);
-});
 
 function shareInteraction({ userId, sub }) {
   const replies = [];

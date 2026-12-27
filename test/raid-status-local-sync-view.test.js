@@ -724,50 +724,6 @@ test("Solo Local Reader never lands inside the roster dropdown's row", () => {
   assert.ok(rows.length <= 5);
 });
 
-test("the sync view skips the roster background image", async () => {
-  const snapshot = makeSnapshot();
-  // resolveBackgroundLookup reads accountName and nothing else does on
-  // this path, so a throwing getter is a tripwire for entering the
-  // background loader. It also keeps the contrast case fast · the throw
-  // lands before the loader's 10s Mongo timeout.
-  const TRIPWIRE = new Error("background loader entered");
-  const makeTripwireAccount = () => ({
-    characters: [],
-    get accountName() {
-      throw TRIPWIRE;
-    },
-  });
-  const makePayloadFor = (view) => createRaidStatusRenderPayload({
-    discordId: "viewer",
-    getAccounts: () => [makeTripwireAccount()],
-    getCurrentPage: () => 0,
-    getCurrentView: () => view,
-    getFilterRaidId: () => null,
-    getStatusUserMeta: () => ({}),
-    baseGetRaidsFor: () => [],
-    getTotalCharacters: () => 0,
-    summarizeRaidProgress: () => ({}),
-    summarizeGlobalGold: () => ({}),
-    buildAccountPageEmbed: () => new EmbedBuilder().setTitle("raid"),
-    buildGoldViewEmbed: () => new EmbedBuilder().setTitle("gold"),
-    buildTaskViewEmbed: () => new EmbedBuilder().setTitle("task"),
-    buildLocalSyncViewEmbeds: () => buildLocalSyncViewEmbeds({ snapshot, ...viewDeps() }),
-    lang: "vi",
-  });
-
-  const payload = await makePayloadFor("sync").buildEmbedAndCanvas();
-
-  assert.deepEqual(payload.files, []);
-  assert.equal(payload.embeds[0].toJSON().image, undefined);
-
-  // Contrast: the raid view does reach the loader, which is what makes
-  // the assertions above meaningful rather than vacuous.
-  await assert.rejects(
-    () => makePayloadFor("raid").buildEmbedAndCanvas(),
-    (err) => err === TRIPWIRE
-  );
-});
-
 test("the sync view falls back to the raid embed when no snapshot loaded", () => {
   const { buildCurrentEmbeds } = createRaidStatusRenderPayload({
     discordId: "viewer",

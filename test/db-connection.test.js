@@ -107,7 +107,6 @@ test('all callers wait for the same index setup to finish', async t => {
     require('../bot/models/localSyncPreview'),
     require('../bot/models/pendingMessageDelete'),
     require('../bot/models/RosterShare'),
-    require('../bot/models/userBackground'),
     PublicSupportSeenEncounter,
     PublicSupportDailyBudget,
   ];

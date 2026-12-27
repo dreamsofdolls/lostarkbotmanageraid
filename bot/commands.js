@@ -1,5 +1,4 @@
 const {
-  AttachmentBuilder,
   EmbedBuilder,
   StringSelectMenuBuilder,
   ActionRowBuilder,
@@ -65,7 +64,6 @@ const { createRaidHelpCommand } = require("./handlers/meta/help");
 const { createRaidShareCommand } = require("./handlers/raid/share");
 const { createRaidLanguageCommand } = require("./handlers/meta/language");
 const { createRaidServerCommand } = require("./handlers/meta/server");
-const { createRaidBgCommand } = require("./handlers/raid/bg");
 const { createRaidSetCommand } = require("./handlers/raid/set");
 const { createRaidTaskCommand } = require("./handlers/raid/task");
 const { createLocalSyncDiscordConsole } = require("./handlers/local-sync/discord-console");
@@ -769,17 +767,6 @@ const {
   homeGuildId: process.env.GUILD_ID,
 });
 
-const { handleRaidBgCommand } = createRaidBgCommand({
-  User,
-  getAccessibleAccounts,
-  AttachmentBuilder,
-  EmbedBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  StringSelectMenuBuilder,
-});
-
 const {
   handleRemoveRosterAutocomplete,
   handleRemoveRosterCommand,
@@ -890,7 +877,6 @@ const RAID_COMMAND_HANDLERS = Object.freeze({
   "raid-status": handleStatusCommand,
   "raid-share": handleRaidShareCommand,
   "raid-language": handleRaidLanguageCommand,
-  "raid-bg": handleRaidBgCommand,
   "raid-help": handleRaidHelpCommand,
   "raid-remove-roster": handleRemoveRosterCommand,
   "raid-gold-earner": handleRaidGoldEarnerCommand,

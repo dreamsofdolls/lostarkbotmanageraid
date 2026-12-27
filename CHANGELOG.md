@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-28
+
+### Removed
+- `/raid-bg` and `/raid-status` card backgrounds (`userbackgrounds` model, image pipeline, loader, help section, and locale strings). `@resvg/resvg-js` is removed and `@napi-rs/canvas` moves to `devDependencies` (not installed in the production image).
+
 ## 2026-12-26
 
 ### Added

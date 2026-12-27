@@ -332,7 +332,6 @@ function createRaidStatusCommand(deps) {
       buildCurrentEmbeds,
       buildEmbedAndCanvas,
     } = createRaidStatusRenderPayload({
-      discordId,
       getAccounts: () => statusState.accounts,
       getCurrentPage: () => statusState.currentPage,
       getCurrentLocalPage: () => statusState.currentLocalPage,

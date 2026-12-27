@@ -250,10 +250,6 @@ const userSchema = new mongoose.Schema(
     // pre-existing users see no behavior change after the i18n rollout;
     // they have to opt in via /raid-language to switch (e.g. "jp").
     language: { type: String, default: "vi" },
-    // NOTE: /raid-bg background image lives on the separate
-    // UserBackground collection (bot/models/userBackground.js) so the
-    // multi-MB Binary payload doesn't bloat User docs that are read by
-    // every command. The User doc holds no bg fields by design.
   },
   {
     timestamps: true,

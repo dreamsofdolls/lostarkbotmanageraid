@@ -5,8 +5,8 @@
  * Pure unit test files share a small pool of `--test-isolation=none` Node
  * workers to avoid paying hundreds of cold CJS startups on Windows, while any
  * file that mutates process-wide state (env vars, require.cache, prototypes,
- * globals, Mongo connections, native canvas/resvg, HTTP servers, or fake
- * timers) stays in its own isolated `node --test <file>` process.
+ * globals, Mongo connections, HTTP servers, or fake timers) stays in its own
+ * isolated `node --test <file>` process.
  *
  * Passing any CLI argument (file paths, flags) or `TEST_ISOLATION=process`
  * delegates straight to `node --test` unchanged.
@@ -30,7 +30,7 @@ const ISOLATE_PATTERNS = Object.freeze([
   /process\.env\.[A-Z0-9_]+\s*=/,
   /mongodb-memory-server|helpers\/mongo|mongoose\.connect|mongoose\.connection|mock\.method\(\s*mongoose/,
   /globalThis\.[A-Za-z_$][\w$]*\s*=|global\.[A-Za-z_$][\w$]*\s*=/,
-  /setGlobalDispatcher|jsdom|@napi-rs\/canvas|@resvg\/resvg-js|renderSvgInChild/,
+  /setGlobalDispatcher|jsdom/,
   /http\.createServer|createLocalSyncHttpServer/,
   /process\.on\(|process\.exit/,
   /t\.mock\.timers/,

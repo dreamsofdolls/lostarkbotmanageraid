@@ -48,7 +48,6 @@ Replies are private (ephemeral) unless a row says otherwise.
 | `/raid-task` | anyone (self) | Side tasks per character and shared tasks per roster |
 | `/raid-gold-earner` | anyone (self) | Choose which characters earn gold (6 per account per week) |
 | `/raid-auction` | anyone (self) | Bid calculator for 4- and 8-player parties; replies publicly, input errors stay private |
-| `/raid-bg` | anyone (self) | Background images for your `/raid-status` cards |
 | `/raid-log` | anyone | A character's public logs with scores and links to Bible ([Raid log lookup](#raid-log-lookup)) |
 | `/raid-share` | Raid Manager | `grant` / `revoke` / `list` sharing of all your rosters with another user |
 | `/raid-language` | anyone (self) | Your display language: 🇻🇳 Tiếng Việt (default) or 🇯🇵 日本語 (a cuter Artist voice) |
@@ -121,17 +120,6 @@ for 4- and 8-player parties side by side, each member's cut and the winner's est
 Enter the listing price as it is: the 5% sell fee is already in the formula
 `floor(0.95 × listing × (N-1)/N)`, × 0.92 in profit mode (ported from la-utils).
 
-### Backgrounds
-
-`/raid-bg` needs no admin setup or environment variable. Uploads are normalized to a 16:9
-(1600×900) JPEG of at most 2 MB and stored in the `userbackgrounds` collection.
-- `set` adds 1-4 images: `action:overwrite` replaces the library, `extend` appends, up to 6 scenes.
-- `view` browses one scene at a time with a dropdown and ◀/▶.
-- `edit` replaces a scene or deletes scenes.
-
-Saved images map evenly or randomly across your rosters (extra scenes are spares). Shared roster
-pages use the viewer's own backgrounds, not the owner's.
-
 ### Access and sharing
 
 - **`/raid-share grant target:@user`** (default `permission:edit`): the grantee reads and writes the manager's rosters in `/raid-status`, `/raid-set`, `/raid-task` and the text monitor. Adding, editing and removing rosters and `/raid-auto-manage` stay with the owner. Revocable any time.
@@ -186,7 +174,6 @@ gets Horizon by default.
 | `GuildConfig` | Per-guild monitor channel, cleanup cursors, bedtime/wake-up dedup keys and announcement settings |
 | `LocalSyncPreview` | Local Sync preview jobs (expire on their `expiresAt`) |
 | `roster_shares` (`RosterShare`) | Roster shares from a manager to a grantee |
-| `userbackgrounds` (`UserBackground`) | `/raid-bg` images, apart from the user document |
 
 ```jsonc
 {
@@ -231,7 +218,7 @@ LostArk_RaidManage/
 |   |-- app/          # Boot: slash registration, Local Reader server, router registry
 |   |-- domain/       # Static catalog data (raids, gold, difficulty aliases)
 |   |-- handlers/     # commands, local-sync, meta, raid, raid-check, raid-status, roster
-|   |-- models/       # Schemas (user, guildConfig, localSyncPreview, RosterShare, userBackground) and class/emoji metadata
+|   |-- models/       # Schemas (user, guildConfig, localSyncPreview, RosterShare) and class/emoji metadata
 |   |-- services/     # access, auto-manage, discord, i18n, local-sync, raid (schedulers, reset, monitor), roster
 |   `-- utils/        # async (in-flight loader, latest-only queue), discord, raid (common, queries, schedule, tasks)
 |-- web/              # Local Reader page (ES modules)

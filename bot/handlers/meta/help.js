@@ -38,7 +38,6 @@ const SECTION_ORDER = [
   "raid-auto-manage",
   "raid-announce",
   "raid-language",
-  "raid-bg",
 ];
 
 // Per-section language-neutral metadata. Anything translatable lives in
@@ -145,14 +144,6 @@ const SECTION_META = {
     ],
   },
   "raid-language": { icon: "🌐", options: [] },
-  "raid-bg": {
-    icon: "🖼️",
-    options: [
-      { name: "set image:<file> image_2:<file> image_3:<file> image_4:<file> mode:<even|random> action:<overwrite|extend>", required: false },
-      { name: "view", required: false },
-      { name: "edit image:<file>", required: false },
-    ],
-  },
 };
 
 function createRaidHelpCommand(deps) {

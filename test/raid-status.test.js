@@ -29,7 +29,6 @@ const {
 const {
   createRaidStatusCommand,
 } = require("../bot/handlers/raid-status");
-const { resolveBackgroundLookup } = require("../bot/handlers/raid-status/view/accounts");
 const {
   createRaidStatusRenderPayload,
 } = require("../bot/handlers/raid-status/view/render-payload");
@@ -206,42 +205,33 @@ test("REGRESSION: raid-status reload preserves shared rosters and applies revoke
   assert.equal(shareReads, 3, "every reload must recheck current grants");
 });
 
-test("REGRESSION: raid-status edit payload clears stale canvas attachments", () => {
-  const renderSource = fs.readFileSync(
-    path.join(__dirname, "..", "bot", "handlers", "raid-status", "view", "render-payload.js"),
-    "utf8"
-  );
+test("REGRESSION: raid-status edit payload attaches no background and clears attachments", async () => {
   const collectorSource = fs.readFileSync(
     path.join(__dirname, "..", "bot", "handlers", "raid-status", "components", "component-collector.js"),
     "utf8"
   );
-  assert.match(
-    renderSource,
-    /const payload = \{ embeds, files: \[\], attachments: \[\] \};/
-  );
-  assert.match(collectorSource, /components: buildComponents\(true\),\s+attachments: \[\],/);
-});
-
-test("REGRESSION: raid-status background renders inside the status embed below data", () => {
-  const source = fs.readFileSync(
-    path.join(__dirname, "..", "bot", "handlers", "raid-status", "view", "render-payload.js"),
-    "utf8"
-  );
-  assert.match(source, /const attachBackgroundToStatusEmbed = \(buffer\) =>/);
-  assert.match(source, /embeds\[0\]\.setImage\(`attachment:\/\/\$\{name\}`\);/);
-  assert.doesNotMatch(source, /payload\.embeds = \[imageEmbed, embed\];/);
-  assert.match(source, /payload\.files = \[\{ attachment: buffer, name \}\];/);
-});
-
-test("REGRESSION: raid-status shared roster background uses the viewer image pool", () => {
-  const lookup = resolveBackgroundLookup("viewer-b", {
-    accountName: "Shared Roster",
-    _sharedFrom: { ownerDiscordId: "owner-a" },
+  const { buildEmbedAndCanvas } = createRaidStatusRenderPayload({
+    getAccounts: () => [{ accountName: "Alpha", characters: [] }],
+    getCurrentPage: () => 0,
+    getCurrentView: () => "raid",
+    getFilterRaidId: () => null,
+    getStatusUserMeta: () => ({}),
+    baseGetRaidsFor: () => [],
+    getTotalCharacters: () => 0,
+    summarizeRaidProgress: () => ({ total: 0, completed: 0, partial: 0, pending: 0 }),
+    summarizeGlobalGold: () => ({ total: 0, earned: 0, bound: 0, earnedBound: 0 }),
+    buildAccountPageEmbed: () => new EmbedBuilder().setTitle("raid"),
+    buildGoldViewEmbed: () => new EmbedBuilder().setTitle("gold"),
+    buildTaskViewEmbed: () => new EmbedBuilder().setTitle("task"),
+    lang: "vi",
   });
 
-  assert.equal(lookup.discordId, "viewer-b");
-  assert.equal(lookup.accountName, "Shared Roster");
-  assert.equal(lookup.cacheKey, "viewer-b:shared roster");
+  const payload = await buildEmbedAndCanvas();
+  assert.equal(payload.embeds.length, 1);
+  assert.equal(payload.embeds[0].toJSON().image, undefined);
+  assert.deepEqual(payload.files, []);
+  assert.deepEqual(payload.attachments, []);
+  assert.match(collectorSource, /components: buildComponents\(true\),\s+attachments: \[\],/);
 });
 
 test("REGRESSION: raid-status displays detail-only raids but excludes them from headline progress", () => {

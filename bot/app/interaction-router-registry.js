@@ -28,7 +28,6 @@ const RAID_COMMAND_NAMES = Object.freeze([
   "raid-gold-earner",
   "raid-share",
   "raid-language",
-  "raid-bg",
   "raid-auction",
   "raid-log",
   "raid-server",

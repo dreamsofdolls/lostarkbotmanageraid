@@ -36,17 +36,6 @@ async function buildMergedAccounts(viewerDiscordId, ownAccounts, { accessibleAcc
   return merged;
 }
 
-function resolveBackgroundLookup(viewerDiscordId, account) {
-  const accountName = account?.accountName || "";
-  const accountKey = String(accountName).trim().toLowerCase();
-  return {
-    discordId: viewerDiscordId,
-    accountName,
-    cacheKey: `${viewerDiscordId}:${accountKey}`,
-  };
-}
-
 module.exports = {
   buildMergedAccounts,
-  resolveBackgroundLookup,
 };

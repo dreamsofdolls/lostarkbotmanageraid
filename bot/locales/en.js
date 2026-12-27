@@ -2299,25 +2299,6 @@ module.exports = {
           "**Quick one-time check**: pass `/raid-help language:vi` (or `en` / `jp`) to read the guide in another language without changing your saved setting.",
         ],
       },
-      "raid-bg": {
-        label: "/raid-bg",
-        short: "Set, view, or edit background art for your /raid-status card",
-        example: "/raid-bg set image:<file>",
-        notes: [
-          "Upload 1-4 images per command to build a library of up to 6 background scenes, assign them across your rosters, and display them on your `/raid-status` cards. Optional per user; anyone without backgrounds keeps the normal text card.",
-          "",
-          "**`set image:<file> [image_2] [image_3] [image_4] [mode] [action]`**: upload up to 4 images at once (`action:overwrite` replaces the library; `action:extend` adds up to 6 scenes). Each file can be up to 8 MB, at least 800x600 and under ~25 megapixels, in PNG / JPG / WEBP / SVG (without filters or embedded images). Choose `even` or `random` roster assignment; shared rosters use your own background library too.",
-          "**`view`**: opens an interactive gallery to flip through scenes with ◀/▶ or the dropdown and inspect which roster uses each image.",
-          "**`edit [image:<file>]`**: attach a new image to replace the selected scene, or leave `image` empty to delete one scene or clear the library.",
-          "",
-          "**Clean setup, no cropping**: images save inside the bot with no extra storage channel needed, and portrait or odd-ratio art is neatly framed onto a 16:9 (1600x900) canvas with a matching blurred backdrop so your whole image fits the card cleanly.",
-        ],
-        optionDescriptions: {
-          "set image:<file> image_2:<file> image_3:<file> image_4:<file> mode:<even|random> action:<overwrite|extend>": "Upload 1-4 images; `mode` (`even` / `random`) assigns rosters; `overwrite` replaces all, `extend` appends up to 6 scenes",
-          view: "Open the scene gallery and roster assignments",
-          "edit image:<file>": "Replace the selected scene with your attached image; omit `image` to delete scenes",
-        },
-      },
     },
   },
   "raid-channel-language": {
@@ -2746,83 +2727,5 @@ module.exports = {
         "One minute. Log out fast. Artist and server resting together; reminder self-deletes in 5 minutes. See you on the other side.",
       ],
     },
-  },
-  raidBg: {
-    errors: {
-      downloadFailed:
-        "I couldn't download that image from Discord (HTTP {status}).",
-      sizeTooBig:
-        "That file is {sizeMb} MB, and I take at most {maxMb} MB.",
-      formatUnsupported:
-        'I can\'t read the "{mime}" format; I take PNG, JPG, WEBP and SVG.',
-      decodeFailed:
-        "I opened the file but couldn't decode the image.",
-      tooSmall:
-        "That image is only {width}x{height}; I need at least {minW}x{minH} to keep the raid card sharp.",
-      tooLarge:
-        "That image is {width}x{height}, and I handle up to about {maxMp} megapixels.",
-      storageFailed:
-        "I couldn't save the image to the database.",
-    },
-    set: {
-      downloadFailedTitle: "Couldn't download the image",
-      downloadFailedTip: "Upload it again in a moment",
-      rejectTitle: "Image doesn't meet the requirements",
-      rejectTip: "Fix the image to match the requirements above, then upload it again",
-      requirementsHeader: "📋 Image requirements",
-      requirementsLines:
-        "• Dimensions: minimum **{minW}x{minH}**, up to about **{maxMp}** megapixels (I fit it to a 1600x900 frame)\n• Upload size: maximum **{maxMb} MB**\n• Format: PNG / JPG / WEBP / SVG (no filters or embedded images)",
-      saveFailedTitle: "Couldn't save the image",
-      saveFailedTip: "Try again in a moment; if it keeps failing, tell an admin",
-      successTitle: "✅ Background tucked away",
-      successDescription:
-        "Next time you run `/raid-status` Artist will paint your raid card with this as the background. Looking forward to it.",
-      tooManyImagesTitle: "Library full",
-      tooManyImagesDescription:
-        "The library holds up to **{max}** scenes and already has {existing}, so the new images would go over the limit.",
-      tooManyImagesTip: "Clear some scenes with /raid-bg edit, then try again",
-      imagesLabel: "🖼️ Images",
-      imagesValue: "Saved {count}/{max} image(s) · {totalKb} KB total",
-      modeLabel: "🔀 Assignment",
-      mode: {
-        even: "Even split",
-        random: "Random split",
-      },
-      assignmentLabel: "📌 Roster map",
-      dimsLabel: "📐 Dimensions",
-      footer: "/raid-bg view to browse · /raid-bg edit to replace/delete",
-    },
-    browse: {
-      viewTitle: "🖼️ Background library · scene #{index}/{total}",
-      viewDesc: "Viewing **{file}**",
-      replaceTitle: "✏️ Edit library · pick a scene to REPLACE",
-      replaceDesc: "Your new image will replace the **{file}** scene you select.",
-      deleteTitle: "🗑️ Tidy library · pick a scene to delete",
-      deleteDesc: "Pick one scene to delete, or clear the whole library. Assigned accounts shift down automatically.",
-      dimsLabel: "📐 Dimensions",
-      modeLabel: "🔀 Mode",
-      assignedLabel: "📌 Assigned to",
-      assignedNone: "_no account assigned_",
-      assignedMore: "+{count} more",
-      selectPlaceholder: "🗓 Pick a scene to view…",
-    },
-    edit: {
-      replaceBtn: "🔁 Replace scene #{index} with the new image",
-      deleteBtn: "🗑 Delete scene #{index}",
-      deleteAllBtn: "🗑 Delete all",
-      replacedTitle: "Scene replaced",
-      replacedDescription: "I've swapped scene **#{index}** for the new image.",
-      replacedTip: "Run /raid-bg view to browse the library",
-      clearedTitle: "Library cleared",
-      clearedDescription:
-        "I've removed every scene, so /raid-status is back to the default text card.",
-      clearedTip: "Want a background again? Use /raid-bg set",
-    },
-    view: {
-      slotsLabel: "🖼️ Saved slots",
-    },
-    noLibraryTitle: "No background yet",
-    noLibraryDescription: "I can't find any scene in your background library.",
-    noLibraryTip: "Upload your first scene with /raid-bg set image:<file>",
   },
 };

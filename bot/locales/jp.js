@@ -2300,25 +2300,6 @@ module.exports = {
           "**1 回だけ別言語で見る**: `/raid-help language:en` (または `vi` / `jp`) を使えば、保存中の設定を変えずに今回だけ他言語で読めますわ～",
         ],
       },
-      "raid-bg": {
-        label: "/raid-bg",
-        short: "/raid-status カードの背景画像を登録・確認・差し替えしますわ♪",
-        example: "/raid-bg set image:<file>",
-        notes: [
-          "1 回のコマンドで 1～4 枚の画像をアップすると、最大 6 枚の背景ライブラリに保存してロスターごとに割り当て、`/raid-status` カードに飾れますわ～ 未設定の方はこれまで通りテキストカードのままなので安心ですの。",
-          "",
-          "**`set image:<file> [image_2] [image_3] [image_4] [mode] [action]`**: 1 度に 4 枚まで登録できますわ (`action:overwrite` は総入れ替え、`action:extend` は最大 6 枚まで追加)。1 枚 8 MB まで、800x600 以上・約 25 メガピクセル以下で、PNG / JPG / WEBP / SVG (フィルターや埋め込み画像を含まない SVG) に対応していますの。ロスターへの割り当ては均等 (`even`) とランダム (`random`) を選べ、共有されたロスターでもあなた自身の背景が使われますわ。",
-          "**`view`**: 大きなプレビューを 1 枚ずつめくりながら、どのロスターにどの画像が付いているか確認できますわ。",
-          "**`edit [image:<file>]`**: 新しい画像を添えると選んだ背景を差し替え、画像を添えずに実行すると 1 枚削除やライブラリ全削除ができますわ。",
-          "",
-          "**場所いらず・見切れなし**: 画像はボットの中にそのまま保存されるので画像置き場チャンネルは不要ですの。縦長や変則比率の絵も 16:9 (1600x900) の枠に同色のぼかし背景を敷いて丸ごと収めるので、大事なキャラが見切れませんわ～",
-        ],
-        optionDescriptions: {
-          "set image:<file> image_2:<file> image_3:<file> image_4:<file> mode:<even|random> action:<overwrite|extend>": "1～4 枚を登録。`mode` (`even` / `random`) でロスターへ割り当て、`overwrite` は入替、`extend` は最大 6 枚まで追加",
-          view: "登録済みの背景とロスター割り当てを確認",
-          "edit image:<file>": "選んだ背景を添付画像に差し替え (`image` なしなら削除)",
-        },
-      },
     },
   },
   "raid-channel-language": {
@@ -2747,83 +2728,5 @@ module.exports = {
         "あと1分だけですの! 急いでログアウトしてね皆さん～♪ アーティストもサーバーと一緒にお休みします、案内は5分後にお片付けしますの。またお会いしましょうね♪",
       ],
     },
-  },
-  raidBg: {
-    errors: {
-      downloadFailed:
-        "Discord から画像をダウンロードできませんでしたわ (HTTP {status})。",
-      sizeTooBig:
-        "ファイルが {sizeMb} MB ありますわ。わたくしが受け取れるのは {maxMb} MB までですの。",
-      formatUnsupported:
-        '"{mime}" 形式は読めませんの。PNG / JPG / WEBP / SVG でお願いしますわ。',
-      decodeFailed:
-        "ファイルを開きましたが、画像をデコードできませんでしたわ。",
-      tooSmall:
-        "画像が {width}x{height} しかありませんわ。raid card をくっきり映すには最低 {minW}x{minH} 必要ですの。",
-      tooLarge:
-        "画像が {width}x{height} と大きすぎますわ。わたくしが扱えるのは約 {maxMp} メガピクセルまでですの。",
-      storageFailed:
-        "画像をデータベースに保存できませんでしたわ。",
-    },
-    set: {
-      downloadFailedTitle: "画像をダウンロードできませんでしたわ",
-      downloadFailedTip: "少し経ってから再アップロードしてくださいませ",
-      rejectTitle: "画像が条件を満たしていませんわ",
-      rejectTip: "上の条件に合わせてから再アップロードしてね",
-      requirementsHeader: "📋 画像の条件",
-      requirementsLines:
-        "• サイズ: 最低 **{minW}x{minH}**、最大 約 **{maxMp}** メガピクセル (わたくしが 1600x900 フレームに合わせますの)\n• アップロード容量: 最大 **{maxMb} MB**\n• 形式: PNG / JPG / WEBP / SVG (フィルターや埋め込み画像なし)",
-      saveFailedTitle: "画像を保存できませんでしたわ",
-      saveFailedTip: "少し経ってから再試行して、まだ失敗するなら管理者にお知らせくださいませ",
-      successTitle: "✅ Background をしまっておきましたわ～",
-      successDescription:
-        "次に `/raid-status` を回したとき、アーティストがこの画像を背景にして raid card を描いて差し上げますわ。お楽しみに♪",
-      tooManyImagesTitle: "ライブラリが満杯ですわ",
-      tooManyImagesDescription:
-        "ライブラリは最大 **{max}** シーンまでで、既に {existing} 枚あるので上限を超えてしまいますの。",
-      tooManyImagesTip: "/raid-bg edit でシーンを減らしてから再試行してね",
-      imagesLabel: "🖼️ 画像",
-      imagesValue: "{count}/{max} 枚保存 · 合計 {totalKb} KB",
-      modeLabel: "🔀 割り当て",
-      mode: {
-        even: "均等に割り当て",
-        random: "保存時にランダム",
-      },
-      assignmentLabel: "📌 Roster map",
-      dimsLabel: "📐 サイズ",
-      footer: "/raid-bg view で閲覧 · /raid-bg edit で差し替え/削除",
-    },
-    browse: {
-      viewTitle: "🖼️ 背景ライブラリ · シーン #{index}/{total}",
-      viewDesc: "**{file}** を表示中",
-      replaceTitle: "✏️ ライブラリ編集 · 差し替えるシーンを選択",
-      replaceDesc: "選んだ **{file}** シーンに新しい画像が差し替わりますわ。",
-      deleteTitle: "🗑️ ライブラリ整理 · 削除するシーンを選択",
-      deleteDesc: "1 シーンを削除、またはライブラリ全体を削除。割当済みアカウントは自動で詰められますわ。",
-      dimsLabel: "📐 サイズ",
-      modeLabel: "🔀 モード",
-      assignedLabel: "📌 割当先",
-      assignedNone: "_アカウント未割当_",
-      assignedMore: "ほか {count} 件",
-      selectPlaceholder: "🗓 表示するシーンを選択…",
-    },
-    edit: {
-      replaceBtn: "🔁 シーン #{index} を新しい画像に差し替え",
-      deleteBtn: "🗑 シーン #{index} を削除",
-      deleteAllBtn: "🗑 全削除",
-      replacedTitle: "シーンを差し替えましたわ",
-      replacedDescription: "シーン **#{index}** を新しい画像に差し替えましたわ。",
-      replacedTip: "/raid-bg view でライブラリを確認してね",
-      clearedTitle: "ライブラリを空にしましたわ",
-      clearedDescription:
-        "シーンを全部消したので、/raid-status は既定のテキスト表示に戻りましたわ。",
-      clearedTip: "また背景が欲しければ /raid-bg set を使ってね",
-    },
-    view: {
-      slotsLabel: "🖼️ 保存済みスロット",
-    },
-    noLibraryTitle: "背景はまだありませんわ",
-    noLibraryDescription: "あなたの背景ライブラリにシーンが一つも見つかりませんわ。",
-    noLibraryTip: "/raid-bg set image:<file> で最初のシーンをアップロードしてね",
   },
 };

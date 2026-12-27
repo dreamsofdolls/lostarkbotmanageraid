@@ -1,6 +1,5 @@
 "use strict";
 
-const { loadBackgroundBuffer } = require("../../../services/raid/bg-loader");
 const {
   getRaidFilterKey,
   isCountedRaidFilterProgress,
@@ -10,10 +9,8 @@ const {
   isGoldReceivingRaid,
   isRaidVisibleInStatus,
 } = require("../../../utils/raid/common/character");
-const { resolveBackgroundLookup } = require("./accounts");
 
 function createRaidStatusRenderPayload({
-  discordId,
   getAccounts,
   getCurrentPage,
   getCurrentLocalPage = getCurrentPage,
@@ -35,23 +32,11 @@ function createRaidStatusRenderPayload({
   buildEmptyRosterEmbed = null,
   lang,
 }) {
-  const backgroundBufferCache = new Map();
   const globalTotalsCache = new WeakMap();
   const accountViewEmbedByName = new Map([
     ["task", buildTaskViewEmbed],
     ["gold", buildGoldViewEmbed],
   ]);
-
-  const resolveBackgroundBuffer = async (account) => {
-    const lookup = resolveBackgroundLookup(discordId, account);
-    const { cacheKey } = lookup;
-    if (backgroundBufferCache.has(cacheKey)) return backgroundBufferCache.get(cacheKey);
-    const buffer = await loadBackgroundBuffer(lookup.discordId, {
-      accountName: lookup.accountName,
-    });
-    backgroundBufferCache.set(cacheKey, buffer);
-    return buffer;
-  };
 
   const buildCurrentEmbed = () => {
     const accounts = getAccounts();
@@ -148,27 +133,11 @@ function createRaidStatusRenderPayload({
     return [buildCurrentEmbed()];
   };
 
-  const buildEmbedAndCanvas = async () => {
-    const embeds = buildCurrentEmbeds();
-    const payload = { embeds, files: [], attachments: [] };
-    const attachBackgroundToStatusEmbed = (buffer) => {
-      const name = "raid-background.jpg";
-      embeds[0].setImage(`attachment://${name}`);
-      payload.files = [{ attachment: buffer, name }];
-      return payload;
-    };
-
-    // Task and sync views render plain cards · loading a roster
-    // background for them costs a disk/network read for an image the
-    // embed never shows.
-    const view = getCurrentView();
-    if (view === "task" || view === "sync") return payload;
-    const account = getAccounts()[getCurrentPage()];
-    if (!account) return payload;
-    const bgBuffer = await resolveBackgroundBuffer(account);
-    if (!bgBuffer) return payload;
-    return attachBackgroundToStatusEmbed(bgBuffer);
-  };
+  const buildEmbedAndCanvas = async () => ({
+    embeds: buildCurrentEmbeds(),
+    files: [],
+    attachments: [],
+  });
 
   return {
     buildCurrentEmbed,
