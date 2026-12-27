@@ -47,7 +47,7 @@ function buildAnnouncementCopyVars(lang) {
 //   2. Matching copy under `raid-announce.types.entries.<typeKey>` in en/vi/jp
 //   3. A matching subdoc in GuildConfig.announcements schema
 //   4. Firing-site code at wherever the announcement actually fires
-//   5. (Optional) note in HELP_SECTIONS /raid-announce bullet
+//   5. (Optional) a line on the /raid-help pages `announce` and `voice`
 //
 // Groups:
 //   - channelOverridable: destination CAN be redirected to a non-monitor

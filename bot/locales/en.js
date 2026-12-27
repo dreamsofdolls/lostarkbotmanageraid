@@ -2258,7 +2258,7 @@ module.exports = {
       "`Act4, Final HM Priscilladuk, Nailaduk`",
       "-# {hard} both raids for both characters",
       "`Act4 reset Priscilladuk`",
-      "-# clears the Act 4 gates on record",
+      "-# clears recorded Act 4 gates",
     ],
     aliasesName: "Short names",
     aliases: [
@@ -2268,7 +2268,7 @@ module.exports = {
     ],
     startName: "New here?",
     start: [
-      "`/raid-add-roster` saves your roster, then `/raid-status` shows your week.",
+      "`/raid-add-roster` saves your roster, `/raid-status` shows your week.",
       "Rather not type? Turn on `/raid-auto-manage`.",
     ],
     more: "See more...",

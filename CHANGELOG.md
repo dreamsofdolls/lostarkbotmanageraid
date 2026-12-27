@@ -10,7 +10,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 - The board pinned in the raid channel is a tenth of its former length: how to post a clear with four examples and their results, the short names with coloured difficulty tags, and two lines for newcomers. Its menu opens the rest, answered to the picker alone in their language.
 - `/raid-help` opens on one line per command, and each of its seventeen pages fits one look (600 characters at most, held by a test). The tests read the commands, options, actions, short names and hours on the pages against the code.
 - Boards, menus and pages share icons of their own, uploaded at startup from `assets/help-icons/`.
-- A board already pinned keeps its old text until `/raid-channel config action:repin`.
+- A board already pinned gets the new text at the next half-hourly cleanup where `schedule-on` is set, otherwise with `/raid-channel config action:repin`.
 
 ### Removed
 - `/raid-bg` and `/raid-status` card backgrounds (`userbackgrounds` model, image pipeline, loader, help section, and locale strings). `@resvg/resvg-js` is removed and `@napi-rs/canvas` moves to `devDependencies` (not installed in the production image).

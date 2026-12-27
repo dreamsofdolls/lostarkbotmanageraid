@@ -16,7 +16,7 @@ const { parseRaidMessage } = require("../bot/services/raid/channel-monitor/chann
 const { UI } = require("../bot/utils/raid/common/shared");
 
 // Chosen, not measured: what fits one look on a phone. The rest is in the menu.
-const BOARD_LIMIT = 700;
+const BOARD_LIMIT = 600;
 const { buildRaidChannelWelcomeEmbed } = createRaidChannelEmbedBuilders({ EmbedBuilder, UI });
 const board = (lang) => buildRaidChannelWelcomeEmbed(lang).toJSON();
 const textOf = ({ title, description, footer, fields }) => [title, description, footer.text, ...fields.flatMap(({ name, value }) => [name, value])].join("");

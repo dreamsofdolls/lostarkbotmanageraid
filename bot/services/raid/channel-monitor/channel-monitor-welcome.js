@@ -3,6 +3,10 @@
 const { buildRaidChannelWelcomeComponents } = require("./channel-monitor-embeds");
 const { raidChannelGuard } = require("./channel-monitor-guard");
 
+// The title opens with an application emoji once the icons are uploaded. A
+// board is recognised by its words, so an older icon does not hide it.
+const titleWords = (title) => String(title || "").replace(/<a?:\w+:\d+>/g, "").trim();
+
 async function firstResolved(resolvers) {
   for (const resolve of resolvers) {
     const value = await resolve();
@@ -22,7 +26,7 @@ function createRaidChannelWelcomeService({
     const signatures = new Set();
     for (const lang of welcomeTitleLanguages) {
       try {
-        const title = buildRaidChannelWelcomeEmbed(lang)?.toJSON?.()?.title || "";
+        const title = titleWords(buildRaidChannelWelcomeEmbed(lang)?.toJSON?.()?.title);
         if (title) signatures.add(title);
       } catch {
         // Ignore bad injected builders; posting still uses the real guild lang.

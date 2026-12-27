@@ -109,7 +109,8 @@ function createChannel({ id = "channel-1", pins = [], fetchById = new Map(), sen
 function createService({ GuildConfig, channelGuard = createRaidChannelGuard() }) {
   const titles = {
     vi: "vi welcome title",
-    jp: "jp welcome title",
+    // The icon of the uploaded set; an older pin carries another one.
+    jp: "<:help_post_new:2> jp welcome title",
     en: "en welcome title",
   };
 
@@ -138,7 +139,7 @@ test("raid-channel welcome service sends the board with its menu in the server l
 
 test("raid-channel welcome service deletes stale welcomes only after fresh pin is persisted", async () => {
   const trackedOld = createMessage("tracked-old", "vi welcome title");
-  const orphanPin = createMessage("orphan-old", "jp welcome title");
+  const orphanPin = createMessage("orphan-old", "<:help_post_old:1> jp welcome title");
   const unrelatedBotPin = createMessage("unrelated", "not a welcome");
   const otherAuthorPin = createMessage("other-author", "en welcome title", "someone-else");
   const sent = createSentMessage("fresh");
