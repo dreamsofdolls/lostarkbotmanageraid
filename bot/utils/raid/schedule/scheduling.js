@@ -98,9 +98,6 @@ function createSchedulingHelpers({
   resolveMaintenanceStarted,
   resolveMaintenanceTickMs,
   resolveMaintenanceSlotConfig,
-  resolveWorldEventStarted = () => null,
-  resolveWorldEventTickMs = () => null,
-  resolveNextWorldEventReminderBoundary = () => null,
 }) {
 
   const getAnnouncementsConfig = createAnnouncementsConfigReader({
@@ -240,15 +237,6 @@ function createSchedulingHelpers({
       eligibleBoundary: (now) => nextMaintenanceBoundaryMs(now, "countdownMinutes"),
       schedulerCheck: maintenanceSchedulerCheck,
     },
-    "world-event-reminder": {
-      eligibleBoundary: (now) => resolveNextWorldEventReminderBoundary(now),
-      schedulerCheck: ({ now, schedulerState }) => nextIntervalTickMs(
-        schedulerState.worldEventStartedAtMs,
-        resolveWorldEventTickMs(),
-        now
-      ),
-      hasNote: true,
-    },
     "set-greeting": { onDemand: true },
     "whisper-ack": { onDemand: true },
   });
@@ -284,7 +272,6 @@ function createSchedulingHelpers({
       weeklyResetStartedAtMs = resolveWeeklyResetStarted(),
       autoCleanupStartedAtMs = resolveAutoCleanupStarted(),
       autoManageStartedAtMs = resolveAutoManageStarted(),
-      worldEventStartedAtMs = resolveWorldEventStarted(),
     } = schedulerState;
     const rule = announcementScheduleRules[typeKey];
     if (!rule?.schedulerCheck) return null;
@@ -294,7 +281,6 @@ function createSchedulingHelpers({
         weeklyResetStartedAtMs,
         autoCleanupStartedAtMs,
         autoManageStartedAtMs,
-        worldEventStartedAtMs,
       },
     });
   }

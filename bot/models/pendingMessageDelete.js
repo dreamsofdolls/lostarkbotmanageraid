@@ -1,9 +1,8 @@
 /**
  * models/pendingMessageDelete.js
  * Persists scheduled auto-deletes for temporary channel announcements
- * (Chaos Gate / Field Boss reminders, maintenance notices, cleanup notices,
- * weekly reset announcements) so bot restarts or Railway deploys never strand
- * expiring messages in Discord.
+ * (maintenance notices, cleanup notices, weekly reset announcements) so bot
+ * restarts or Railway deploys never strand expiring messages in Discord.
  */
 
 "use strict";

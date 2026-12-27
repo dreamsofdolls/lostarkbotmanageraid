@@ -1,14 +1,13 @@
 /**
  * handlers/raid-status/task/task-actions.js
  * Pure helpers for the /raid-status task-toggle dropdown · parse the
- * select-menu value into a kind discriminator, resolve scheduled-
- * shared-task state for time-windowed presets (Chaos Gate, Field
- * Boss). Kept dep-free so the task-ui module can use them without a
- * heavy import.
+ * select-menu value into a kind discriminator and apply fresh cycle-aware
+ * toggles to character side tasks and roster shared tasks. Kept dep-free
+ * so the task-ui module can use them without a heavy import.
  */
 
 const { getCharacterName, normalizeName } = require("../../../utils/raid/common/shared");
-const { resolveScheduledSharedTaskState } = require("../../../utils/raid/tasks/shared-tasks");
+const { isRetiredSharedTask } = require("../../../utils/raid/tasks/shared-tasks");
 const { CYCLE_START_BY_RESET, isTaskInCurrentCycle } = require("../../../utils/raid/tasks/task-cycle");
 const { findAccountByName } = require("../../../utils/user-doc");
 
@@ -163,27 +162,13 @@ async function toggleSharedTask(options) {
     if (!Array.isArray(account.sharedTasks)) return false;
 
     const task = account.sharedTasks.find((t) => t?.taskId === taskId);
-    if (!task || Number(task.archivedAt) > 0) return false;
+    if (!task || isRetiredSharedTask(task) || Number(task.archivedAt) > 0) return false;
     const expiresAt = Number(task.expiresAt) || 0;
     if (expiresAt > 0 && expiresAt < now.getTime()) return false;
 
-    if (task.reset === "scheduled") {
-      const state = resolveScheduledSharedTaskState(task, now);
-      if (!state.active || !state.key) return false;
-      if (task.completedForKey === state.key) {
-        task.completedForKey = "";
-        task.completed = false;
-        task.completedAt = null;
-      } else {
-        task.completedForKey = state.key;
-        task.completed = true;
-        task.completedAt = now.getTime();
-      }
-    } else {
-      freshenTaskCycle(task, now);
-      task.completed = !task.completed;
-      task.completedAt = task.completed ? now.getTime() : null;
-    }
+    freshenTaskCycle(task, now);
+    task.completed = !task.completed;
+    task.completedAt = task.completed ? now.getTime() : null;
     return true;
   });
 }

@@ -13,23 +13,14 @@
 const { DEFAULT_LANGUAGE } = require("../../../locales");
 const { t } = require("../../../services/i18n");
 const {
-  WORLD_EVENT_REMINDER_LEAD_MS,
-  WORLD_EVENT_REMINDER_TTL_MS,
-} = require("./world-events");
-const {
   ARTIST_QUIET_START_HOUR_VN,
   ARTIST_QUIET_END_HOUR_VN,
   getLangTzOffsetMinutes,
 } = require("./artist-clock");
 
-// The world-event reminder text takes its minutes from the scheduler's own
-// constants, so a new lead or TTL cannot leave /raid-announce show describing
-// the old timing.
-const WORLD_EVENT_LEAD_MINUTES = WORLD_EVENT_REMINDER_LEAD_MS / 60000;
-const WORLD_EVENT_TTL_MINUTES = WORLD_EVENT_REMINDER_TTL_MS / 60000;
-
-// Bedtime and wake-up text takes its hours from artist-clock for the same
-// reason. Each hour also names its UTC equivalent relative to VN time.
+// Bedtime and wake-up text takes its hours from artist-clock so changing
+// quiet hours updates /raid-announce show automatically. Each hour also names
+// its UTC equivalent relative to VN time.
 const BEDTIME_HOUR = ARTIST_QUIET_START_HOUR_VN;
 const WAKEUP_HOUR = ARTIST_QUIET_END_HOUR_VN;
 const VN_OFFSET_HOURS = getLangTzOffsetMinutes("vi") / 60;
@@ -46,8 +37,6 @@ function buildAnnouncementCopyVars(lang) {
     wakeup: WAKEUP_HOUR,
     bedtimeUtc: formatVnHourInUtc(BEDTIME_HOUR, lang),
     wakeupUtc: formatVnHourInUtc(WAKEUP_HOUR, lang),
-    leadMinutes: WORLD_EVENT_LEAD_MINUTES,
-    ttlMinutes: WORLD_EVENT_TTL_MINUTES,
   };
 }
 
@@ -115,13 +104,6 @@ const ANNOUNCEMENT_REGISTRY = Object.freeze({
   "maintenance-countdown": {
     subdocKey: "maintenanceCountdown",
     channelOverridable: true,
-    hasSleepNote: true,
-  },
-  "world-event-reminder": {
-    subdocKey: "worldEventReminder",
-    channelOverridable: true,
-    // Opt-in because this reminder can fire hourly across six event days.
-    defaultEnabled: false,
     hasSleepNote: true,
   },
 });

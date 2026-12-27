@@ -15,10 +15,7 @@ function createSharedTaskToggleRow({
   return function buildSharedTaskToggleRow(disabled) {
     const account = getAccounts()[getCurrentPage()];
     const now = new Date();
-    const sharedTasks = getVisibleSharedTasks(account, now.getTime()).filter((task) => {
-      const display = getSharedTaskDisplay(task, now, lang);
-      return task?.reset !== "scheduled" || display.active;
-    });
+    const sharedTasks = getVisibleSharedTasks(account, now.getTime());
     if (sharedTasks.length === 0) return null;
 
     const options = sharedTasks.slice(0, 25).map((task) => {

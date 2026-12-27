@@ -61,7 +61,6 @@ const {
 
 const STATUS_PAGINATION_SESSION_MS = 10 * 60 * 1000;
 const STATUS_AUTO_MANAGE_PIGGYBACK_BUDGET_MS = 2500;
-const STATUS_TASK_AUTO_REFRESH_GRACE_MS = 1000;
 
 /**
  * Compose the status session with shared view/sync services. Child factories
@@ -491,10 +490,6 @@ function createRaidStatusCommand(deps) {
       message,
       lang,
       sessionMs: STATUS_PAGINATION_SESSION_MS,
-      taskAutoRefreshGraceMs: STATUS_TASK_AUTO_REFRESH_GRACE_MS,
-      getAccounts: () => statusState.accounts,
-      getCurrentPage: () => statusState.currentPage,
-      getCurrentView: () => statusState.currentView,
       buildCurrentEmbeds,
       buildEmbedAndCanvas,
       buildComponents,

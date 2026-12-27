@@ -121,7 +121,7 @@ test("task sanitizers filter invalid entries and normalize saved state", () => {
     sanitizeSideTasks([
       {
         taskId: 456,
-        name: "Chaos Gate",
+        name: "Una Daily",
         reset: "monthly",
         completed: 1,
         lastResetAt: "12",
@@ -132,7 +132,7 @@ test("task sanitizers filter invalid entries and normalize saved state", () => {
     [
       {
         taskId: "456",
-        name: "Chaos Gate",
+        name: "Una Daily",
         reset: "daily",
         completed: true,
         lastResetAt: 12,

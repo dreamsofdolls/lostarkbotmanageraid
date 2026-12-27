@@ -15,10 +15,6 @@ const {
   MAINTENANCE_TICK_MS,
   getMaintenanceSlotConfigSnapshot,
 } = require("../bot/utils/raid/schedule/maintenance");
-const {
-  WORLD_EVENT_REMINDER_TICK_MS,
-  nextWorldEventReminderBoundaryMs,
-} = require("../bot/utils/raid/schedule/world-events");
 const { createAutoCleanupSchedulerService } = require("../bot/services/raid/schedulers/auto-cleanup-scheduler");
 const { createAutoManageDailySchedulerService } = require("../bot/services/raid/schedulers/auto-manage-daily-scheduler");
 
@@ -39,10 +35,6 @@ const __test = createSchedulingHelpers({
   resolveMaintenanceStarted: noopNull,
   resolveMaintenanceTickMs: () => MAINTENANCE_TICK_MS,
   resolveMaintenanceSlotConfig: () => getMaintenanceSlotConfigSnapshot(),
-  resolveWorldEventStarted: noopNull,
-  resolveWorldEventTickMs: () => WORLD_EVENT_REMINDER_TICK_MS,
-  resolveNextWorldEventReminderBoundary: (now) =>
-    nextWorldEventReminderBoundaryMs(now) ?? null,
 });
 
 test("raid-announce show states Artist's bedtime and wake-up hours from the sleep window", () => {
@@ -103,25 +95,6 @@ test("nextAnnouncementEligibleBoundaryMs advances cleanup to the next :30 slot f
   // Cadence is 30 min (slots at :00 and :30) so next boundary from :00
   // is the same hour's :30 slot, not the next hour.
   assert.equal(next, Date.UTC(2026, 3, 24, 12, 30, 0, 0));
-});
-
-test("world-event announce preview timing uses the next T-20 boundary", () => {
-  // Mon Apr 27 2026 10:00 UTC-4. Chaos Gate starts at 11:00 UTC-4,
-  // so the first reminder boundary is 10:40 UTC-4 = 14:40 UTC.
-  const now = new Date(Date.UTC(2026, 3, 27, 14, 0, 0, 0));
-  const next = __test.nextAnnouncementEligibleBoundaryMs("world-event-reminder", now);
-  assert.equal(next, Date.UTC(2026, 3, 27, 14, 40, 0, 0));
-});
-
-test("world-event announce scheduler check follows its one-minute boot phase", () => {
-  const startedAt = Date.UTC(2026, 3, 27, 14, 0, 20, 0);
-  const now = new Date(Date.UTC(2026, 3, 27, 14, 0, 30, 0));
-  const next = __test.nextAnnouncementSchedulerCheckMs(
-    "world-event-reminder",
-    now,
-    { worldEventStartedAtMs: startedAt }
-  );
-  assert.equal(next, Date.UTC(2026, 3, 27, 14, 1, 20, 0));
 });
 
 test("buildAnnouncementWhenItFiresText shows disabled cleanup when the hourly schedule is off", () => {
@@ -334,7 +307,6 @@ test("raid-announce show localizes every announcement type, schedule label, and 
     weeklyResetStartedAtMs: Date.UTC(2026, 3, 24, 12, 0, 0, 0),
     autoCleanupStartedAtMs: Date.UTC(2026, 3, 24, 12, 0, 0, 0),
     autoManageStartedAtMs: Date.UTC(2026, 3, 24, 12, 0, 0, 0),
-    worldEventStartedAtMs: Date.UTC(2026, 3, 24, 12, 0, 0, 0),
   };
 
   for (const lang of ["en", "vi", "jp"]) {

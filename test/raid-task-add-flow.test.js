@@ -9,7 +9,7 @@ const { createAddAllHandler } = require("../bot/handlers/raid/task/add/add-all")
 const { createSharedAddHandler } = require("../bot/handlers/raid/task/shared-add");
 
 const factories = { single: createAddSingleHandler, all: createAddAllHandler, shared: createSharedAddHandler };
-function harness(kind, { deny = false, allRosters = false, saveError = null, duplicateOnRetry = false, revokeOnRetry = false, preset = "chaos_gate" } = {}) {
+function harness(kind, { deny = false, allRosters = false, saveError = null, duplicateOnRetry = false, revokeOnRetry = false, preset = "event_shop" } = {}) {
   clearUserLanguageCache();
   const events = [];
   const notices = [];
@@ -29,7 +29,7 @@ function harness(kind, { deny = false, allRosters = false, saveError = null, dup
           },
         };
         if (duplicateOnRetry && docs.length) {
-          doc.accounts[0].sharedTasks.push({ taskId: "existing", preset: "chaos_gate", name: "Chaos Gate", reset: "scheduled" });
+          doc.accounts[0].sharedTasks.push({ taskId: "existing", preset: "event_shop", name: "Event Shop", reset: "weekly" });
         }
         docs.push(doc);
         return Promise.resolve(doc);
@@ -49,7 +49,7 @@ function harness(kind, { deny = false, allRosters = false, saveError = null, dup
   const interaction = {
     user: { id: "executor" },
     options: {
-      getString: name => ({ roster: "main", character: "Alpha", name: "Task", reset: "daily", preset })[name] ?? null,
+      getString: name => ({ roster: "main", character: "Alpha", name: "Task", reset: kind === "shared" ? "weekly" : "daily", preset })[name] ?? null,
       getBoolean: () => allRosters,
     },
   };
@@ -83,7 +83,7 @@ for (const kind of Object.keys(factories)) {
     const account = state.docs[1].accounts[0];
     const tasks = kind === "shared" ? account.sharedTasks : account.characters[0].sideTasks;
     assert.equal(tasks.length, 1);
-    assert.equal(tasks[0].lastResetAt, kind === "shared" ? 0 : 111);
+    assert.equal(tasks[0].lastResetAt, kind === "shared" ? 222 : 111);
   });
 
   test(`${kind} add reports a terminal save failure without retrying or announcing success`, async () => {
@@ -116,7 +116,7 @@ test("shared retry skips a task added concurrently without saving or retaining f
   assert.equal(state.docs[1].accounts[0].sharedTasks.length, 1);
 });
 
-for (const preset of ["constructor", "toString", "__proto__"]) {
+for (const preset of ["chaos_gate", "field_boss", "constructor", "toString", "__proto__"]) {
   test(`shared add refuses the typed preset "${preset}" instead of saving a task`, async () => {
     const state = harness("shared", { preset });
     await state.run();

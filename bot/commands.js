@@ -82,7 +82,6 @@ const {
 const { createRaidViewSnapshotService } = require("./services/raid/view-snapshot");
 const { createRaidChannelMonitorService } = require("./services/raid/channel-monitor/channel-monitor");
 const { createRaidSchedulerService } = require("./services/raid/schedulers/schedulers");
-const { createServerStatusClient } = require("./services/raid/schedulers/server-status-client");
 const {
   createPublicSupportWhitelistWiring,
 } = require("./services/support-whitelist/public-runner");
@@ -638,16 +637,10 @@ const {
   normalizeName,
 });
 
-const serverStatusClient = createServerStatusClient({
-  baseUrl: process.env.LOALOGS_AUTO_WHITELIST_URL || "",
-  secret: process.env.INTERNAL_API_SECRET || "",
-});
-
 const {
   AUTO_CLEANUP_TICK_MS,
   AUTO_MANAGE_DAILY_TICK_MS,
   MAINTENANCE_TICK_MS,
-  WORLD_EVENT_REMINDER_TICK_MS,
   postChannelAnnouncement,
   scheduleMessageDelete,
   getTargetCleanupSlotKey,
@@ -657,14 +650,11 @@ const {
   startRaidChannelScheduler,
   startAutoManageDailyScheduler,
   startMaintenanceScheduler,
-  startWorldEventReminderScheduler,
   startPendingMessageDeleteScheduler,
   startSideTaskResetScheduler,
   getAutoCleanupSchedulerStartedAtMs,
   getAutoManageSchedulerStartedAtMs,
   getMaintenanceSchedulerStartedAtMs,
-  getWorldEventReminderSchedulerStartedAtMs,
-  nextWorldEventReminderBoundaryMs,
   // Quiet-hours and maintenance helpers, exposed through commands.__test
   // so tests reach them without making them part of the runtime contract.
   getTargetVNDayKey,
@@ -698,7 +688,6 @@ const {
   applyStaleAccountRefreshes,
   onAutoManageCollected,
   getBibleBackoffRemainingMs: () => bibleLimiter.getBackoffRemainingMs(),
-  checkServerStatus: serverStatusClient.fetchServerStatus,
 });
 
 // Announcement timing reads each scheduler's start time and tick length.
@@ -720,10 +709,6 @@ const {
   resolveMaintenanceStarted: () => getMaintenanceSchedulerStartedAtMs(),
   resolveMaintenanceTickMs: () => MAINTENANCE_TICK_MS,
   resolveMaintenanceSlotConfig: () => getMaintenanceSlotConfigSnapshot(),
-  resolveWorldEventStarted: () => getWorldEventReminderSchedulerStartedAtMs(),
-  resolveWorldEventTickMs: () => WORLD_EVENT_REMINDER_TICK_MS,
-  resolveNextWorldEventReminderBoundary: (now) =>
-    nextWorldEventReminderBoundaryMs(now) ?? null,
 });
 
 const {
@@ -930,7 +915,6 @@ module.exports = {
   startRaidChannelScheduler,
   startAutoManageDailyScheduler,
   startMaintenanceScheduler,
-  startWorldEventReminderScheduler,
   startPendingMessageDeleteScheduler,
   scheduleMessageDelete,
   startSideTaskResetScheduler,

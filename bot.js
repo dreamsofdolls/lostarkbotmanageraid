@@ -34,7 +34,6 @@ const {
   startRaidChannelScheduler,
   startAutoManageDailyScheduler,
   startMaintenanceScheduler,
-  startWorldEventReminderScheduler,
   startPendingMessageDeleteScheduler,
   scheduleMessageDelete,
   startSideTaskResetScheduler,
@@ -187,16 +186,10 @@ async function startBot() {
     // Non-Wednesday ticks exit before any database query, keeping the
     // continuous scheduler overhead negligible.
     startMaintenanceScheduler(readyClient);
-    // Opt-in Chaos Gate / Field Boss reminder. The one-minute worker exits
-    // before querying Mongo unless the clock is inside the lead window before
-    // a spawn (WORLD_EVENT_REMINDER_LEAD_MS).
-    // Sunday overlaps are combined into one post and atomically deduped per
-    // guild/spawn via lastWorldEventReminderKey.
-    startWorldEventReminderScheduler(readyClient);
     // Restart-durable auto-delete sweeper for temporary channel announcements
-    // (Chaos Gate / Field Boss reminders, maintenance notices, cleanup notices,
-    // weekly reset notices). Runs on boot and every minute so messages posted
-    // before a restart still disappear on schedule.
+    // (maintenance notices, cleanup notices, weekly reset notices). Runs on
+    // boot and every minute so messages posted before a restart still
+    // disappear on schedule.
     startPendingMessageDeleteScheduler(readyClient);
     // Side-task reset scheduler. 30-min tick, bulk updateMany. Resets
     // per-character side tasks once their cycle boundary passes (daily

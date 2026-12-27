@@ -24,9 +24,6 @@ const {
 } = require("../bot/services/raid/schedulers/auto-manage-daily-scheduler");
 const { postWeeklyResetAnnouncements } = require("../bot/services/raid/schedulers/weekly-reset");
 const { finishPreviewJob } = require("../bot/services/local-sync/core/preview-jobs");
-const {
-  createWorldEventReminderSchedulerService,
-} = require("../bot/services/raid/schedulers/world-event-reminder-scheduler");
 
 test("catalog, gold, class, and button route helpers reject Object.prototype keys", async () => {
   assert.equal(hasRaidMode("kazeros", "constructor"), false);
@@ -372,7 +369,7 @@ test("weekly-reset claim guard sends explicit null when raidChannelId is absent"
   assert.equal(seenFilters[0].raidChannelId, null);
 });
 
-test("finishPreviewJob uses injected nowMs for appliedAt and world-event scheduler logs via injected log.error", async () => {
+test("finishPreviewJob uses injected nowMs for appliedAt", async () => {
   let capturedUpdate = null;
   const fixedNow = Date.UTC(2026, 11, 16, 4, 0, 0);
   await finishPreviewJob("job-1", "u1", { ok: true }, {
@@ -385,27 +382,6 @@ test("finishPreviewJob uses injected nowMs for appliedAt and world-event schedul
     },
   });
   assert.equal(capturedUpdate.$set.appliedAt.getTime(), fixedNow);
-
-  const loggedErrors = [];
-  const reminderService = createWorldEventReminderSchedulerService({
-    GuildConfig: {
-      find: () => ({ lean: async () => { throw new Error("db down"); } }),
-    },
-    getAnnouncementsConfig: () => ({}),
-    getGuildLanguage: async () => "vi",
-    postChannelAnnouncement: async () => {},
-    t: () => "",
-    // Saturday 11:40 VN (04:40 UTC): 20 minutes before 12:00 VN Field Boss / Chaos Gate window
-    nowDate: () => new Date("2026-12-12T04:40:00.000Z"),
-    log: {
-      log: () => {},
-      warn: () => {},
-      error: (...args) => loggedErrors.push(args),
-    },
-  });
-  await reminderService.runWorldEventReminderTick({});
-  assert.equal(loggedErrors.length, 1);
-  assert.match(String(loggedErrors[0][0]), /config load failed/);
 });
 
 test("file-persistence closes IndexedDB handles after transaction completion and errors", async () => {

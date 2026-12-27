@@ -41,7 +41,7 @@ const { announcementTypeEntry } = require("../bot/utils/raid/schedule/announceme
 
 test("raid-announce show says which scheduled posts stay quiet while Artist sleeps", () => {
   const quiet = /Im trong giờ Artist ngủ \(2:00 đến 9:00 theo giờ ngôn ngữ server\)/;
-  for (const type of ["world-event-reminder", "maintenance-early", "maintenance-countdown", "weekly-reset", "daily-roster-sync"]) {
+  for (const type of ["maintenance-early", "maintenance-countdown", "weekly-reset", "daily-roster-sync"]) {
     assert.match(announcementTypeEntry(type).trigger, quiet, type);
   }
   for (const type of ["artist-bedtime", "artist-wakeup", "whisper-ack", "set-greeting"]) {

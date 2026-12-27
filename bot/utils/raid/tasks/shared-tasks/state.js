@@ -3,7 +3,7 @@
 const {
   SHARED_TASK_CAP_DAILY,
   SHARED_TASK_CAP_WEEKLY,
-  SHARED_TASK_CAP_SCHEDULED,
+  SHARED_TASK_PRESETS,
 } = require("./config");
 const { getLangTzOffsetMinutes } = require("../../schedule/artist-clock");
 
@@ -13,19 +13,32 @@ function ensureSharedTasks(account) {
   return account.sharedTasks;
 }
 
+/**
+ * Return true for legacy shared tasks whose preset or scheduled reset has been
+ * retired (e.g. Chaos Gate / Field Boss). Those subdocuments remain valid on
+ * existing User records so unrelated saves succeed, while read/write surfaces
+ * hide them.
+ * @param {object} task
+ * @returns {boolean}
+ */
+function isRetiredSharedTask(task) {
+  if (!task || typeof task !== "object") return false;
+  if (task.reset === "scheduled") return true;
+  return Boolean(task.preset && !SHARED_TASK_PRESETS[task.preset]);
+}
+
 function countSharedTasksByReset(sharedTasks, reset, nowMs = Date.now()) {
   return (Array.isArray(sharedTasks) ? sharedTasks : []).filter(
     (task) =>
       task?.reset === reset &&
+      !isRetiredSharedTask(task) &&
       !isSharedTaskArchived(task) &&
       !isSharedTaskExpired(task, nowMs)
   ).length;
 }
 
 function sharedTaskCapForReset(reset) {
-  if (reset === "daily") return SHARED_TASK_CAP_DAILY;
-  if (reset === "weekly") return SHARED_TASK_CAP_WEEKLY;
-  return SHARED_TASK_CAP_SCHEDULED;
+  return reset === "daily" ? SHARED_TASK_CAP_DAILY : SHARED_TASK_CAP_WEEKLY;
 }
 
 /**
@@ -63,13 +76,17 @@ function isSharedTaskExpired(task, nowMs = Date.now()) {
   return expiresAt > 0 && expiresAt < nowMs;
 }
 
-function getVisibleSharedTasks(account, nowMs = Date.now()) {
-  return ensureSharedTasks(account).filter(
-    (task) =>
-      task?.taskId &&
-      !isSharedTaskArchived(task) &&
-      !isSharedTaskExpired(task, nowMs)
+function isVisibleSharedTask(task, nowMs = Date.now()) {
+  return Boolean(
+    task?.taskId &&
+    !isRetiredSharedTask(task) &&
+    !isSharedTaskArchived(task) &&
+    !isSharedTaskExpired(task, nowMs)
   );
+}
+
+function getVisibleSharedTasks(account, nowMs = Date.now()) {
+  return ensureSharedTasks(account).filter((task) => isVisibleSharedTask(task, nowMs));
 }
 
 module.exports = {
@@ -77,5 +94,6 @@ module.exports = {
   countSharedTasksByReset,
   sharedTaskCapForReset,
   parseSharedTaskExpiresAt,
+  isRetiredSharedTask,
   getVisibleSharedTasks,
 };

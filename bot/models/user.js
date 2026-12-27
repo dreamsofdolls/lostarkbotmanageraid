@@ -37,9 +37,11 @@ const sideTaskSchema = new mongoose.Schema(
 );
 
 // Account-level checklist items that are not tied to a specific character:
-// event shops, Chaos Gate, Field Boss, and similar roster chores. Scheduled
-// presets use `completedForKey` so a completion belongs to one hourly schedule
-// slot instead of remaining complete across future slots.
+// event shops and custom roster chores.
+// Retain retired "chaos_gate", "field_boss" presets and "scheduled" reset in
+// the schema enums so existing user documents with legacy rows can still save
+// unrelated changes without Mongoose validation errors. Those rows are hidden
+// at read boundaries and refused for new adds.
 const sharedTaskSchema = new mongoose.Schema(
   {
     taskId: { type: String, required: true },

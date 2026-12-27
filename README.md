@@ -28,7 +28,7 @@ Side tasks, weekly gold and an auction-bid calculator round out the raid week.
 - **Gold**: weekly gold per character and account with the bound/unbound split, and the six gold earners per account.
 - **Auction calculator**: bids for 4- and 8-player parties from one listing price.
 - **Public log lookup**: `/raid-log` lists a character's public logs with scores, and the newest logs of a whole roster.
-- **Schedules**: weekly reset (catch-up safe), monitor-channel cleanup every 30 minutes, 11 announcement types, and Artist's quiet hours 02:00-09:00 VN.
+- **Schedules**: weekly reset (catch-up safe), monitor-channel cleanup every 30 minutes, 10 announcement types, and Artist's quiet hours 02:00-09:00 VN.
 - **Sharing**: Raid Managers can share their rosters with another user.
 - **Languages**: per-user Tiếng Việt (default) or 日本語; help in vi / jp / en.
 
@@ -53,7 +53,7 @@ Replies are private (ephemeral) unless a row says otherwise.
 | `/raid-language` | anyone (self) | Your display language: 🇻🇳 Tiếng Việt (default) or 🇯🇵 日本語 (a cuter Artist voice) |
 | `/raid-help` | anyone | Drill-down help; `language:` overrides the language for one call (vi / en / jp) |
 | `/raid-channel` | admin | Register the monitor channel, toggle schedules, repin the welcome |
-| `/raid-announce` | admin | List, enable, disable or redirect the 11 announcement types per guild |
+| `/raid-announce` | admin | List, enable, disable or redirect the 10 announcement types per guild |
 | `/raid-server` | bot owner | `list` the servers Artist is in, or `leave server:` one (see [Access](#access-and-sharing)) |
 
 **Raid Manager** = a Discord user ID in `RAID_MANAGER_ID` (comma-separated). Managers get a 15 s
@@ -103,15 +103,15 @@ in, marked when seen from another bucket, e.g. `2/2 (Normal Clear)`.
 ### Side tasks
 
 - **Per character**: daily and weekly tasks (up to 3 daily + 5 weekly); `add` with `action:single` or `all`, `remove`, `clear`.
-- **Shared per roster**: Event Shop, Chaos Gate, Field Boss or custom presets (up to 5 daily + 5 weekly + 5 scheduled); `shared-add all_rosters:true` adds to every saved roster; `expires_at:YYYY-MM-DD` hides an expired event shop.
-- Ticked in `/raid-status` → 📝 Side tasks. They reset at 17:00 VN daily and Wednesday 17:00 VN weekly. Scheduled presets (Chaos Gate Mon/Thu/Sat/Sun, Field Boss Tue/Fri/Sun) follow 11 AM-5 AM US Eastern windows, daylight saving included, so they open an hour later in VN during US winter time.
+- **Shared per roster**: Event Shop or custom presets (up to 5 daily + 5 weekly); `shared-add all_rosters:true` adds to every saved roster; `expires_at:YYYY-MM-DD` hides an expired event shop.
+- Ticked in `/raid-status` → 📝 Side tasks. They reset at 17:00 VN daily and Wednesday 17:00 VN weekly.
 - Writes to a shared roster recheck edit access before each save attempt and stay bound to the original owner, so a revoked grant cannot finish a pending retry.
 
 ### Schedules and announcements
 
 - **Weekly reset**, Wednesday 17:00 VN: checked every 30 minutes (Wednesday ≥ 10:00 UTC), once per user through `weeklyResetKey` (ISO week); a bot that was offline through the window resets on its next check.
-- **Monitor-channel cleanup** every 30 minutes. During Artist's quiet hours (02:00-09:00 VN, with a bedtime and a morning catch-up sweep) her scheduled posts stay quiet: Chaos Gate / Field Boss and maintenance reminders, the weekly reset and the daily roster report. Something due at exactly 02:00 or 09:00 still posts.
-- **Announcement types** (`/raid-announce`): `daily-roster-sync`, `weekly-reset`, `stuck-nudge`, `set-greeting`, `hourly-cleanup`, `artist-bedtime`, `artist-wakeup`, `whisper-ack`, `maintenance-early`, `maintenance-countdown` and the opt-in `world-event-reminder`, which posts 20 minutes before Chaos Gate or Field Boss, names whichever spawns and combines Sunday overlaps.
+- **Monitor-channel cleanup** every 30 minutes. During Artist's quiet hours (02:00-09:00 VN, with a bedtime and a morning catch-up sweep) her scheduled posts stay quiet: maintenance reminders, the weekly reset and the daily roster report. Something due at exactly 02:00 or 09:00 still posts.
+- **Announcement types** (`/raid-announce`): `daily-roster-sync`, `weekly-reset`, `stuck-nudge`, `set-greeting`, `hourly-cleanup`, `artist-bedtime`, `artist-wakeup`, `whisper-ack`, `maintenance-early` and `maintenance-countdown`.
 
 ### Auction calculator
 

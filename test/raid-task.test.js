@@ -9,7 +9,6 @@ const { dailyResetStartMs } = require("../bot/utils/raid/schedule/reset-windows"
 const {
   SHARED_TASK_CAP_DAILY,
   SHARED_TASK_CAP_WEEKLY,
-  SHARED_TASK_CAP_SCHEDULED,
 } = require("../bot/handlers/raid/task");
 const {
   TASK_CAP_DAILY,
@@ -23,11 +22,11 @@ const {
 } = require("../bot/utils/raid/tasks/side-tasks");
 const {
   ensureSharedTasks,
-  parseSharedTaskExpiresAt,
-  resolveScheduledSharedTaskState,
   getSharedTaskDisplay,
-  getNextSharedTaskTransitionMs,
+  getVisibleSharedTasks,
+  parseSharedTaskExpiresAt,
 } = require("../bot/utils/raid/tasks/shared-tasks");
+const User = require("../bot/models/user");
 
 // ---------------------------------------------------------------------------
 // dailyResetStartMs - LA daily reset is 17:00 VN = 10:00 UTC
@@ -70,10 +69,9 @@ test("TASK_CAP constants are 3 daily + 5 weekly", () => {
   assert.equal(TASK_CAP_WEEKLY, 5);
 });
 
-test("SHARED_TASK_CAP constants are 5 daily + 5 weekly + 5 scheduled", () => {
+test("SHARED_TASK_CAP constants are 5 daily + 5 weekly", () => {
   assert.equal(SHARED_TASK_CAP_DAILY, 5);
   assert.equal(SHARED_TASK_CAP_WEEKLY, 5);
-  assert.equal(SHARED_TASK_CAP_SCHEDULED, 5);
 });
 
 test("generateTaskId returns non-empty string < 20 chars", () => {
@@ -225,102 +223,114 @@ test("parseSharedTaskExpiresAt accepts YYYY-MM-DD and rejects invalid dates", ()
   assert.equal(parseSharedTaskExpiresAt(""), null);
 });
 
-test("scheduled shared task: Chaos Gate completion key follows hourly spawn slots", () => {
-  const task = { preset: "chaos_gate", reset: "scheduled", completedForKey: "" };
-  const mondayLate = new Date("2026-04-28T02:30:00.000Z"); // Mon 22:30 UTC-4.
-  const sameMondaySlot = new Date("2026-04-28T02:59:00.000Z"); // Mon 22:59 UTC-4.
-  const nextMondaySlot = new Date("2026-04-28T03:00:00.000Z"); // Mon 23:00 UTC-4.
-  const beforeDailyReset = new Date("2026-04-28T09:30:00.000Z"); // Tue 05:30 UTC-4, before 10:00 UTC reset.
-  const afterWindow = new Date("2026-04-28T10:05:00.000Z"); // Tue 06:05 UTC-4.
+test("retired chaos_gate and field_boss shared tasks stay hidden while unrelated writes still validate and save", async () => {
+  const { EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder } = require("discord.js");
+  const { UI, getCharacterName, truncateText } = require("../bot/utils/raid/common/shared");
+  const { createRaidStatusTaskUi } = require("../bot/handlers/raid-status/task/task-ui");
 
-  const lateState = resolveScheduledSharedTaskState(task, mondayLate);
-  const sameSlotState = resolveScheduledSharedTaskState(task, sameMondaySlot);
-  const nextSlotState = resolveScheduledSharedTaskState(task, nextMondaySlot);
-  const beforeResetState = resolveScheduledSharedTaskState(task, beforeDailyReset);
-  const afterState = resolveScheduledSharedTaskState(task, afterWindow);
-
-  assert.equal(lateState.active, true);
-  assert.equal(beforeResetState.active, true);
-  assert.equal(lateState.key, "chaos_gate:slot:2026-04-28T02:00Z");
-  assert.equal(sameSlotState.key, lateState.key);
-  assert.equal(nextSlotState.key, "chaos_gate:slot:2026-04-28T03:00Z");
-  assert.equal(beforeResetState.key, "chaos_gate:slot:2026-04-28T09:00Z");
-  assert.equal(lateState.slotEndAtMs, Date.UTC(2026, 3, 28, 3, 0, 0, 0));
-  assert.equal(lateState.windowEndAtMs, Date.UTC(2026, 3, 28, 10, 0, 0, 0));
-  assert.equal(afterState.active, false);
-  assert.equal(afterState.nextAtMs, Date.UTC(2026, 3, 30, 15, 0, 0, 0));
-  assert.match(
-    getSharedTaskDisplay(task, mondayLate).status,
-    new RegExp(`<t:${Math.floor(lateState.slotEndAtMs / 1000)}:R>`)
-  );
-  const activeDisplay = getSharedTaskDisplay(task, mondayLate);
-  const inactiveDisplay = getSharedTaskDisplay(task, afterWindow);
-  assert.doesNotMatch(activeDisplay.optionStatus, /<t:/);
-  assert.equal(activeDisplay.optionStatus, "Đang mở");
-  assert.match(
-    activeDisplay.status,
-    new RegExp(`<t:${Math.floor(lateState.slotEndAtMs / 1000)}:f>`)
-  );
-  assert.doesNotMatch(activeDisplay.status, /VN · .* ET/);
-  assert.match(inactiveDisplay.status, /<t:\d+:R>/);
-  assert.match(inactiveDisplay.status, /<t:\d+:f>/);
-  assert.doesNotMatch(inactiveDisplay.status, /VN · .* ET/);
-  assert.equal(inactiveDisplay.optionStatus, "Mở T5 22:00 VN");
-});
-
-test("scheduled shared task: Chaos Gate follows US Eastern standard time in winter", () => {
-  const task = { preset: "chaos_gate", reset: "scheduled", completedForKey: "" };
-  const wednesdayNoonVn = new Date("2026-11-04T05:00:00.000Z");
-  const fridayLastSlot = new Date("2026-11-06T10:30:00.000Z"); // Fri 05:30 EST.
-
-  const waiting = resolveScheduledSharedTaskState(task, wednesdayNoonVn);
-  const lastSlot = resolveScheduledSharedTaskState(task, fridayLastSlot);
-
-  assert.equal(waiting.active, false);
-  assert.equal(waiting.nextAtMs, Date.UTC(2026, 10, 5, 16, 0, 0, 0)); // Thu 23:00 VN
-  assert.equal(getSharedTaskDisplay(task, wednesdayNoonVn).optionStatus, "Mở T5 23:00 VN");
-  assert.equal(lastSlot.active, true);
-  assert.equal(lastSlot.key, "chaos_gate:slot:2026-11-06T10:00Z");
-  assert.equal(lastSlot.windowEndAtMs, Date.UTC(2026, 10, 6, 11, 0, 0, 0));
-});
-
-test("scheduled shared task: Field Boss follows Tue/Fri/Sun UTC-4 windows", () => {
-  const task = { preset: "field_boss", reset: "scheduled", completedForKey: "" };
-  const sundayLate = new Date("2026-04-27T02:30:00.000Z"); // Sun 22:30 UTC-4.
-  const mondayNoon = new Date("2026-04-27T16:00:00.000Z"); // Mon 12:00 UTC-4.
-  const tuesdayNoon = new Date("2026-04-28T16:00:00.000Z"); // Tue 12:00 UTC-4.
-  const wednesdayNoon = new Date("2026-04-29T16:00:00.000Z"); // Wed 12:00 UTC-4.
-
-  const sundayState = resolveScheduledSharedTaskState(task, sundayLate);
-  const tuesdayState = resolveScheduledSharedTaskState(task, tuesdayNoon);
-
-  assert.equal(sundayState.active, true);
-  assert.equal(resolveScheduledSharedTaskState(task, mondayNoon).active, false);
-  assert.equal(tuesdayState.active, true);
-  assert.equal(resolveScheduledSharedTaskState(task, wednesdayNoon).active, false);
-  assert.equal(sundayState.key, "field_boss:slot:2026-04-27T02:00Z");
-  assert.equal(tuesdayState.key, "field_boss:slot:2026-04-28T16:00Z");
-});
-
-test("scheduled shared task: next transition helper returns nearest open or close", () => {
-  const account = {
-    sharedTasks: [
-      { taskId: "manual", preset: "event_shop", reset: "weekly" },
-      { taskId: "cg", preset: "chaos_gate", reset: "scheduled" },
-      { taskId: "fb", preset: "field_boss", reset: "scheduled" },
+  const doc = User.hydrate({
+    _id: "507f1f77bcf86cd799439011",
+    discordId: "legacy-user-1",
+    language: "vi",
+    accounts: [
+      {
+        accountName: "Main",
+        characters: [
+          { id: "c1", name: "Aki", class: "Artist", itemLevel: 1740, sideTasks: [] },
+        ],
+        sharedTasks: [
+          { taskId: "legacy-cg", preset: "chaos_gate", name: "Chaos Gate", reset: "scheduled", completed: false },
+          {
+            taskId: "legacy-fb",
+            preset: "field_boss",
+            name: "Field Boss",
+            reset: "scheduled",
+            completed: true,
+            completedForKey: "field_boss:slot:2026-04-28T16:00Z",
+          },
+          { taskId: "live-shop", preset: "event_shop", name: "Event Shop", reset: "weekly", completed: false },
+        ],
+      },
+      {
+        accountName: "RetiredOnly",
+        characters: [
+          { id: "c2", name: "Bao", class: "Bard", itemLevel: 1730, sideTasks: [] },
+        ],
+        sharedTasks: [
+          { taskId: "only-cg", preset: "chaos_gate", name: "Chaos Gate", reset: "scheduled", completed: false },
+          { taskId: "only-fb", preset: "field_boss", name: "Field Boss", reset: "scheduled", completed: false },
+        ],
+      },
     ],
-  };
-  const mondayLate = new Date("2026-04-28T02:30:00.000Z"); // Mon 22:30 UTC-4.
-  const afterWindow = new Date("2026-04-28T10:05:00.000Z"); // Tue 06:05 UTC-4.
+  });
 
-  assert.equal(
-    getNextSharedTaskTransitionMs(account, mondayLate),
-    Date.UTC(2026, 3, 28, 3, 0, 0, 0)
+  // Read surfaces hide both retired presets while keeping live shared tasks.
+  assert.deepEqual(
+    getVisibleSharedTasks(doc.accounts[0]).map((task) => task.taskId),
+    ["live-shop"]
   );
-  assert.equal(
-    getNextSharedTaskTransitionMs(account, afterWindow),
-    Date.UTC(2026, 3, 28, 15, 0, 0, 0)
+  assert.deepEqual(getVisibleSharedTasks(doc.accounts[1]), []);
+
+  const taskUi = createRaidStatusTaskUi({
+    EmbedBuilder,
+    ActionRowBuilder,
+    StringSelectMenuBuilder,
+    UI,
+    getCharacterName,
+    truncateText,
+    lang: "en",
+    getAccounts: () => doc.accounts,
+    getCurrentPage: () => 0,
+    getCurrentView: () => "task",
+    getTaskCharFilter: () => undefined,
+  });
+  const mainEmbedText = JSON.stringify(taskUi.buildTaskViewEmbed(doc.accounts[0]).toJSON());
+  assert.match(mainEmbedText, /Event Shop/);
+  assert.doesNotMatch(mainEmbedText, /Chaos Gate|Field Boss/);
+  const mainSharedRow = taskUi.buildSharedTaskToggleRow(false).toJSON().components[0];
+  assert.deepEqual(
+    mainSharedRow.options.map((opt) => opt.value),
+    ["shared::live-shop"]
   );
+
+  const retiredOnlyUi = createRaidStatusTaskUi({
+    EmbedBuilder,
+    ActionRowBuilder,
+    StringSelectMenuBuilder,
+    UI,
+    getCharacterName,
+    truncateText,
+    lang: "en",
+    getAccounts: () => doc.accounts,
+    getCurrentPage: () => 1,
+    getCurrentView: () => "task",
+    getTaskCharFilter: () => undefined,
+  });
+  const emptyEmbedText = JSON.stringify(retiredOnlyUi.buildTaskViewEmbed(doc.accounts[1]).toJSON());
+  assert.doesNotMatch(emptyEmbedText, /Chaos Gate|Field Boss/);
+  assert.equal(retiredOnlyUi.buildSharedTaskToggleRow(false), null);
+
+  // An unrelated write on the same Mongoose document still validates cleanly.
+  let saved = false;
+  doc.save = async function () {
+    await this.validate();
+    saved = true;
+    return this;
+  };
+  doc.language = "en";
+  doc.accounts[0].characters[0].sideTasks.push({
+    taskId: "side-1",
+    name: "Una Daily",
+    reset: "daily",
+    completed: false,
+    lastResetAt: 0,
+  });
+  await doc.save();
+
+  assert.equal(saved, true);
+  assert.equal(doc.language, "en");
+  assert.equal(doc.accounts[0].characters[0].sideTasks.length, 1);
+  assert.equal(doc.accounts[0].sharedTasks.length, 3);
 });
 
 // ---------------------------------------------------------------------------
@@ -1407,7 +1417,7 @@ test("add-all: skips save() entirely when no char fits (every char dup or cap)",
   assert.equal(replied, true);
 });
 
-test("shared-add: adds Chaos Gate as scheduled roster task", async () => {
+test("shared-add: adds Event Shop as weekly roster task", async () => {
   let savedDoc = null;
   const userDoc = {
     discordId: "u1",
@@ -1444,7 +1454,7 @@ test("shared-add: adds Chaos Gate as scheduled roster task", async () => {
     user: { id: "u1" },
     options: {
       getSubcommand: () => "shared-add",
-      getString: (name) => ({ roster: "main", preset: "chaos_gate" }[name] ?? null),
+      getString: (name) => ({ roster: "main", preset: "event_shop" }[name] ?? null),
       getBoolean: () => false,
     },
     reply: async () => {},
@@ -1454,13 +1464,13 @@ test("shared-add: adds Chaos Gate as scheduled roster task", async () => {
 
   assert.ok(savedDoc, "expected save() to be called");
   const task = savedDoc.accounts[0].sharedTasks[0];
-  assert.equal(task.preset, "chaos_gate");
-  assert.equal(task.name, "Chaos Gate");
-  assert.equal(task.reset, "scheduled");
-  assert.equal(task.lastResetAt, 0);
+  assert.equal(task.preset, "event_shop");
+  assert.equal(task.name, "Event Shop");
+  assert.equal(task.reset, "weekly");
+  assert.equal(task.lastResetAt, 222);
 });
 
-test("shared-add autocomplete: preset labels show already-added state", async () => {
+test("shared-add autocomplete: preset labels show already-added state and omit retired presets", async () => {
   const userDoc = {
     discordId: "u1",
     accounts: [
@@ -1468,7 +1478,9 @@ test("shared-add autocomplete: preset labels show already-added state", async ()
         accountName: "main",
         characters: [],
         sharedTasks: [
+          { taskId: "shop", preset: "event_shop", name: "Event Shop", reset: "weekly" },
           { taskId: "cg", preset: "chaos_gate", name: "Chaos Gate", reset: "scheduled" },
+          { taskId: "fb", preset: "field_boss", name: "Field Boss", reset: "scheduled" },
         ],
       },
     ],
@@ -1503,9 +1515,22 @@ test("shared-add autocomplete: preset labels show already-added state", async ()
 
   await handlers.handleRaidTaskAutocomplete(interaction);
 
-  const chaosGate = choices.find((choice) => choice.value === "chaos_gate");
-  assert.ok(chaosGate, "expected chaos_gate autocomplete choice");
-  assert.match(chaosGate.name, /đã thêm/);
+  assert.deepEqual(choices.map((choice) => choice.value), ["event_shop", "custom"]);
+  const eventShop = choices.find((choice) => choice.value === "event_shop");
+  assert.match(eventShop.name, /đã thêm/);
+
+  // shared-remove autocomplete also hides legacy retired tasks.
+  let removeChoices = null;
+  await handlers.handleRaidTaskAutocomplete({
+    user: { id: "u1" },
+    options: {
+      getSubcommand: () => "shared-remove",
+      getFocused: () => ({ name: "task", value: "" }),
+      getString: (name) => (name === "roster" ? "main" : null),
+    },
+    respond: async (value) => { removeChoices = value; },
+  });
+  assert.deepEqual(removeChoices.map((choice) => choice.value), ["shop"]);
 });
 
 test("shared-add: all_rosters adds missing rosters and skips duplicates", async () => {
@@ -1522,7 +1547,7 @@ test("shared-add: all_rosters adds missing rosters and skips duplicates", async 
         accountName: "alt",
         characters: [],
         sharedTasks: [
-          { taskId: "existing", preset: "chaos_gate", name: "Chaos Gate", reset: "scheduled" },
+          { taskId: "existing", preset: "event_shop", name: "Event Shop", reset: "weekly" },
         ],
       },
     ],
@@ -1552,7 +1577,7 @@ test("shared-add: all_rosters adds missing rosters and skips duplicates", async 
     user: { id: "u1" },
     options: {
       getSubcommand: () => "shared-add",
-      getString: (name) => ({ roster: "main", preset: "chaos_gate" }[name] ?? null),
+      getString: (name) => ({ roster: "main", preset: "event_shop" }[name] ?? null),
       getBoolean: (name) => name === "all_rosters",
     },
     reply: async () => {},
@@ -1562,7 +1587,7 @@ test("shared-add: all_rosters adds missing rosters and skips duplicates", async 
 
   assert.ok(savedDoc, "expected save() to be called");
   assert.equal(savedDoc.accounts[0].sharedTasks.length, 1);
-  assert.equal(savedDoc.accounts[0].sharedTasks[0].preset, "chaos_gate");
+  assert.equal(savedDoc.accounts[0].sharedTasks[0].preset, "event_shop");
   assert.equal(savedDoc.accounts[1].sharedTasks.length, 1);
   assert.equal(savedDoc.accounts[1].sharedTasks[0].taskId, "existing");
 });
@@ -1575,8 +1600,8 @@ test("shared-remove: deletes one roster shared task by id", async () => {
       {
         accountName: "main",
         sharedTasks: [
-          { taskId: "keep", name: "Event Shop", reset: "weekly" },
-          { taskId: "drop", name: "Chaos Gate", reset: "scheduled" },
+          { taskId: "keep", preset: "event_shop", name: "Event Shop", reset: "weekly" },
+          { taskId: "drop", preset: "custom", name: "Guild Bloodstone", reset: "weekly" },
         ],
       },
     ],

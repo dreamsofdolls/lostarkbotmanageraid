@@ -10,9 +10,6 @@ const {
   replyNotice,
 } = require("../../../utils/raid/common/shared");
 const {
-  getNextSharedTaskTransitionMs,
-} = require("../../../utils/raid/tasks/shared-tasks");
-const {
   STATUS_COMPONENT_ACTION,
   getStatusComponentRoute,
 } = require("./component-routes");
@@ -34,7 +31,7 @@ const LIVE_SNAPSHOT_ACTIONS = new Set([
  * Attach interaction handlers and release live subscriptions when the view expires.
  * @param {object} options - Session state, render callbacks and Discord message.
  * @param {() => void} [options.onEnd] - Release active session resources.
- * @returns {{collector: object, isEnded: Function, scheduleTaskAutoRefresh: Function}} View lifecycle.
+ * @returns {{collector: object, isEnded: Function}} View lifecycle.
  */
 function attachRaidStatusComponentCollector({
   EmbedBuilder,
@@ -43,10 +40,6 @@ function attachRaidStatusComponentCollector({
   message,
   lang,
   sessionMs,
-  taskAutoRefreshGraceMs,
-  getAccounts,
-  getCurrentPage,
-  getCurrentView,
   buildCurrentEmbeds,
   buildEmbedAndCanvas,
   buildComponents,
@@ -57,51 +50,13 @@ function attachRaidStatusComponentCollector({
   redrawMessage = null,
 }) {
   const collector = message.createMessageComponentCollector({ time: sessionMs });
-  const sessionExpiresAtMs = Date.now() + sessionMs;
   let collectorEnded = false;
-  let taskAutoRefreshTimer = null;
   const redrawCard = redrawMessage || createStatusRedraw({
     interaction,
     buildEmbedAndCanvas,
     buildComponents,
     isSessionEnded: () => collectorEnded,
   });
-
-  const clearTaskAutoRefresh = () => {
-    if (taskAutoRefreshTimer) {
-      clearTimeout(taskAutoRefreshTimer);
-      taskAutoRefreshTimer = null;
-    }
-  };
-
-  const scheduleTaskAutoRefresh = () => {
-    clearTaskAutoRefresh();
-    if (collectorEnded || getCurrentView() !== "task") return;
-
-    const nextTransitionMs = getNextSharedTaskTransitionMs(
-      getAccounts()[getCurrentPage()],
-      new Date()
-    );
-    if (!nextTransitionMs) return;
-
-    const fireAtMs = nextTransitionMs + taskAutoRefreshGraceMs;
-    if (fireAtMs >= sessionExpiresAtMs) return;
-
-    const delayMs = Math.max(taskAutoRefreshGraceMs, fireAtMs - Date.now());
-    taskAutoRefreshTimer = setTimeout(async () => {
-      taskAutoRefreshTimer = null;
-      if (collectorEnded || getCurrentView() !== "task") return;
-      let drawn;
-      try {
-        drawn = await redrawCard();
-      } catch (err) {
-        console.warn("[raid-status task auto-refresh] edit failed:", err?.message || err);
-        return;
-      }
-      // A dropped redraw was overtaken by a newer one, which reschedules.
-      if (drawn) scheduleTaskAutoRefresh();
-    }, delayMs);
-  };
 
   async function routeOwnerComponent(component) {
     const route = getStatusComponentRoute(component.customId || "");
@@ -130,11 +85,9 @@ function attachRaidStatusComponentCollector({
     const result = await handler(component);
     if (!route.redraw || result?.redraw === false) return;
 
-    const updated = await redrawCard().catch((err) => {
+    await redrawCard().catch((err) => {
       console.warn("[raid-status component] edit failed:", err?.message || err);
-      return false;
     });
-    if (updated) scheduleTaskAutoRefresh();
   }
 
   collector.on("collect", async (component) => {
@@ -175,7 +128,6 @@ function attachRaidStatusComponentCollector({
 
   collector.on("end", async () => {
     collectorEnded = true;
-    clearTaskAutoRefresh();
     if (typeof onEnd === "function") {
       try {
         onEnd();
@@ -203,7 +155,6 @@ function attachRaidStatusComponentCollector({
   return {
     collector,
     isEnded: () => collectorEnded,
-    scheduleTaskAutoRefresh,
   };
 }
 

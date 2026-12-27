@@ -4,7 +4,6 @@
 const { tPick: t } = require("../../../services/i18n");
 const { createTaskMutationHandler } = require("./write-handler");
 const {
-  SCHEDULED_RESET,
   SHARED_TASK_PRESETS,
   getSharedTaskPreset,
   ensureSharedTasks,
@@ -24,7 +23,6 @@ const { NoticeKind, buildRosterNotFoundNotice } = require("../../../utils/raid/c
 const { hasRosterAccounts } = require("../../../utils/user-doc");
 
 function resolveSharedTaskReset(preset, requestedReset) {
-  if (preset.kind === "scheduled") return SCHEDULED_RESET;
   if (requestedReset === "daily" || requestedReset === "weekly") {
     return requestedReset;
   }
@@ -115,7 +113,7 @@ function buildSharedTaskRecord(request, now, deps) {
     createdAt: now,
     expiresAt: request.expiresAt,
     archivedAt: null,
-    timezone: request.preset.timeZone || "America/Los_Angeles",
+    timezone: "America/Los_Angeles",
   };
 }
 
@@ -239,16 +237,11 @@ function buildNoNewRosterNotice(result, request, lang) {
 }
 
 function buildDuplicateNotice(result, request, lang) {
-  const description = request.preset.kind === "scheduled"
-    ? t("raid-task.sharedAdd.duplicateScheduledDescription", lang, {
-        rosterName: result.resolvedRosterName,
-        presetLabel: request.preset.label,
-      })
-    : t("raid-task.sharedAdd.duplicateNamedDescription", lang, {
-        rosterName: result.resolvedRosterName,
-        taskName: request.taskName,
-        resetLabel: formatSharedResetDetail(request.reset, { t, lang }),
-      });
+  const description = t("raid-task.sharedAdd.duplicateNamedDescription", lang, {
+    rosterName: result.resolvedRosterName,
+    taskName: request.taskName,
+    resetLabel: formatSharedResetDetail(request.reset, { t, lang }),
+  });
 
   return {
     kind: NoticeKind.INPUT,

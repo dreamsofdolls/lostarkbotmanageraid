@@ -13,7 +13,6 @@ const {
   SHARED_TASK_PRESET_ORDER,
   normalizeName,
   sharedTaskHasPreset,
-  sharedPresetLabel,
   findAccountInUser,
 } = require("../../../../utils/raid/tasks/side-tasks");
 
@@ -97,7 +96,7 @@ function createSharedTaskAutocompleteHandlers({
       .map((presetKey) => SHARED_TASK_PRESETS[presetKey])
       .filter(Boolean)
       .map((preset) => {
-        const label = sharedPresetLabel(preset);
+        const label = preset.label;
         const status = presetStatusFor({ preset, selectedAccount, accounts, now, lang });
         return {
           label,

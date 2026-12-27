@@ -1,10 +1,9 @@
 /**
  * handlers/raid/task.js
  * /raid-task: per-character + roster-level side tasks (Una dailies,
- * Chaos Gate, Field Boss, custom presets). Subcommands: add / remove
- * / clear / shared-add / shared-remove. Auto-reset 17:00 VN daily,
- * Wed 17:00 weekly; scheduled presets follow US Eastern (ET) windows. Toggle
- * complete via the /raid-status side-tasks dropdown.
+ * Event Shop, custom presets). Subcommands: add / remove / clear /
+ * shared-add / shared-remove. Auto-reset 17:00 VN daily, Wed 17:00 weekly.
+ * Toggle complete via the /raid-status side-tasks dropdown.
  */
 
 "use strict";
@@ -26,7 +25,6 @@ const { createRaidTaskWriteTargetResolver } = require("./task/write-target");
 const {
   SHARED_TASK_CAP_DAILY,
   SHARED_TASK_CAP_WEEKLY,
-  SHARED_TASK_CAP_SCHEDULED,
 } = require("../../utils/raid/tasks/shared-tasks");
 
 /**
@@ -201,5 +199,4 @@ module.exports = {
   createRaidTaskCommand,
   SHARED_TASK_CAP_DAILY,
   SHARED_TASK_CAP_WEEKLY,
-  SHARED_TASK_CAP_SCHEDULED,
 };

@@ -3,7 +3,7 @@
 /**
  * services/discord/resolve-guild-channel.js
  * Shared "resolve a guild channel by ID" helper for the announcement
- * schedulers (auto-cleanup, maintenance, world-event, weekly-reset,
+ * schedulers (auto-cleanup, maintenance, weekly-reset,
  * daily-roster-announcement). Keeps the cache-then-fetch lookup, the
  * cache-miss fetch fallback and the swallow-on-failure behaviour identical
  * across every scheduler, so a change to the lookup rules only has to

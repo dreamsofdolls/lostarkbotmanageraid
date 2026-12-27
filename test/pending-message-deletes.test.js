@@ -45,8 +45,8 @@ test("persisted auto-delete survives a bot restart and sweeps the expired messag
   let now = Date.UTC(2026, 11, 15, 3, 40, 0); // 10:40 VN
   const timers = [];
 
-  // Process 1: posts the Chaos Gate reminder at 10:40 VN with 21m TTL, then restarts at 10:49 VN
-  // before the in-memory timer ever fires.
+  // Process 1: posts a temporary announcement at 10:40 VN with 20m TTL, then
+  // restarts at 10:49 VN before the in-memory timer ever fires.
   const process1 = createPendingMessageDeleteService({
     PendingMessageDelete,
     nowMs: () => now,
@@ -70,7 +70,7 @@ test("persisted auto-delete survives a bot restart and sweeps the expired messag
     }),
   };
 
-  await postChannelAnnouncement(channel, "Chaos Gate at 11:00", 20 * 60 * 1000, "world-event reminder");
+  await postChannelAnnouncement(channel, "Maintenance starts at 11:00", 20 * 60 * 1000, "maintenance notice");
   assert.equal(PendingMessageDelete.rows.size, 1);
   assert.equal(PendingMessageDelete.rows.get("msg-1040").deleteAt.getTime(), now + 20 * 60 * 1000);
   assert.equal(timers.length, 1);
@@ -99,7 +99,7 @@ test("persisted auto-delete survives a bot restart and sweeps the expired messag
   assert.deepEqual(deletedIds, []);
   assert.equal(PendingMessageDelete.rows.size, 1);
 
-  // At 11:01 VN, process 2 sweeps and deletes the pre-restart Chaos Gate message + clears DB row.
+  // At 11:01 VN, process 2 sweeps and deletes the pre-restart message + clears DB row.
   now = Date.UTC(2026, 11, 15, 4, 1, 0);
   const afterDue = await process2.sweepDuePendingDeletes(client);
   assert.deepEqual(afterDue, { checked: 1, deleted: 1, cleared: 0, deferred: 0 });
@@ -196,7 +196,7 @@ test("scheduleMessageDelete falls back to the local timer when Mongo persistence
   await service.scheduleMessageDelete({
     sent: { id: "msg-fb", channelId: "chan-fb", delete: async () => { deleted = true; } },
     ttlMs: 1_000,
-    logTag: "world-event reminder",
+    logTag: "maintenance notice",
   });
 
   assert.equal(warnings.length, 1);

@@ -246,3 +246,25 @@ test("a weekly shared task clicked after reset is marked done for the new cycle"
   assert.equal(task.completedAt, AFTER_RESET.getTime());
   assert.equal(task.lastResetAt, weeklyResetStartMs(AFTER_RESET));
 });
+
+test("toggleParsedSideTask ignores retired chaos_gate and field_boss shared tasks without saving", async () => {
+  const userDoc = makeUserDoc();
+  let saveCalls = 0;
+  userDoc.save = async () => { saveCalls += 1; };
+  userDoc.accounts[0].sharedTasks.push(
+    { taskId: "legacy-cg", preset: "chaos_gate", name: "Chaos Gate", reset: "scheduled", completed: false },
+    { taskId: "legacy-fb", preset: "field_boss", name: "Field Boss", reset: "scheduled", completed: false },
+  );
+  const opts = baseOptions(userDoc);
+
+  for (const id of ["legacy-cg", "legacy-fb"]) {
+    const result = await toggleParsedSideTask({
+      ...opts,
+      parsed: parseTaskToggleValue(`shared::${id}`),
+    });
+    assert.deepEqual(result, { handled: true, ok: true });
+  }
+  assert.equal(saveCalls, 0);
+  assert.equal(userDoc.accounts[0].sharedTasks[1].completed, false);
+  assert.equal(userDoc.accounts[0].sharedTasks[2].completed, false);
+});

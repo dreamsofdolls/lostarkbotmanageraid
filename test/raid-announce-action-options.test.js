@@ -83,7 +83,7 @@ test("autocomplete on raid-announce from a stale client answers with an empty li
   assert.deepEqual(logged, [], "a rejected respond is swallowed, not routed to the error handler");
 });
 
-test("world-event reminder toggle writes the exact nested enabled field", async () => {
+test("announcement toggle writes the exact nested enabled field", async () => {
   for (const [action, enabled] of [["on", true], ["off", false]]) {
     const writes = [];
     const replies = [];
@@ -96,9 +96,9 @@ test("world-event reminder toggle writes the exact nested enabled field", async 
       action,
       current: { enabled: !enabled, channelId: null },
       currentEntry: {
-        subdocKey: "worldEventReminder",
-        type: "world-event-reminder",
-        typeLabel: "Chaos Gate / Field Boss · T-5m",
+        subdocKey: "maintenanceEarly",
+        type: "maintenance-early",
+        typeLabel: "Nhắc bảo trì sớm",
       },
       guildId: "guild-1",
       lang: "vi",
@@ -110,7 +110,7 @@ test("world-event reminder toggle writes the exact nested enabled field", async 
     assert.deepEqual(writes, [{
       filter: { guildId: "guild-1" },
       update: {
-        $set: { "announcements.worldEventReminder.enabled": enabled },
+        $set: { "announcements.maintenanceEarly.enabled": enabled },
       },
       options: { upsert: true, setDefaultsOnInsert: true },
     }]);

@@ -10,9 +10,9 @@
 "use strict";
 
 const {
-  SCHEDULED_RESET,
   ensureSharedTasks,
   formatSharedResetLabel,
+  isRetiredSharedTask,
   normalizeName,
 } = require("./shared-tasks");
 const { findSharedRosterEntry } = require("../../share-match");
@@ -23,14 +23,11 @@ const TASK_CAP_DAILY = 3;
 const TASK_CAP_WEEKLY = 5;
 const SHARED_TASK_PRESET_ORDER = [
   "event_shop",
-  "chaos_gate",
-  "field_boss",
   "custom",
 ];
 const SHARED_RESET_DETAIL_KEY_BY_TYPE = new Map([
   ["daily", "raid-task.sharedAdd.resetDetailDaily"],
   ["weekly", "raid-task.sharedAdd.resetDetailWeekly"],
-  [SCHEDULED_RESET, "raid-task.sharedAdd.resetDetailScheduled"],
 ]);
 
 /**
@@ -53,14 +50,14 @@ function generateTaskId() {
  * @returns {boolean} true if visible in current /raid-task views
  */
 function isLiveSharedTask(task, nowMs = Date.now()) {
-  if (!task || Number(task.archivedAt) > 0) return false;
+  if (!task || isRetiredSharedTask(task) || Number(task.archivedAt) > 0) return false;
   const expiresAt = Number(task.expiresAt) || 0;
   return !(expiresAt > 0 && expiresAt < nowMs);
 }
 
 /**
  * Does the account already have a live shared task of this preset kind?
- * Used to block duplicate preset adds (event-shop / chaos-gate / etc.).
+ * Used to block duplicate preset adds (e.g. event_shop).
  * @param {object} account - account sub-doc with sharedTasks[]
  * @param {string} presetKey - one of SHARED_TASK_PRESETS keys
  * @param {number} [nowMs=Date.now()] - test clock
@@ -73,14 +70,14 @@ function sharedTaskHasPreset(account, presetKey, nowMs = Date.now()) {
 }
 
 /**
- * Block-list check for a candidate shared-task add. Preset/scheduled
- * tasks dedup by preset key; custom tasks dedup by name+reset pair so
+ * Block-list check for a candidate shared-task add. Non-custom presets
+ * dedup by preset key; custom tasks dedup by name+reset pair so
  * users can't create two identically-named weekly tasks but a custom
  * weekly + custom daily with the same name is fine.
  * @param {Array} sharedTasks - existing account.sharedTasks[]
- * @param {{preset: string, kind: string}} preset - SHARED_TASK_PRESETS entry
+ * @param {{preset: string}} preset - SHARED_TASK_PRESETS entry
  * @param {string} taskName - candidate task display name
- * @param {string} reset - "daily" | "weekly" | "scheduled"
+ * @param {string} reset - "daily" | "weekly"
  * @param {number} [nowMs=Date.now()] - test clock
  * @returns {boolean} true if a duplicate already lives
  */
@@ -90,20 +87,11 @@ function isDuplicateSharedTask(sharedTasks, preset, taskName, reset, nowMs = Dat
     if (preset.preset !== "custom" && task.preset === preset.preset) {
       return true;
     }
-    if (preset.kind === "scheduled") {
-      return task.preset === preset.preset;
-    }
     return (
       normalizeName(task.name) === normalizeName(taskName) &&
       task.reset === reset
     );
   });
-}
-
-function sharedPresetLabel(preset) {
-  if (preset.preset === "chaos_gate") return "Chaos Gate (ET)";
-  if (preset.preset === "field_boss") return "Field Boss (ET)";
-  return preset.label;
 }
 
 function formatSharedResetDetail(reset, { t, lang }) {
@@ -202,7 +190,6 @@ module.exports = {
   normalizeName,
   sharedTaskHasPreset,
   isDuplicateSharedTask,
-  sharedPresetLabel,
   formatSharedResetDetail,
   findCharacterInUser,
   findAccountInUser,

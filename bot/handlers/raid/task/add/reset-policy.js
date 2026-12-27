@@ -11,9 +11,8 @@ function capForReset(reset) {
 
 /**
  * Resolve the cycle-start epoch ms for a task reset type. Daily and weekly
- * tasks anchor to their reset boundary; scheduled or other reset types
- * track by event key and return 0.
- * @param {string} reset - "daily" | "weekly" | "scheduled"
+ * tasks anchor to their reset boundary; other reset types return 0.
+ * @param {string} reset - "daily" | "weekly"
  * @param {{dailyResetStartMs: Function, weekResetStartMs: Function}} deps
  * @returns {number}
  */

@@ -8,6 +8,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ### Removed
 - `/raid-bg` and `/raid-status` card backgrounds (`userbackgrounds` model, image pipeline, loader, help section, and locale strings). `@resvg/resvg-js` is removed and `@napi-rs/canvas` moves to `devDependencies` (not installed in the production image).
+- Chaos Gate / Field Boss world-event reminder (`world-event-reminder` announce type, scheduler, server-status client, and `world-events.js`) and the `chaos_gate` / `field_boss` presets of `/raid-task shared-add`. Existing user documents holding those legacy shared tasks keep saving normally while the retired rows stay hidden.
 
 ## 2026-12-26
 

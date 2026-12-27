@@ -167,10 +167,10 @@ function createRaidTaskCommandDefinition() {
     .addSubcommand((sub) =>
       sub
         .setName("shared-add")
-        .setDescription("Add a roster-level shared task (event shop, Chaos Gate, Field Boss)")
+        .setDescription("Add a roster-level shared task (event shop, custom)")
         .setDescriptionLocalizations({
-          vi: "Thêm shared task cấp roster (event shop, Chaos Gate, Field Boss)",
-          ja: "ロスター単位の共有タスクを追加（イベントショップ・カオスゲート・フィールドボス）",
+          vi: "Thêm shared task cấp roster (event shop, tùy chọn)",
+          ja: "ロスター単位の共有タスクを追加（イベントショップ・カスタム）",
         })
         .addStringOption((opt) =>
           opt
@@ -209,10 +209,10 @@ function createRaidTaskCommandDefinition() {
         .addStringOption((opt) =>
           opt
             .setName("reset")
-            .setDescription("Manual shared task reset cycle (ignored by scheduled presets)")
+            .setDescription("Shared task reset cycle (default: weekly)")
             .setDescriptionLocalizations({
-              vi: "Chu kỳ reset thủ công cho shared task (preset có lịch sẽ bỏ qua)",
-              ja: "共有タスクの手動リセット周期（スケジュール済みプリセットでは無視）",
+              vi: "Chu kỳ reset cho shared task (mặc định: weekly)",
+              ja: "共有タスクのリセット周期（既定: ウィークリー）",
             })
             .setRequired(false)
             .addChoices(...TASK_RESET_CHOICES)

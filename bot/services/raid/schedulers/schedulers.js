@@ -42,9 +42,6 @@ const {
 const { createDailyRosterAnnouncementService } = require("./daily-roster-announcement");
 const { createMaintenanceSchedulerService } = require("./maintenance-scheduler");
 const { createSideTaskResetService } = require("./side-task-reset");
-const {
-  createWorldEventReminderSchedulerService,
-} = require("./world-event-reminder-scheduler");
 
 /**
  * Compose raid maintenance, all-roster refresh and announcement schedulers.
@@ -67,7 +64,6 @@ function createRaidSchedulerService({
   applyStaleAccountRefreshes,
   onAutoManageCollected = null,
   getBibleBackoffRemainingMs,
-  checkServerStatus = null,
 }) {
   const pendingMessageDeleteService = createPendingMessageDeleteService({
     PendingMessageDelete,
@@ -107,15 +103,6 @@ function createRaidSchedulerService({
     postChannelAnnouncement,
   });
 
-  const worldEventReminderService = createWorldEventReminderSchedulerService({
-    GuildConfig,
-    getAnnouncementsConfig,
-    getGuildLanguage,
-    postChannelAnnouncement,
-    t,
-    checkServerStatus,
-  });
-
   const autoManageDailyService = createAutoManageDailySchedulerService({
     User,
     saveWithRetry,
@@ -135,8 +122,6 @@ function createRaidSchedulerService({
     AUTO_CLEANUP_TICK_MS: autoCleanupService.AUTO_CLEANUP_TICK_MS,
     AUTO_MANAGE_DAILY_TICK_MS: autoManageDailyService.AUTO_MANAGE_DAILY_TICK_MS,
     MAINTENANCE_TICK_MS,
-    WORLD_EVENT_REMINDER_TICK_MS:
-      worldEventReminderService.WORLD_EVENT_REMINDER_TICK_MS,
     MAINTENANCE_TIME_ZONE,
     MAINTENANCE_WEEKDAY,
     MAINTENANCE_HOUR,
@@ -166,18 +151,12 @@ function createRaidSchedulerService({
     startRaidChannelScheduler: autoCleanupService.startRaidChannelScheduler,
     startAutoManageDailyScheduler: autoManageDailyService.startAutoManageDailyScheduler,
     startMaintenanceScheduler: maintenanceService.startMaintenanceScheduler,
-    startWorldEventReminderScheduler:
-      worldEventReminderService.startWorldEventReminderScheduler,
     startSideTaskResetScheduler: sideTaskResetService.startSideTaskResetScheduler,
     dailyResetStartMs,
     resetExpiredSideTasks: sideTaskResetService.resetExpiredSideTasks,
     getAutoCleanupSchedulerStartedAtMs: autoCleanupService.getAutoCleanupSchedulerStartedAtMs,
     getAutoManageSchedulerStartedAtMs: autoManageDailyService.getAutoManageSchedulerStartedAtMs,
     getMaintenanceSchedulerStartedAtMs: maintenanceService.getMaintenanceSchedulerStartedAtMs,
-    getWorldEventReminderSchedulerStartedAtMs:
-      worldEventReminderService.getWorldEventReminderSchedulerStartedAtMs,
-    nextWorldEventReminderBoundaryMs:
-      worldEventReminderService.nextWorldEventReminderBoundaryMs,
     getSideTaskSchedulerStartedAtMs: sideTaskResetService.getSideTaskSchedulerStartedAtMs,
   };
 }
