@@ -1,7 +1,7 @@
 /**
  * services/loalogs-bridge.js
- * Shared URL and Bearer secret validation for RaidManage's internal HTTP
- * clients talking to LoaLogs (support-whitelist forwarder and server-status).
+ * URL and Bearer secret validation for RaidManage's internal HTTP calls to
+ * LoaLogs (the support-whitelist forwarder).
  */
 
 "use strict";
