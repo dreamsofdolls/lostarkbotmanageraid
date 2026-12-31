@@ -42,9 +42,15 @@ function isSoloModeKey(modeKey) {
   return normalizeModeKey(modeKey) === SOLO_MODE_KEY;
 }
 
+function isRetiredRaid(raidKey) {
+  return Object.hasOwn(RAID_REQUIREMENTS, raidKey)
+    && RAID_REQUIREMENTS[raidKey]?.retired === true;
+}
+
 function hasRaidMode(raidKey, modeKey) {
   const normalizedModeKey = normalizeModeKey(modeKey);
   if (!normalizedModeKey || !Object.hasOwn(RAID_REQUIREMENTS, raidKey)) return false;
+  if (isRetiredRaid(raidKey)) return false;
   const modes = RAID_REQUIREMENTS[raidKey]?.modes;
   return !!(modes && Object.hasOwn(modes, normalizedModeKey) && modes[normalizedModeKey]);
 }
@@ -70,6 +76,7 @@ function areEquivalentRaidModes(left, right) {
 function isSelectableMode(raidKey, modeKey) {
   const normalizedModeKey = normalizeModeKey(modeKey);
   if (!normalizedModeKey || !Object.hasOwn(RAID_REQUIREMENTS, raidKey)) return false;
+  if (isRetiredRaid(raidKey)) return false;
   const modes = RAID_REQUIREMENTS[raidKey]?.modes;
   const mode = modes && Object.hasOwn(modes, normalizedModeKey) ? modes[normalizedModeKey] : null;
   return !!mode && mode.selectable !== false;
@@ -86,8 +93,12 @@ function preserveManualRaidModePreference(storedModeKey, incomingModeKey, raidKe
 }
 
 const RAID_REQUIREMENTS = {
+  // Retired from active play: excluded from RAID_ORDER, requirement lists/maps,
+  // pickers, gold slots and syncs, while kept in the catalog so stored
+  // assignedRaids.armoche entries survive saves and /raid-log keeps its names.
   armoche: {
     label: "Act 4",
+    retired: true,
     gates: ["G1", "G2"],
     supportsSolo: true,
     modes: {
@@ -156,6 +167,7 @@ function getRaidLabel(raidKey) {
 function buildRaidRequirementList() {
   const list = [];
   for (const [raidKey, raidGroup] of Object.entries(RAID_REQUIREMENTS)) {
+    if (raidGroup?.retired === true) continue;
     for (const [modeKey, mode] of Object.entries(raidGroup.modes || {})) {
       list.push({
         value: `${raidKey}_${modeKey}`,
@@ -259,12 +271,14 @@ function getGateGoldParts(raidKey, modeKey, gate) {
   return { gold: unbound + bound, bound };
 }
 
-// Canonical progression order: raid groups follow their catalog declaration
-// order (Act 4 -> Kazeros -> Serca -> Horizon -> Belgardin), and modes follow theirs
-// (normal -> solo -> hard -> nightmare). Used to keep raid dropdowns grouped by raid
-// and ordered by difficulty instead of shuffling by pending count, and as the raid
-// key list of the User schema, the reset seed and the per-character raid loops.
-const RAID_ORDER = Object.keys(RAID_REQUIREMENTS);
+// Every catalog key, retired raids included: needed by the User schema so
+// saves never strip stored legacy progress, and by user-initiated full wipes.
+const ALL_RAID_KEYS = Object.freeze(Object.keys(RAID_REQUIREMENTS));
+
+// Canonical progression order for active raids (Kazeros -> Serca -> Horizon ->
+// Belgardin), with modes following declaration order (normal -> solo -> hard ->
+// nightmare). Drives dropdowns, status cards, gold caps and weekly resets.
+const RAID_ORDER = ALL_RAID_KEYS.filter((raidKey) => !isRetiredRaid(raidKey));
 const RAID_SORT_INDEX = new Map(
   RAID_ORDER.map((raidKey, raidIndex) => [raidKey, raidIndex])
 );
@@ -296,6 +310,7 @@ function compareRaidModeOrder(a, b) {
 }
 
 module.exports = {
+  ALL_RAID_KEYS,
   RAID_REQUIREMENTS,
   RAID_ORDER,
   areEquivalentRaidModes,
@@ -311,6 +326,7 @@ module.exports = {
   getGateGoldParts,
   hasRaidMode,
   isGoldBound,
+  isRetiredRaid,
   isSelectableMode,
   isSoloModeKey,
   preserveManualRaidModePreference,

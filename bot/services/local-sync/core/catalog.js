@@ -9,7 +9,12 @@
 
 "use strict";
 
-const { RAID_ORDER, RAID_REQUIREMENTS, BOSS_TO_RAID_GATE } = require("../../../domain/raid-catalog");
+const {
+  RAID_ORDER,
+  RAID_REQUIREMENTS,
+  BOSS_TO_RAID_GATE,
+  isRetiredRaid,
+} = require("../../../domain/raid-catalog");
 const { CLASS_ID_TO_BIBLE_ID, getClassInfoByNumericId } = require("../../../models/Class");
 const {
   CORE_MODE_ALIASES,
@@ -43,7 +48,8 @@ function normalizeDifficulty(raw) {
 function buildLocalSyncCatalog() {
   const raids = {};
   const modeOrder = [];
-  for (const [raidKey, raid] of Object.entries(RAID_REQUIREMENTS)) {
+  for (const raidKey of RAID_ORDER) {
+    const raid = RAID_REQUIREMENTS[raidKey];
     const modes = {};
     for (const [modeKey, mode] of Object.entries(raid.modes || {})) {
       if (!modeOrder.includes(modeKey)) modeOrder.push(modeKey);
@@ -76,10 +82,12 @@ function buildLocalSyncCatalog() {
     raidOrder: [...RAID_ORDER],
     modeOrder,
     raids,
-    bossToRaidGate: [...BOSS_TO_RAID_GATE.entries()].map(([boss, target]) => [
-      boss,
-      { raidKey: target.raidKey, gate: target.gate },
-    ]),
+    bossToRaidGate: [...BOSS_TO_RAID_GATE.entries()]
+      .filter(([, target]) => !isRetiredRaid(target.raidKey))
+      .map(([boss, target]) => [
+        boss,
+        { raidKey: target.raidKey, gate: target.gate },
+      ]),
     difficultyToModeKey: { ...DIFFICULTY_TO_MODE_KEY },
     classesById,
   };

@@ -5,9 +5,9 @@
 // and resolves the user-visible label per locale via the i18n service.
 //
 // Helpers:
-//   getRaidLabel(raidKey, lang)            → "Act 4" / "アクト4"
+//   getRaidLabel(raidKey, lang)            → "Serca" / "セルカ"
 //   getModeLabel(modeKey, lang)            → "Normal" / "ノーマル"
-//   getRaidModeLabel(raidKey, modeKey, l)  → "Act 4 Hard" / "アクト4 ハード"
+//   getRaidModeLabel(raidKey, modeKey, l)  → "Serca Hard" / "セルカ ハード"
 //                                             or raid-specific "Horizon Level 2"
 //
 // All three fall back to the canonical RAID_REQUIREMENTS labels when a

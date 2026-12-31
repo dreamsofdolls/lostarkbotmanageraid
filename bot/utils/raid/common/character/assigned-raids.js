@@ -6,11 +6,13 @@ const {
   toModeLabel,
 } = require("../shared");
 const {
+  ALL_RAID_KEYS,
   RAID_ORDER,
   RAID_REQUIREMENTS,
   getRaidRequirementList,
   getRaidRequirementMap,
   getGatesForRaid,
+  isRetiredRaid,
   isSelectableMode,
 } = require("../../../../domain/raid-catalog");
 const { getGoldOverride } = require("./gold-policy");
@@ -319,9 +321,10 @@ function buildAssignedRaidFromLegacy(legacyRaid) {
 }
 
 /**
- * Every catalog raid of a character, normalized. A raid with no stored mode and
- * no clears takes the default mode; one ticked for gold by hand keeps the mode
- * it was ticked on, retired modes included.
+ * Active catalog raids of a character, normalized, with any stored retired
+ * raid passed through untouched so saves never drop legacy entries. A raid
+ * with no stored mode and no clears takes the default mode; one ticked for
+ * gold by hand keeps the mode it was ticked on, retired modes included.
  * @param {object} character - character document or plain object
  * @returns {Object<string, object>} assigned raids keyed by raid key
  */
@@ -330,6 +333,14 @@ function ensureAssignedRaids(character) {
   const existing = character?.assignedRaids || {};
   const legacyRaids = Array.isArray(character?.raids) ? character.raids : [];
   const assigned = {};
+
+  for (const raidKey of ALL_RAID_KEYS) {
+    if (!isRetiredRaid(raidKey)) continue;
+    const stored = existing[raidKey];
+    if (stored != null && (Object.hasOwn(existing, raidKey) || typeof stored.toObject === "function")) {
+      assigned[raidKey] = toPlainAssignedRaid(stored);
+    }
+  }
 
   for (const raidKey of RAID_ORDER) {
     const sourceRaid = existing[raidKey] || {};

@@ -1,6 +1,6 @@
 "use strict";
 
-const { RAID_ORDER } = require("../../../../domain/raid-catalog");
+const { ALL_RAID_KEYS } = require("../../../../domain/raid-catalog");
 const { t } = require("../../../../services/i18n");
 const {
   NoticeKind,
@@ -68,7 +68,7 @@ function wipeAutoManageState(userDoc) {
     account.lastRefreshAttemptAt = null;
     for (const character of account.characters || []) {
       character.assignedRaids = Object.fromEntries(
-        RAID_ORDER.map((raidKey) => [raidKey, {}])
+        ALL_RAID_KEYS.map((raidKey) => [raidKey, {}])
       );
       character.publicLogDisabled = false;
       character.publicLogDisabledAt = null;

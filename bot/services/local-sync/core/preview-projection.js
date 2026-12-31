@@ -21,6 +21,7 @@ const {
   RAID_REQUIREMENTS,
   getGatesForRaid,
   getGateGoldParts,
+  hasRaidMode,
 } = require("../../../domain/raid-catalog");
 const { normalizeName, toModeLabel } = require("../../../utils/raid/common/shared");
 const {
@@ -94,7 +95,7 @@ function indexBucketsByCharacter(deltaBuckets, scope) {
 
 function raidSupportsPreviewScope(raidKey, scope) {
   if (scope !== COMPANION_SCOPE.solo) return true;
-  return Boolean(RAID_REQUIREMENTS[raidKey]?.modes?.solo);
+  return hasRaidMode(raidKey, "solo");
 }
 
 function resolvePreviewModeKey(raid, scope) {
@@ -161,7 +162,7 @@ function applyPreviewBuckets({
   for (const incomingBucket of charBuckets) {
     if (Number(incomingBucket.lastClearMs) < currentWeekStartMs) continue;
     const bucket = resolveBucketModePreference(rosterDoc, incomingBucket, { rosterIndex });
-    if (!RAID_REQUIREMENTS[bucket.raidKey]?.modes?.[bucket.modeKey]) continue;
+    if (!hasRaidMode(bucket.raidKey, bucket.modeKey)) continue;
     const gates = getGatesForRaid(bucket.raidKey);
     const effectiveGates = gates.slice(0, bucket.gateIndex + 1);
     const modeRequirement = RAID_REQUIREMENTS[bucket.raidKey].modes[bucket.modeKey];

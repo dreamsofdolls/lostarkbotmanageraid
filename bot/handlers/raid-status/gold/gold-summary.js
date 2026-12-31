@@ -58,7 +58,7 @@ function missingLine(entries, isMissing, lang) {
   return names.length > 0 ? goldViewText("missingLine", lang, { names: names.join(", ") }) : "";
 }
 
-// "Act 4, Kazeros → Hard · đổi ngay; Belgardin → Hard · sau reset"
+// "Kazeros, Serca → Hard · đổi ngay; Belgardin → Hard · sau reset"
 function modeChangeGroups(outcomes, lang) {
   const changed = outcomes
     .filter((item) => MODE_OUTCOME_KEYS.has(item.outcome))

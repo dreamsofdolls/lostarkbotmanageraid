@@ -1,6 +1,6 @@
 "use strict";
 
-const { RAID_REQUIREMENTS, raidModeSortRank } = require("../../../domain/raid-catalog");
+const { RAID_ORDER, RAID_REQUIREMENTS, raidModeSortRank } = require("../../../domain/raid-catalog");
 const { getCharacterName, normalizeName, toModeKey } = require("../../../utils/raid/common/shared");
 const {
   getAssignedRaidModeKey,
@@ -18,7 +18,7 @@ const {
   getStatusRaidsForCharacter,
 } = require("../../../utils/raid/common/character");
 
-const VALID_RAID_KEYS = new Set(Object.keys(RAID_REQUIREMENTS));
+const VALID_RAID_KEYS = new Set(RAID_ORDER);
 const GOLD_RECEIVE_AUTO = "auto";
 const RAID_VISIBILITY_HIDE_ALL = "hide_all";
 const RAID_VISIBILITY_SHOW_ALL = "show_all";
@@ -432,7 +432,7 @@ function applyRaidVisibility(character, visibility) {
 
   let changed = false;
   if (visibility?.kind === RAID_VISIBILITY_SHOW_ALL) {
-    const keys = new Set([...Object.keys(character.assignedRaids), ...statusKeys]);
+    const keys = new Set([...VALID_RAID_KEYS, ...statusKeys]);
     for (const raidKey of keys) {
       if (character.assignedRaids[raidKey]?.hidden === true) {
         writeAssignedRaidHidden(character, raidKey, false);

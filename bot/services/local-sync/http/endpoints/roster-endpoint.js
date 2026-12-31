@@ -35,7 +35,7 @@ const {
  *       accountName,
  *       characters: [{
  *         name, class, itemLevel,
- *         assignedRaids: { armoche: {...}, kazeros: {...}, serca: {...} },
+ *         assignedRaids: { kazeros: {...}, serca: {...}, belgardin: {...} },
  *       }],
  *     }],
  *   }

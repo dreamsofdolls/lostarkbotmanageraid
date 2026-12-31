@@ -2,7 +2,7 @@
 
 const { isSoloModeKey } = require("../../domain/raid-catalog");
 
-// The group plans its raids from 1720 (Act 4 Hard) up, so lower characters
+// The group plans its raids from 1720 up, so lower characters
 // stay out of /raid-check's cards, counts and roster pages.
 const RAID_CHECK_MIN_ITEM_LEVEL = 1720;
 

@@ -105,8 +105,8 @@ function buildRaidDropdownState(accounts, getRaidsFor) {
     }
   }
 
-  // Order by canonical raid progression + difficulty (Act 4 -> Kazeros ->
-  // Serca -> Horizon -> Belgardin, Normal -> Hard -> Nightmare) so the same raid's modes
+  // Order by canonical raid progression + difficulty (Kazeros -> Serca ->
+  // Horizon -> Belgardin, Normal -> Hard -> Nightmare) so the same raid's modes
   // sit together and the list reads predictably. The old pending-desc sort
   // shuffled raids by backlog, which split a raid's modes apart. Solo raids
   // need no party, so they all sit below the raids a group has to run.
@@ -152,7 +152,7 @@ function buildRaidFilterRow(options) {
     // Resolve the user-visible label per locale. The aggregator above
     // stored `r.label = raid.raidName` (canonical EN) only for stable
     // sorting - the actual dropdown label comes from getRaidModeLabel
-    // so JP users see "アクト4 ノーマル" instead of "Act 4".
+    // so JP users see "セルカ ノーマル" instead of "Serca".
     const localizedLabel = getRaidModeLabel(r.raidKey, r.modeKey, lang);
     const optionLabel =
       r.pending === 0

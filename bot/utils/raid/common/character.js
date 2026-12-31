@@ -244,7 +244,7 @@ function getStatusRaidsForCharacter(character) {
     });
   }
 
-  // Display order: Act 4 -> Kazeros (Final) -> Serca -> Horizon -> Belgardin, top-to-bottom per
+  // Display order: Kazeros (Final) -> Serca -> Horizon -> Belgardin, top-to-bottom per
   // character card. Each raid contributes at most one mode; Serca follows
   // the same lockout model as Kazeros: default to the best eligible mode,
   // then show the mode actually cleared when the player runs a lower tier.

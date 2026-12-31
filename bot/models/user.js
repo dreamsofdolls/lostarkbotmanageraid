@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const { RAID_ORDER } = require("../domain/raid-catalog");
+const { ALL_RAID_KEYS } = require("../domain/raid-catalog");
 const { sleep } = require("../utils/async/sleep");
 
 const assignedRaidSchema = new mongoose.Schema(
@@ -111,9 +111,10 @@ const characterSchema = new mongoose.Schema(
     // Cleared when publicLogDisabled flips back to false on a successful
     // sync (gather sees public log is ON again).
     publicLogDisabledAt: { type: Date, default: null },
-    // One entry per catalog raid: the strict schema strips a raid it does not list.
+    // One entry per catalog raid (retired included): the strict schema strips
+    // any raid it does not list, which would drop stored progress on save.
     assignedRaids: Object.fromEntries(
-      RAID_ORDER.map((raidKey) => [
+      ALL_RAID_KEYS.map((raidKey) => [
         raidKey,
         { type: assignedRaidSchema, default: () => ({}) },
       ])

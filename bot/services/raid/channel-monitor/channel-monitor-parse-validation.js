@@ -1,6 +1,8 @@
 "use strict";
 
 const { t: translate } = require("../../i18n");
+const { isRetiredRaid } = require("../../../domain/raid-catalog");
+const { getRaidLabel: getLocalizedRaidLabel } = require("../../../utils/raid/common/labels");
 
 const PARSE_ERROR_HINTS = {
   "multi-gate": ({ parsed, UI, lang, t }) =>
@@ -160,6 +162,20 @@ function resolveParsedRaidUpdate({
     return { action: "ignore" };
   }
   if (raidKeys.length === 0) return { action: "ignore" };
+
+  const retiredRaidKeys = raidKeys.filter((raidKey) => isRetiredRaid(raidKey));
+  if (retiredRaidKeys.length > 0) {
+    const raids = retiredRaidKeys
+      .map((raidKey) => `**${getLocalizedRaidLabel(raidKey, lang)}**`)
+      .join(", ");
+    return {
+      action: "hint",
+      content: t("text-parser.retiredRaid", lang, {
+        icon: UI.icons.warn,
+        raids,
+      }),
+    };
+  }
 
   if (action === "reset") {
     const { hint, updates } = resolveValidatedRaidUpdates({
