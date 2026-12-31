@@ -61,6 +61,8 @@ test("local-sync catalog shares difficulty and class mappings", () => {
   assert.equal(normalizeDifficulty("Solo Mode"), "solo");
   assert.equal(catalog.classesById["204"].label, "Bard");
   assert.equal(catalog.classesById["204"].icon, "bard");
+  assert.equal(catalog.classesById["612"].label, "Dimensionalist");
+  assert.equal(catalog.classesById["612"].icon, "dimension_master");
 });
 
 test("local-sync catalog endpoint returns public metadata", async () => {

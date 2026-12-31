@@ -80,6 +80,7 @@ const CLASS_ID_TO_BIBLE_ID = {
   602: 'yinyangshi',
   603: 'weather_artist',
   604: 'alchemist',
+  612: 'dimension_master',
   701: 'dragon_knight',
   702: 'dragon_knight',
 };
