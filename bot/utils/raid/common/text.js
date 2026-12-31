@@ -71,6 +71,14 @@ function hasCombatScoreDigits(rawValue) {
   return /\d/.test(String(rawValue ?? ""));
 }
 
+/**
+ * Pick the Combat Power text to store for a character. Keeps the fetched value
+ * only when it holds at least one digit, otherwise preserves a numeric saved
+ * value so failed scrapes (`"?"`, empty strings) never clobber stored scores.
+ * @param {string|number|null|undefined} fetched - freshly scraped Combat Power
+ * @param {string|number|null|undefined} [existing=""] - previously stored Combat Power
+ * @returns {string} trimmed Combat Power text, or "" when neither holds digits
+ */
 function resolveCombatScore(fetched, existing = "") {
   if (hasCombatScoreDigits(fetched)) return String(fetched).trim();
   return hasCombatScoreDigits(existing) ? String(existing).trim() : "";

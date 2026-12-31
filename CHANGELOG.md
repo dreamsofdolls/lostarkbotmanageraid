@@ -4,6 +4,13 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2027-01-01
+
+### Fixed
+- Weekly `T-1h` maintenance reminder now computes the shutdown hour from the slot's Pacific time start instead of printing fixed daylight-saving hours, so winter reminders show `08:00 UTC` (EN), `15:00` (VI), and `17:00` (JP).
+- Roster refresh and `/raid-edit-roster` keep a character's saved Combat Power when `lostark.bible` returns `"?"` or another value with no digits instead of overwriting it.
+- Local Reader class catalog now maps LOA Logs numeric class id `612` to Dimensionalist (`dimension_master`).
+
 ## 2026-12-31
 
 ### Added
