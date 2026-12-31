@@ -39,7 +39,7 @@ function normalizeCatalogLogs(rows, character) {
       raidLabel: raid ? getRaidLabel(raid.raidKey) : row.boss,
       spec: typeof row.spec === "string" ? row.spec : "",
       itemLevel: finiteOrNull(row.gearScore), combatPower: finiteOrNull(row.combatPower),
-      dps: finiteOrNull(row.dps),
+      dps: finiteOrNull(row.dps), ndps: finiteOrNull(row.ndps),
       percentile: finiteOrNull(row.percentile), normalizedPercentile: finiteOrNull(row.normalizedPercentile),
       contributionPercentile: finiteOrNull(row.contributionPercentile), rContribution: finiteOrNull(row.rContribution),
       buffs: Array.isArray(row.buffs) ? row.buffs.map(finiteOrNull) : null,

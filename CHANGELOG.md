@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2026-12-31
+
+### Added
+- `/raid-log` shows a dealer's nDPS beside the DPS of each gate: the damage without what the party's buffs added, as lostark.bible lists it.
+
 ## 2026-12-28
 
 ### Changed

@@ -57,12 +57,16 @@ function scoreText({ support, percent, uptime }) {
  */
 const gateLink = ({ gate, url }) => `**[${gate || "Log"}](${url})**`;
 
+// A dealer's damage per second, and Bible's nDPS: the same without what the party's buffs added. Bible leaves nDPS out of
+// a log whose buff shares it cannot trust. A figure stays on one line with its unit where a phone wraps the text.
+const damageText = ({ dps, ndps }) => `${formatCompact(dps)}\u00a0DPS${ndps === null ? "" : ` · ${formatCompact(ndps)}\u00a0nDPS`}`;
+
 function gateLine(entry, bracketed) {
   const score = scoreLog(entry, bracketed);
   return [
     `${scoreBar(score.percent)} ${scoreText(score)}`,
     gateLink(entry),
-    score.support ? `${formatShare(entry.rContribution)} rCon` : `${formatCompact(entry.dps)} DPS`,
+    score.support ? `${formatShare(entry.rContribution)} rCon` : damageText(entry),
     formatClock(entry.duration),
     ...(entry.isDead ? ["💀"] : []),
     ...(entry.isBus ? ["🚌"] : []),

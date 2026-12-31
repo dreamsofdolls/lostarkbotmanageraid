@@ -23,7 +23,7 @@ test("a character's card shows the class, the best score per raid and each run w
   const f = fixture({ logs: [
     logEntry("s2", 1, { ...SERCA, percentile: null, normalizedPercentile: 0.9, isDead: true }),
     logEntry("s1", 2, { ...SERCA, gate: "G1", percentile: null, normalizedPercentile: 0.8, isBus: true }),
-    logEntry("k2", 30, { percentile: 0.42, dps: 925e6 }),
+    logEntry("k2", 30, { percentile: 0.42, dps: 925e6, ndps: null }),
   ] });
   await f.run();
   const { title, description, fields, footer, thumbnail, color, image } = card(f);
@@ -34,9 +34,9 @@ test("a character's card shows the class, the best score per raid and each run w
   assert.equal(image, undefined);
   assert.deepEqual(fields.map(({ name, value }) => [name, value.split("\n")]), [
     ["Serca Hard 🕘\u00a01\u00a0giờ\u00a0trước", ["-# chưa có điểm Bracketed",
-      "⚪ **-** · **[G1](https://lostark.bible/logs/s1)** · 1.06B DPS · 1:30 · 🚌",
-      "⚪ **-** · **[G2](https://lostark.bible/logs/s2)** · 1.06B DPS · 1:30 · 💀"]],
-    ["Kazeros Hard 🕘\u00a01\u00a0ngày\u00a0trước", ["🟢 **42** · **[G2](https://lostark.bible/logs/k2)** · 925M DPS · 1:30"]],
+      "⚪ **-** · **[G1](https://lostark.bible/logs/s1)** · 1.06B\u00a0DPS · 386M\u00a0nDPS · 1:30 · 🚌",
+      "⚪ **-** · **[G2](https://lostark.bible/logs/s2)** · 1.06B\u00a0DPS · 386M\u00a0nDPS · 1:30 · 💀"]],
+    ["Kazeros Hard 🕘\u00a01\u00a0ngày\u00a0trước", ["🟢 **42** · **[G2](https://lostark.bible/logs/k2)** · 925M\u00a0DPS · 1:30"]],
   ]);
   assert.match(footer.text, /^Trang 1\/1 · .*Bible/);
   assert.equal(f.payload.files, undefined);
@@ -58,7 +58,7 @@ test("one button switches every score between Bracketed and Normalized, keeps th
   assert.equal(control(f, "mode").label, "Normalized");
   assert.deepEqual(linkedLogs(f), ["s4"]);
   assert.match(card(f).description, /\*\*🏆 Cao nhất\*\*\n\*\*90\*\* \*\*Serca\*\* Hard .*s0\)\*\*\n\*\*60\*\* \*\*Kazeros\*\* Hard .*k\)\*\*$/);
-  assert.equal(card(f).fields[0].value, "🟣 **90** · **[G2](https://lostark.bible/logs/s4)** · 1.06B DPS · 1:30", "nothing is missing in this mode");
+  assert.equal(card(f).fields[0].value, "🟣 **90** · **[G2](https://lostark.bible/logs/s4)** · 1.06B\u00a0DPS · 386M\u00a0nDPS · 1:30", "nothing is missing in this mode");
   await f.click(f.owner("refresh"));
   assert.equal(control(f, "mode").label, "Normalized");
   await f.click(f.owner("picker"));
@@ -181,7 +181,7 @@ test("every icon file has a name the upload accepts and Discord allows", t => {
 test("figures Bible left out read -, and an unknown boss keeps its own name", async () => {
   const f = fixture({ profile: { name: "Qiylyn" }, logs: [
     logEntry("bare", 1, { raidKey: "boss-1", raidLabel: "Unknown boss", gate: "", difficulty: "", spec: "", itemLevel: null, combatPower: null,
-      dps: null, percentile: null, normalizedPercentile: null }),
+      dps: null, ndps: null, percentile: null, normalizedPercentile: null }),
     logEntry("bareSupport", 2, { rContribution: 0.5, buffs: null, percentile: null }),
     logEntry("holes", 3, { ...support, percentile: null, buffs: [null, 0.9, 0.8, null] }),
   ] });
@@ -190,7 +190,7 @@ test("figures Bible left out read -, and an unknown boss keeps its own name", as
   assert.match(description, /^-# server NA\n\n/);
   assert.equal(thumbnail, undefined);
   assert.equal(fields[0].name, "Unknown boss 🕘\u00a01\u00a0giờ\u00a0trước");
-  assert.deepEqual(fields[0].value.split("\n"), ["-# chưa có điểm Bracketed", "⚪ **-** · **[Log](https://lostark.bible/logs/bare)** · - DPS · 1:30"]);
+  assert.deepEqual(fields[0].value.split("\n"), ["-# chưa có điểm Bracketed", "⚪ **-** · **[Log](https://lostark.bible/logs/bare)** · -\u00a0DPS · 1:30"]);
   assert.equal(fields[1].value.split("\n").length, 1, "no uptime line without uptimes");
   assert.equal(fields[2].value.split("\n")[1], "-# Brand 90% Atk - Identity 80% Hyper -");
 });

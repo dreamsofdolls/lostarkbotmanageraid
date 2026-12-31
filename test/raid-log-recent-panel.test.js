@@ -48,8 +48,8 @@ test("Log gần đây reads the caller's roster again, shows a loading card, the
   assert.equal(description, "-# 3 log mới nhất từ 2 nhân vật · 🔒 Chưa bật Public Log: Bori");
   assert.deepEqual(fields.map(({ name, value }) => [name, value.split("\n")]), [
     ["Kazeros Hard 🕘\u00a01\u00a0giờ\u00a0trước", [`-# ${AERO} Qiylyn`,
-      "🟣 **80** · **[G1](https://lostark.bible/logs/g1)** · 1.06B DPS · 1:30",
-      "🌸 **99** · **[G2](https://lostark.bible/logs/new)** · 1.06B DPS · 1:30"]],
+      "🟣 **80** · **[G1](https://lostark.bible/logs/g1)** · 1.06B\u00a0DPS · 386M\u00a0nDPS · 1:30",
+      "🌸 **99** · **[G2](https://lostark.bible/logs/new)** · 1.06B\u00a0DPS · 386M\u00a0nDPS · 1:30"]],
     ["Kazeros Hard 🕘\u00a03\u00a0giờ\u00a0trước", ["-# Altchar",
       "🟣 **82** / **91** · **[G1](https://lostark.bible/logs/alt)** · 51.1% rCon · 1:30", "-# Brand 93% Atk 96% Identity 80% Hyper 32%"]],
   ]);

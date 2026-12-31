@@ -287,20 +287,20 @@ test("real Bible client opens a character with exactly two limited HTTP requests
 
 test("catalog keeps Bible's per-log performance fields, with null for missing or non-numeric values", () => {
   const [dealer, support] = normalizeCatalogLogs([
-    { ...row("dealer"), spec: "Wind Fury", gearScore: 1775, combatPower: 6911.75, dps: 1060505447, percentile: 0.9925, normalizedPercentile: 0.9951 },
+    { ...row("dealer"), spec: "Wind Fury", gearScore: 1775, combatPower: 6911.75, dps: 1060505447, ndps: 385681991, percentile: 0.9925, normalizedPercentile: 0.9951 },
     { ...row("support", "Corvus Tul Rak", 90), spec: "Desperate Salvation", dps: 12899869,
       rContribution: 0.5259, percentile: 0.7936, contributionPercentile: 0.9737, buffs: [0.934, 0.963, 0.802, 0.328], isDead: true },
   ], "Qiylyn");
   assert.deepEqual(
-    [dealer.spec, dealer.itemLevel, dealer.combatPower, dealer.dps, dealer.percentile, dealer.normalizedPercentile, dealer.contributionPercentile, dealer.isDead],
-    ["Wind Fury", 1775, 6911.75, 1060505447, 0.9925, 0.9951, null, false],
+    [dealer.spec, dealer.itemLevel, dealer.combatPower, dealer.dps, dealer.ndps, dealer.percentile, dealer.normalizedPercentile, dealer.contributionPercentile, dealer.isDead],
+    ["Wind Fury", 1775, 6911.75, 1060505447, 385681991, 0.9925, 0.9951, null, false],
   );
   assert.deepEqual(
     [support.rContribution, support.percentile, support.contributionPercentile, support.buffs, support.isDead, support.isBus],
     [0.5259, 0.7936, 0.9737, [0.934, 0.963, 0.802, 0.328], true, false],
   );
-  const [bare] = normalizeCatalogLogs([{ ...row("bare"), percentile: null, dps: "fast", buffs: "x" }], "Qiylyn");
-  assert.deepEqual([bare.spec, bare.itemLevel, bare.combatPower, bare.dps, bare.percentile, bare.rContribution, bare.buffs], ["", null, null, null, null, null, null]);
+  const [bare] = normalizeCatalogLogs([{ ...row("bare"), percentile: null, dps: "fast", ndps: "fast", buffs: "x" }], "Qiylyn");
+  assert.deepEqual([bare.spec, bare.itemLevel, bare.combatPower, bare.dps, bare.ndps, bare.percentile, bare.rContribution, bare.buffs], ["", null, null, null, null, null, null, null]);
 });
 
 test("overlapping default opens share fresh profile and log reads without sharing mutable catalogs", async () => {
