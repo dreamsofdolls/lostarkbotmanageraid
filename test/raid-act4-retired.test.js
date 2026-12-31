@@ -500,7 +500,7 @@ test("raid channel monitor hints clearly when Act 4 is posted in any syntax or m
       });
       assert.equal(resolved.action, "hint", `${lang}: "${text}" must return a hint`);
       assert.equal(resolved.updates, undefined, `${lang}: "${text}" must not schedule writes`);
-      assert.ok(resolved.content.includes(expectedName), `${lang}: "${text}" -> ${resolved.content}`);
+      assert.equal(resolved.content.split(expectedName).length, 3, `${lang}: "${text}" names Act 4 as untracked and as what to take out: ${resolved.content}`);
       assert.doesNotMatch(resolved.content, /text-parser\.|\{\w+\}/);
     }
   }

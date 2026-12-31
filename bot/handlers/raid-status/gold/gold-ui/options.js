@@ -12,7 +12,6 @@ const {
   RAID_REQUIREMENTS,
   areEquivalentRaidModes,
   compareRaidModeOrder,
-  isRetiredRaid,
   isSelectableMode,
   raidModeSortRank,
 } = require("../../../../domain/raid-catalog");
@@ -43,7 +42,6 @@ function resolveModeDirection({
 function computeGoldModeOptions(raids, itemLevel) {
   const out = [];
   for (const raid of raids || []) {
-    if (isRetiredRaid(raid.raidKey)) continue;
     const modes = RAID_REQUIREMENTS[raid.raidKey]?.modes || {};
     const currentModeKey = raid.modeKey;
     const effectiveTarget = raid.pendingModeKey || raid.modeKey;

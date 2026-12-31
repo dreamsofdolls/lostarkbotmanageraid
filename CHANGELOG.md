@@ -10,7 +10,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 - `/raid-log` shows a dealer's nDPS beside the DPS of each gate: the damage without what the party's buffs added, as lostark.bible lists it.
 
 ### Removed
-- Act 4 (`armoche`) is retired from every active surface and choice: `/raid-status` cards, raid filter, gold and difficulty, raid visibility, `/raid-set`, `/raid-check`, the raid channel board, `/raid-help`, Local Reader, and both syncs. Posting Act 4 in the raid channel now gets a hint instead of writing; stored `assignedRaids.armoche` entries stay intact across saves (cleared only by a user's own `/raid-auto-manage action:reset`), manual gold ticks on Act 4 no longer consume a gold slot, and `/raid-log` still names old Act 4 runs and gates. Characters at 1700 to 1709 now show no active raids.
+- Act 4 (`armoche`) is retired from every active surface and choice: `/raid-status` cards, raid filter, gold and difficulty, raid visibility, `/raid-set`, `/raid-check`, the raid channel board, `/raid-help`, Local Reader, and both syncs. Posting Act 4 in the raid channel now gets a hint instead of writing; stored `assignedRaids.armoche` entries stay intact across saves (cleared only by a user's own `/raid-auto-manage action:reset`), manual gold ticks on Act 4 no longer consume a gold slot, and `/raid-log` still names old Act 4 runs and gates. Characters at 1700 to 1709 now show no active raids. A character whose hand-picked gold raids included Act 4 keeps the other picks, one slot short, until its owner picks again or presses Reset gold.
 
 ## 2026-12-28
 

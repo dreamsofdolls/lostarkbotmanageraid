@@ -334,12 +334,8 @@ function ensureAssignedRaids(character) {
   const legacyRaids = Array.isArray(character?.raids) ? character.raids : [];
   const assigned = {};
 
-  for (const raidKey of ALL_RAID_KEYS) {
-    if (!isRetiredRaid(raidKey)) continue;
-    const stored = existing[raidKey];
-    if (stored != null && (Object.hasOwn(existing, raidKey) || typeof stored.toObject === "function")) {
-      assigned[raidKey] = toPlainAssignedRaid(stored);
-    }
+  for (const raidKey of ALL_RAID_KEYS.filter(isRetiredRaid)) {
+    if (existing[raidKey]) assigned[raidKey] = toPlainAssignedRaid(existing[raidKey]);
   }
 
   for (const raidKey of RAID_ORDER) {

@@ -2198,7 +2198,7 @@ module.exports = {
   "text-parser": {
     multiGate: "{icon} Có nhiều gate ({gates}) trong message. Mỗi lần chỉ cập nhật 1 gate; post lại với 1 gate hoặc bỏ gate để đánh DONE cả raid nha.",
     invalidRaid: "{icon} Không nhận ra raid: {raids}. Check lại tên raid rồi post lại nha.",
-    retiredRaid: "{icon} {raids} không còn được theo dõi nữa. Nếu có raid khác thì bỏ ra rồi post lại nha.",
+    retiredRaid: "{icon} {raids} không còn được theo dõi nữa. Bài còn raid khác thì bỏ {raids} ra rồi post lại nha.",
     raidAfterMode: "{icon} Raid {raids} đang nằm sau difficulty/reset. Đặt toàn bộ raid lên trước, ví dụ `Serca Belg HM A B`, rồi post lại nha.",
     multiDifficulty: "{icon} Message chứa nhiều difficulty khác nhau ({difficulties}). Chọn đúng 1 difficulty rồi post lại nha.",
     invalidCombo: "{icon} Combo `{raidKey} {modeKey}` không tồn tại. Check lại raid + difficulty rồi post lại nha.",

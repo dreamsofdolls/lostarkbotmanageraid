@@ -2171,7 +2171,7 @@ module.exports = {
   "text-parser": {
     multiGate: "{icon} Message contains multiple gates ({gates}). Only one gate per update; repost with a single gate, or omit gate to mark the whole raid DONE.",
     invalidRaid: "{icon} Unknown raid: {raids}. Check the raid name and repost.",
-    retiredRaid: "{icon} {raids} is no longer tracked. Remove it and repost any other raids.",
+    retiredRaid: "{icon} {raids} is no longer tracked. If the post names other raids, take {raids} out and repost.",
     raidAfterMode: "{icon} Raid {raids} appears after the difficulty/reset token. Put every raid first, for example `Serca Belg HM A B`, then repost.",
     multiDifficulty: "{icon} Message contains multiple difficulties ({difficulties}). Pick exactly one difficulty and repost.",
     invalidCombo: "{icon} Combo `{raidKey} {modeKey}` does not exist. Verify raid + difficulty and repost.",

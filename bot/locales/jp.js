@@ -2172,7 +2172,7 @@ module.exports = {
   "text-parser": {
     multiGate: "{icon} メッセージに複数のゲート ({gates}) が含まれていますわ。一度に更新できるのは 1 ゲートだけですの。1 つのゲートで投稿し直すか、ゲートを省略してレイド全体を完了にしてくださいませ♪",
     invalidRaid: "{icon} レイド {raids} は見つかりませんわ。名前を確認して投稿し直してね♪",
-    retiredRaid: "{icon} {raids} はもう対象外ですの。他のレイドがあれば外して投稿し直してね♪",
+    retiredRaid: "{icon} {raids} はもう対象外ですの。他のレイドもある投稿なら、{raids} を外して投稿し直してね♪",
     raidAfterMode: "{icon} レイド {raids} が難易度/reset の後ろにありますの。`Serca Belg HM A B` のように全レイドを先に置いて投稿し直してね♪",
     multiDifficulty: "{icon} メッセージに異なる難易度が複数 ({difficulties}) 含まれていますわ。1 つの難易度を選んで投稿し直してね♪",
     invalidCombo: "{icon} 組み合わせ `{raidKey} {modeKey}` は存在しませんわ。レイドと難易度を確認してから投稿し直してね♪",
