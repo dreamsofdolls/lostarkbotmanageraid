@@ -2524,7 +2524,7 @@ module.exports = {
         "2 tiếng nữa server bảo trì rồi các cậu~ Artist ngó thấy nhiều cậu vẫn online nên nhắc thêm 1 lần: shop solo / event / paradise / key hell mấy món tuần này nhớ làm cho gọn nha. Biển báo cuỗm đi sau 30 phút.",
       ],
       "T-1h": [
-        "@here Còn 1 tiếng nữa là tới giờ bảo trì rồi nhé các cậu! Lần nhắc cuối trong giờ làm việc đây, shop solo, event, paradise, key hell ai còn dở thì gấp lên hoàn thành nha, qua 14:00 là server tắt, không làm kịp nữa đâu. Artist gói biển báo này lại sau 30 phút.",
+        "@here Còn 1 tiếng nữa là tới giờ bảo trì rồi nhé các cậu! Lần nhắc cuối trong giờ làm việc đây, shop solo, event, paradise, key hell ai còn dở thì gấp lên hoàn thành nha, qua {time} là server tắt, không làm kịp nữa đâu. Artist gói biển báo này lại sau 30 phút.",
         "@here 60 phút cuối rồi đó các cậu~ Shop solo, event, paradise, key hell ai chưa xong thì giờ là hạn chót thật rồi nha. Artist nhắc gấp đây, biển báo cuỗm sau 30 phút.",
         "@here Một tiếng nữa thôi là bảo trì các cậu ơi! Artist giục lần cuối: shop solo, event, paradise, key hell mấy món tuần này ai còn nợ thì gấp lên giải quyết, qua giờ là không quay lại được đâu. Biển báo này 30 phút nữa Artist cuỗm đi.",
       ],

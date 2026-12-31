@@ -2494,7 +2494,7 @@ module.exports = {
         "2 hours to maintenance. Many of you are still online so a second nudge: shop solo / event / paradise / key hell pending tasks, knock them out. Reminder self-deletes in 30 minutes.",
       ],
       "T-1h": [
-        "@here 1 hour to maintenance. Last working-time reminder: shop solo, event, paradise, key hell; finish them now. At 07:00 UTC the servers go down, and there is no time left after that. Reminder self-deletes in 30 minutes.",
+        "@here 1 hour to maintenance. Last working-time reminder: shop solo, event, paradise, key hell; finish them now. At {time} the servers go down, and there is no time left after that. Reminder self-deletes in 30 minutes.",
         "@here Final 60 minutes. Shop solo, event, paradise, key hell: this is the actual deadline. Reminder self-deletes in 30 minutes.",
         "@here One hour to maintenance. Final nudge: shop solo, event, paradise, key hell; finish anything pending now, or it's gone past the boundary. Reminder self-deletes in 30 minutes.",
       ],

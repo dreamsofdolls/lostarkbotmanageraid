@@ -342,3 +342,32 @@ test("buildMaintenanceConfigQuery rejects guilds with neither monitor nor overri
   const legacy = { raidChannelId: null };
   assert.ok(!docMatchesQuery(legacy, q));
 });
+
+test("pickMaintenanceVariant T-1h renders winter and summer shutdown clocks in en, vi, jp", (t) => {
+  const originalRandom = Math.random;
+  Math.random = () => 0;
+  t.after(() => { Math.random = originalRandom; });
+
+  // Summer (PDT): Wed Apr 22 2026 00:00 America/Los_Angeles = 07:00 UTC.
+  const summerStartMs = Date.UTC(2026, 3, 22, 7, 0, 0, 0);
+  // Winter (PST): Wed Jan 6 2027 00:00 America/Los_Angeles = 08:00 UTC.
+  const winterStartMs = Date.UTC(2027, 0, 6, 8, 0, 0, 0);
+
+  const cases = [
+    ["en", "07:00 UTC", "08:00 UTC"],
+    ["vi", "14:00", "15:00"],
+    ["jp", "16:00", "17:00"],
+  ];
+
+  for (const [lang, summerClock, winterClock] of cases) {
+    const summerText = __test.pickMaintenanceVariant("T-1h", lang, summerStartMs);
+    const winterText = __test.pickMaintenanceVariant("T-1h", lang, winterStartMs);
+
+    assert.ok(summerText.includes(summerClock), `${lang} summer text missing ${summerClock}: ${summerText}`);
+    assert.ok(!summerText.includes(winterClock), `${lang} summer text should not include ${winterClock}: ${summerText}`);
+    assert.ok(winterText.includes(winterClock), `${lang} winter text missing ${winterClock}: ${winterText}`);
+    assert.ok(!winterText.includes(summerClock), `${lang} winter text should not include ${summerClock}: ${winterText}`);
+    assert.doesNotMatch(summerText, /\{time\}/);
+    assert.doesNotMatch(winterText, /\{time\}/);
+  }
+});

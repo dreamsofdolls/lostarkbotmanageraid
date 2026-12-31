@@ -94,7 +94,7 @@ function createMaintenanceSchedulerService({
       // The maintenance start decides: Artist posts nothing on her own while
       // she sleeps on the guild's clock.
       if (isDuringArtistSleep(startMs, guildLang)) continue;
-      const content = pickMaintenanceVariant(slot.key, guildLang);
+      const content = pickMaintenanceVariant(slot.key, guildLang, startMs);
       if (!content) continue;
 
       let claimed;

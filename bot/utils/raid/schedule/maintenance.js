@@ -11,7 +11,8 @@
 "use strict";
 
 const { DEFAULT_LANGUAGE } = require("../../../locales");
-const { t } = require("../../../services/i18n");
+const { applyVars, t } = require("../../../services/i18n");
+const { toLocalClock } = require("./artist-clock");
 const { lookupArray, pickArrayVariant } = require("./locale-arrays");
 const {
   getZonedParts,
@@ -103,25 +104,37 @@ function getMaintenanceSlotForNow(now = new Date()) {
   return null;
 }
 
+function formatMaintenanceStartClock(startMs, lang = DEFAULT_LANGUAGE) {
+  const resolvedStartMs = Number.isFinite(startMs) ? startMs : nextMaintenanceStartMs();
+  const local = toLocalClock(new Date(resolvedStartMs), lang);
+  const hh = String(local.getUTCHours()).padStart(2, "0");
+  const mm = String(local.getUTCMinutes()).padStart(2, "0");
+  return lang === "en" ? `${hh}:${mm} UTC` : `${hh}:${mm}`;
+}
+
 /**
  * Random-pick a single message variant from the slot's variant pool.
  * @param {string} slotKey - one of T-3h/T-2h/T-1h/T-15m/T-10m/T-5m/T-1m
  * @param {string} [lang=DEFAULT_LANGUAGE] - viewer language for the pool lookup
+ * @param {number|null} [startMs=null] - UTC ms of the maintenance start this reminder counts down to
  * @returns {string} chosen variant text, or "" when the pool is empty
  */
-function pickMaintenanceVariant(slotKey, lang = DEFAULT_LANGUAGE) {
-  return pickArrayVariant(lookupMaintenanceVariants(slotKey, lang));
+function pickMaintenanceVariant(slotKey, lang = DEFAULT_LANGUAGE, startMs = null) {
+  const vars = { time: formatMaintenanceStartClock(startMs, lang) };
+  return pickArrayVariant(lookupMaintenanceVariants(slotKey, lang), vars);
 }
 
 /**
  * Build a truncated preview of the maintenance checkpoint pools in the viewer's language.
  * @param {"early"|"countdown"} group
  * @param {string} [lang=DEFAULT_LANGUAGE]
+ * @param {Date|number} [now=new Date()]
  * @returns {string}
  */
-function buildMaintenancePreview(group, lang = DEFAULT_LANGUAGE) {
+function buildMaintenancePreview(group, lang = DEFAULT_LANGUAGE, now = new Date()) {
   const slots = group === "early" ? MAINTENANCE_EARLY_SLOTS : MAINTENANCE_COUNTDOWN_SLOTS;
   const VARIANT_MAX = 70;
+  const vars = { time: formatMaintenanceStartClock(nextMaintenanceStartMs(now), lang) };
   const lines = [
     t(
       group === "early"
@@ -141,8 +154,9 @@ function buildMaintenancePreview(group, lang = DEFAULT_LANGUAGE) {
       count: pool.length,
     }));
     for (const variant of pool) {
+      const rendered = applyVars(variant, vars);
       const shortened =
-        variant.length > VARIANT_MAX ? variant.slice(0, VARIANT_MAX) + "..." : variant;
+        rendered.length > VARIANT_MAX ? rendered.slice(0, VARIANT_MAX) + "..." : rendered;
       lines.push(`• ${shortened}`);
     }
   }

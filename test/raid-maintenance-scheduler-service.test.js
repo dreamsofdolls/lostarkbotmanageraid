@@ -227,3 +227,23 @@ test("maintenance reminders skip an en guild whose maintenance start falls in Ar
   assert.equal(vi.claims.length, 1);
   assert.equal(vi.posts.length, 1);
 });
+
+test("maintenance scheduler passes winter startMs to T-1h copy so vi/jp show 15:00 and 17:00", async (t) => {
+  const originalRandom = Math.random;
+  Math.random = () => 0;
+  t.after(() => { Math.random = originalRandom; });
+
+  // Winter (PST): Wed Jan 6 2027 00:00 PT = 08:00 UTC = 15:00 VN = 17:00 JST.
+  // T-1h fires at 07:00 UTC (14:00 VN / 16:00 JST).
+  const now = new Date(Date.UTC(2027, 0, 6, 7, 0, 0, 0));
+
+  const vi = await runMaintenanceTickFor("vi", now);
+  assert.equal(vi.posts.length, 1);
+  assert.ok(vi.posts[0][1].includes("15:00"), `expected 15:00 in vi post: ${vi.posts[0][1]}`);
+  assert.ok(!vi.posts[0][1].includes("14:00"), `unexpected 14:00 in vi post: ${vi.posts[0][1]}`);
+
+  const jp = await runMaintenanceTickFor("jp", now);
+  assert.equal(jp.posts.length, 1);
+  assert.ok(jp.posts[0][1].includes("17:00"), `expected 17:00 in jp post: ${jp.posts[0][1]}`);
+  assert.ok(!jp.posts[0][1].includes("16:00"), `unexpected 16:00 in jp post: ${jp.posts[0][1]}`);
+});
