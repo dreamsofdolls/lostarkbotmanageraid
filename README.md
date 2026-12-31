@@ -132,18 +132,18 @@ Post into the channel registered with `/raid-channel`:
 ```text
 Serca Nightmare Clauseduk            → mark all Serca Nightmare gates done
 Kazeros Hard Soulrano G1             → mark G1 only (cumulative: G_N also marks G1..G_{N-1})
-Act4 Solo Priscilladuk                → mark all Act 4 Solo gates done
-Act4 Hard Priscilladuk, Nailaduk     → multi-char in one post
-Act4 reset Priscilladuk               → reset all Act 4 gates while preserving its stored mode
-Kazeros done Priscilladuk             → mark Kazeros done in the mode the character already has
+Serca Solo Priscilladuk              → mark all Serca Solo gates done
+Serca Hard Priscilladuk, Nailaduk    → multi-char in one post
+Serca reset Priscilladuk             → reset all Serca gates while preserving its stored mode
+Kazeros done Priscilladuk            → mark Kazeros done in the mode the character already has
 ```
 
 The bot parses the post, updates the characters and confirms by DM. Aliases are case-insensitive:
 
 | Kind | Values |
 |---|---|
-| Raid | `act 4` / `act4` / `armoche` · `kazeros` / `kaz` · `serca` (typo `secra`) · `horizon` / `cathedral` / `hc` · `belgardin` / `belg` |
-| Difficulty | `solo` (Act 4/Kazeros/Serca/Belgardin only) · `normal` / `nor` / `nm` / `level 1` / `l1` · `hard` / `hm` / `level 2` / `l2` · `nightmare` / `9m` / `level 3` / `l3` |
+| Raid | `kazeros` / `kaz` / `final` · `serca` (typo `secra`) · `horizon` / `cathedral` / `hc` · `belgardin` / `belg` |
+| Difficulty | `solo` (Kazeros/Serca/Belgardin only) · `normal` / `nor` / `nm` / `level 1` / `l1` · `hard` / `hm` / `level 2` / `l2` · `nightmare` / `9m` / `level 3` / `l3` |
 | Gate | `G1`, `G2`, ... (validated per raid) |
 | Reset | `reset` / `rs` (whole raid; no difficulty or gate) |
 | Done | `done` in place of the difficulty: each character's raid is marked in the mode it already has (a raid with no stored mode uses the one `/raid-status` shows), so the mode never changes; a gate still works; no difficulty or `reset` beside it |
@@ -192,9 +192,9 @@ gets Horizon by default.
           "combatScore": "~4234.35",
           "publicLogDisabled": false,
           "assignedRaids": {
-            "armoche": { "G1": { "difficulty": "Hard", "completedDate": 1745961111000 } },
-            "kazeros": { },
-            "serca":   { }
+            "serca":     { "G1": { "difficulty": "Hard", "completedDate": 1745961111000 } },
+            "belgardin": { },
+            "horizon":   { }
           }
         }
       ]
@@ -204,7 +204,7 @@ gets Horizon by default.
 ```
 
 - **Gates.** A raid is done when every official gate has `completedDate > 0` at the selected difficulty. `assignedRaids.<raidKey>` uses `strict: false`, so a new gate needs no migration.
-- **Solo mode.** Raids with a Normal difficulty carry a manual-only `solo` mode: same item-level floor and gold as Normal, its own stored key and label. Automatic eligibility never picks it, and level-based content such as Horizon has none. A mode marked `selectable: false` (Horizon Level 1/2) is skipped by every picker and the automatic default but stays in the catalog, so stored modes, typed input and synced clears still count. A Solo raid that holds no gold slot this week stays on its `/raid-status` card with `🔒` but is left out of every count, so the dropdowns and the header agree.
+- **Solo mode.** Raids with a Normal difficulty carry a manual-only `solo` mode: same item-level floor and gold as Normal, its own stored key and label. Automatic eligibility never picks it, and level-based content such as Horizon has none. A mode marked `selectable: false` (Horizon Level 1/2) is skipped by every picker and the automatic default but stays in the catalog, so stored modes, typed input and synced clears still count. A raid marked `retired: true` (Act 4) is hidden from every active view, picker, gold slot and sync while staying in the catalog so stored `assignedRaids` entries survive saves and `/raid-log` keeps old boss and gate names. A Solo raid that holds no gold slot this week stays on its `/raid-status` card with `🔒` but is left out of every count, so the dropdowns and the header agree.
 - **Classes.** 30+ classes map from Bible ids to display names in `bot/models/Class.js`; an unknown id falls back to the title-cased raw id.
 
 ## Architecture

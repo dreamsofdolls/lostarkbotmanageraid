@@ -113,7 +113,6 @@ const VI = {
     },
   },
   raidLabels: {
-    armoche: "Act 4",
     kazeros: "Kazeros",
     serca: "Serca",
     horizon: "Horizon",
@@ -234,7 +233,6 @@ const JP = {
     },
   },
   raidLabels: {
-    armoche: "アクト4",
     kazeros: "カゼロス",
     serca: "セルカ",
     horizon: "Horizon",
@@ -355,7 +353,6 @@ const EN = {
     },
   },
   raidLabels: {
-    armoche: "Act 4",
     kazeros: "Kazeros",
     serca: "Serca",
     horizon: "Horizon",
