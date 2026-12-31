@@ -418,6 +418,28 @@ test("a rename alone counts as a refreshed roster", () => {
   assert.ok(account.lastRefreshedAt > 0, "the success stamp is written");
 });
 
+test("refresh keeps saved combatScore when fetched value holds no digit (such as '?')", () => {
+  const service = makeService(async () => []);
+  const { account } = refreshAccount(
+    service,
+    [
+      { name: "Alpha", class: "Bard", itemLevel: 1750, combatScore: "4234.35" },
+      { name: "Beta", class: "Paladin", itemLevel: 1740, combatScore: "" },
+      { name: "Gamma", class: "Artist", itemLevel: 1730, combatScore: "3100" },
+    ],
+    [
+      { charName: "Alpha", className: "Bard", itemLevel: 1755, combatScore: "?" },
+      { charName: "Beta", className: "Paladin", itemLevel: 1745, combatScore: "?" },
+      { charName: "Gamma", className: "Artist", itemLevel: 1735, combatScore: "≈3450.5" },
+    ]
+  );
+
+  assert.equal(account.characters[0].itemLevel, 1755);
+  assert.equal(account.characters[0].combatScore, "4234.35");
+  assert.equal(account.characters[1].combatScore, "");
+  assert.equal(account.characters[2].combatScore, "≈3450.5");
+});
+
 test("a refresh records the bible character id a saved character lacks, and keeps a different one", () => {
   const service = makeService(async () => []);
   const { account } = refreshAccount(service, [

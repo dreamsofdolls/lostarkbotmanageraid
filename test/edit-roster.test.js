@@ -352,6 +352,23 @@ test("buildEditRosterPickerChars: prefers bible-side fields (iLvl/CP/class) when
   assert.equal(displayChars[0].combatScore, "85000");
 });
 
+test("buildEditRosterPickerChars: keeps saved combatScore when bible returns '?' or no digits", () => {
+  const { factory } = makeFactory();
+  const savedChars = [
+    { name: "X", class: "Bard", itemLevel: 1750, combatScore: "4234.35" },
+    { name: "Y", class: "Paladin", itemLevel: 1740, combatScore: "" },
+  ];
+  const bibleChars = [
+    { charName: "X", className: "Bard", itemLevel: 1755, combatScore: "?" },
+    { charName: "Y", className: "Paladin", itemLevel: 1745, combatScore: "?" },
+  ];
+
+  const { displayChars } = factory.__test.buildEditRosterPickerChars(savedChars, bibleChars, 25);
+  const byName = Object.fromEntries(displayChars.map((c) => [c.charName, c]));
+  assert.equal(byName.X.combatScore, "4234.35");
+  assert.equal(byName.Y.combatScore, "");
+});
+
 // --------- fetchBibleRosterWithFallback (multi-seed + overlap reject) ---------
 
 test("fetchBibleRosterWithFallback: first seed succeeds with overlap → returns immediately", async () => {

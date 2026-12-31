@@ -67,6 +67,15 @@ function parseCombatScore(rawValue) {
   return parseNumericStat(rawValue);
 }
 
+function hasCombatScoreDigits(rawValue) {
+  return /\d/.test(String(rawValue ?? ""));
+}
+
+function resolveCombatScore(fetched, existing = "") {
+  if (hasCombatScoreDigits(fetched)) return String(fetched).trim();
+  return hasCombatScoreDigits(existing) ? String(existing).trim() : "";
+}
+
 const MODE_LABELS = Object.freeze({
   hard: "Hard",
   nightmare: "Nightmare",
@@ -250,6 +259,7 @@ module.exports = {
   foldName,
   parseItemLevel,
   parseCombatScore,
+  resolveCombatScore,
   toModeLabel,
   toModeKey,
   getCharacterName,

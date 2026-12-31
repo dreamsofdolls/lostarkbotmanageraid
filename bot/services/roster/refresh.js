@@ -12,6 +12,7 @@
  */
 
 const { findAccountByName, hasRosterAccounts } = require("../../utils/user-doc");
+const { resolveCombatScore } = require("../../utils/raid/common/text");
 const { BIBLE_ERROR_KIND } = require("../auto-manage/bible/error-kinds");
 const {
   isBibleRateLimitError,
@@ -400,7 +401,7 @@ function createRosterRefreshService(deps) {
 
   function applyFetchedDisplayFields(character, match) {
     character.itemLevel = Number(match.itemLevel) || character.itemLevel;
-    character.combatScore = String(match.combatScore || character.combatScore || "");
+    character.combatScore = resolveCombatScore(match.combatScore, character.combatScore);
     if (match.className) character.class = match.className;
   }
 

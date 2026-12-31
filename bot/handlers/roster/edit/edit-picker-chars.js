@@ -1,5 +1,7 @@
 "use strict";
 
+const { resolveCombatScore } = require("../../../utils/raid/common/text");
+
 // lostark.bible keeps a character's id (`cid`) through a rename, so a saved
 // character Bible no longer lists and a Bible character nobody saved, with
 // one id, are the same character under a new name. Returns savedKey ->
@@ -42,7 +44,7 @@ function buildEditRosterPickerChars({
       charName: bible?.charName || saved.name,
       className: bible?.className || saved.class,
       itemLevel: bible?.itemLevel ?? saved.itemLevel,
-      combatScore: bible?.combatScore || saved.combatScore,
+      combatScore: resolveCombatScore(bible?.combatScore, saved?.combatScore),
       savedKey: saved ? key : null,
       inBible: !!bible,
       renamedFrom: renamedTo.has(key) ? saved.name : null,
