@@ -157,10 +157,10 @@ test("an applied job reports only the caller's own writes", async () => {
       state: "applied",
       result: {
         applied: [
-          { charName: "Aki", raidKey: "armoche" },
+          { charName: "Aki", raidKey: "serca" },
           { charName: "aki", raidKey: "kazeros" },
-          { charName: "Bao", raidKey: "armoche" },
-          { charName: "Bao", raidKey: "armoche", propagated: true, discordId: "u2" },
+          { charName: "Bao", raidKey: "serca" },
+          { charName: "Bao", raidKey: "serca", propagated: true, discordId: "u2" },
         ],
         rejected: [
           { charName: "Cato", reason: "no_char" },
@@ -234,7 +234,7 @@ test("an applied job refreshes the owner's open cards through one event", async 
       status: "pending",
       expiresAt: new Date(Date.now() + 60_000),
       deltas: [{
-        boss: "Armoche, Sentinel of the Abyss",
+        boss: "Corvus Tul Rak",
         difficulty: "Hard",
         cleared: true,
         charName: "Aki",

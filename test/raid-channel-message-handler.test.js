@@ -129,7 +129,7 @@ test("raid-channel message handler claims one Discord message across runtime ins
   };
   const overrides = {
     GuildConfig,
-    parseRaidMessage: () => ({ raidKey: "act4" }),
+    parseRaidMessage: () => ({ raidKey: "serca" }),
     commitUserMonitorActivity: () => {
       committedCalls += 1;
     },
@@ -159,14 +159,14 @@ test("raid-channel message handler carries reset intent through write and DM ren
       }),
     },
     RAID_REQUIREMENT_MAP: {
-      armoche_normal: {
-        raidKey: "armoche",
+      serca_normal: {
+        raidKey: "serca",
         modeKey: "normal",
-        label: "Act 4 Normal",
-        minItemLevel: 1700,
+        label: "Serca Normal",
+        minItemLevel: 1710,
       },
     },
-    getRaidLabel: () => "Act 4",
+    getRaidLabel: () => "Serca",
     getAccessibleAccounts: async () => [{
       ownerDiscordId: "user-1",
       accountName: "Main",
@@ -175,7 +175,7 @@ test("raid-channel message handler carries reset intent through write and DM ren
       account: { characters: [{ charName: "Qiylyn" }] },
     }],
     parseRaidMessage: () => ({
-      raidKey: "armoche",
+      raidKey: "serca",
       modeKey: null,
       action: "reset",
       charNames: ["qiylyn"],
@@ -193,7 +193,7 @@ test("raid-channel message handler carries reset intent through write and DM ren
 
   await handler.handleRaidChannelMessage(makeMessage({
     guild: { name: "Raid Guild" },
-    content: "act4 rs Qiylyn",
+    content: "serca rs Qiylyn",
     author: {
       id: "user-1",
       bot: false,
@@ -212,11 +212,11 @@ test("raid-channel message handler carries reset intent through write and DM ren
   assert.equal(writes.length, 1);
   assert.equal(writes[0].statusType, "reset");
   assert.deepEqual(writes[0].effectiveGates, []);
-  assert.equal(writes[0].raidMeta.label, "Act 4");
+  assert.equal(writes[0].raidMeta.label, "Serca");
   assert.equal(rendered.length, 1);
   assert.equal(rendered[0].resultGroups[0].statusType, "reset");
   assert.equal(publicMessages.length, 1);
-  assert.match(publicMessages[0].content, /đã reset \*\*Qiylyn\*\* · Act 4/);
+  assert.match(publicMessages[0].content, /đã reset \*\*Qiylyn\*\* · Serca/);
 });
 
 test("raid-channel message handler still clears the pending hint when the whisper confirmation fails", async () => {
@@ -230,14 +230,14 @@ test("raid-channel message handler still clears the pending hint when the whispe
       }),
     },
     RAID_REQUIREMENT_MAP: {
-      armoche_normal: {
-        raidKey: "armoche",
+      serca_normal: {
+        raidKey: "serca",
         modeKey: "normal",
-        label: "Act 4 Normal",
-        minItemLevel: 1700,
+        label: "Serca Normal",
+        minItemLevel: 1710,
       },
     },
-    getRaidLabel: () => "Act 4",
+    getRaidLabel: () => "Serca",
     getAccessibleAccounts: async () => [{
       ownerDiscordId: "user-1",
       accountName: "Main",
@@ -246,7 +246,7 @@ test("raid-channel message handler still clears the pending hint when the whispe
       account: { characters: [{ charName: "Qiylyn" }] },
     }],
     parseRaidMessage: () => ({
-      raidKey: "armoche",
+      raidKey: "serca",
       modeKey: null,
       action: "reset",
       charNames: ["qiylyn"],
@@ -259,7 +259,7 @@ test("raid-channel message handler still clears the pending hint when the whispe
   });
 
   await handler.handleRaidChannelMessage(makeMessage({
-    content: "act4 rs Qiylyn",
+    content: "serca rs Qiylyn",
     channel: {
       send: async () => {
         throw new Error("Missing Permissions");
@@ -275,12 +275,12 @@ test("raid-channel message handler rejects all writes when any character is unkn
   const hints = [];
   const { handler } = makeHandler({
     RAID_REQUIREMENT_MAP: {
-      armoche_hard: { raidKey: "armoche", modeKey: "hard", label: "Act 4 Hard", minItemLevel: 0 },
-      kazeros_hard: { raidKey: "kazeros", modeKey: "hard", label: "Kazeros Hard", minItemLevel: 0 },
+      serca_hard: { raidKey: "serca", modeKey: "hard", label: "Serca Hard", minItemLevel: 0 },
+      belgardin_hard: { raidKey: "belgardin", modeKey: "hard", label: "Belgardin Hard", minItemLevel: 0 },
     },
     UI: { icons: { info: "i", warn: "warn" } },
     parseRaidMessage: () => ({
-      raidKeys: ["armoche", "kazeros"],
+      raidKeys: ["serca", "belgardin"],
       modeKey: "hard",
       charNames: ["abc1", "missing"],
       gate: null,
@@ -304,7 +304,7 @@ test("raid-channel message handler rejects all writes when any character is unkn
   });
 
   await handler.handleRaidChannelMessage(makeMessage({
-    content: "act4 kazeros hm abc1 missing",
+    content: "serca belgardin hm abc1 missing",
   }));
 
   assert.equal(writeCalls, 0);
@@ -316,11 +316,11 @@ test("raid-channel message handler fails closed when character preflight cannot 
   const hints = [];
   const { handler } = makeHandler({
     RAID_REQUIREMENT_MAP: {
-      armoche_hard: { raidKey: "armoche", modeKey: "hard", label: "Act 4 Hard", minItemLevel: 0 },
+      serca_hard: { raidKey: "serca", modeKey: "hard", label: "Serca Hard", minItemLevel: 0 },
     },
     UI: { icons: { info: "i", warn: "warn" } },
     parseRaidMessage: () => ({
-      raidKeys: ["armoche"],
+      raidKeys: ["serca"],
       modeKey: "hard",
       charNames: ["abc1"],
       gate: null,
@@ -335,7 +335,7 @@ test("raid-channel message handler fails closed when character preflight cannot 
     postPersistentHint: async (_message, content) => hints.push(content),
   });
 
-  await handler.handleRaidChannelMessage(makeMessage({ content: "act4 hm abc1" }));
+  await handler.handleRaidChannelMessage(makeMessage({ content: "serca hm abc1" }));
 
   assert.equal(writeCalls, 0);
   assert.deepEqual(hints, ["text-parser.errorSystem\ntext-parser.errorRetryNote"]);
@@ -343,7 +343,7 @@ test("raid-channel message handler fails closed when character preflight cannot 
 
 // Renders a key with its variables, so a test sees the names and icon a hint carries.
 const tWithVars = (key, _lang, vars) => (vars ? `${key} ${JSON.stringify(vars)}` : key);
-const ACT4_HARD = { armoche_hard: { raidKey: "armoche", modeKey: "hard", label: "Act 4 Hard", minItemLevel: 0 } };
+const SERCA_HARD = { serca_hard: { raidKey: "serca", modeKey: "hard", label: "Serca Hard", minItemLevel: 0 } };
 const OWN_ABC1 = [{
   ownerDiscordId: "user-1",
   accountName: "Main",
@@ -352,13 +352,13 @@ const OWN_ABC1 = [{
   account: { characters: [{ charName: "abc1" }] },
 }];
 
-// A handler for one Act 4 Hard message naming `charNames`; hints land in `hints`.
+// A handler for one Serca Hard message naming `charNames`; hints land in `hints`.
 function makeRefusalHandler({ charNames, getAccessibleAccounts, applyRaidSetForDiscordId = async () => ({}) }) {
   const hints = [];
   const { handler } = makeHandler({
-    RAID_REQUIREMENT_MAP: ACT4_HARD,
+    RAID_REQUIREMENT_MAP: SERCA_HARD,
     UI: { icons: { info: "i", warn: "warn" } },
-    parseRaidMessage: () => ({ raidKeys: ["armoche"], modeKey: "hard", charNames, gate: null }),
+    parseRaidMessage: () => ({ raidKeys: ["serca"], modeKey: "hard", charNames, gate: null }),
     getAccessibleAccounts,
     applyRaidSetForDiscordId,
     postPersistentHint: async (_message, content) => hints.push(content),
@@ -375,7 +375,7 @@ test("raid-channel message handler answers no roster rather than listing every n
     applyRaidSetForDiscordId: async () => { writeCalls += 1; return {}; },
   });
 
-  await handler.handleRaidChannelMessage(makeMessage({ content: "act4 hm abc1" }));
+  await handler.handleRaidChannelMessage(makeMessage({ content: "serca hm abc1" }));
 
   assert.equal(writeCalls, 0);
   assert.deepEqual(hints, ['text-parser.noRoster {"icon":"i"}']);
@@ -388,7 +388,7 @@ test("raid-channel message handler names each missing or unchecked character in 
   ];
   for (const [getAccessibleAccounts, expected] of cases) {
     const { handler, hints } = makeRefusalHandler({ charNames: ["abc1", "gone", "lost"], getAccessibleAccounts });
-    await handler.handleRaidChannelMessage(makeMessage({ content: "act4 hm abc1 gone lost" }));
+    await handler.handleRaidChannelMessage(makeMessage({ content: "serca hm abc1 gone lost" }));
     assert.deepEqual(hints, [`${expected}\ntext-parser.errorRetryNote`]);
   }
 });
@@ -400,7 +400,7 @@ test("raid-channel message handler answers no roster when the write finds the ro
     applyRaidSetForDiscordId: async () => ({ noRoster: true }),
   });
 
-  await handler.handleRaidChannelMessage(makeMessage({ content: "act4 hm abc1" }));
+  await handler.handleRaidChannelMessage(makeMessage({ content: "serca hm abc1" }));
 
   assert.deepEqual(hints, ['text-parser.noRoster {"icon":"i"}']);
 });
@@ -420,11 +420,11 @@ test("raid-channel message handler batches every raid-character pair and DMs one
       }),
     },
     RAID_REQUIREMENT_MAP: {
-      armoche_hard: { raidKey: "armoche", modeKey: "hard", label: "Act 4 Hard", minItemLevel: 0 },
+      serca_hard: { raidKey: "serca", modeKey: "hard", label: "Serca Hard", minItemLevel: 0 },
       kazeros_hard: { raidKey: "kazeros", modeKey: "hard", label: "Kazeros Hard", minItemLevel: 0 },
     },
     parseRaidMessage: () => ({
-      raidKeys: ["armoche", "kazeros"],
+      raidKeys: ["serca", "kazeros"],
       raidDisplayNames: { kazeros: "Final" },
       modeKey: "hard",
       charNames: ["abc1", "abc2"],
@@ -451,7 +451,7 @@ test("raid-channel message handler batches every raid-character pair and DMs one
   });
 
   await handler.handleRaidChannelMessage(makeMessage({
-    content: "act4 final hm abc1 abc2",
+    content: "serca final hm abc1 abc2",
     author: {
       id: "user-1",
       bot: false,
@@ -462,11 +462,11 @@ test("raid-channel message handler batches every raid-character pair and DMs one
   assert.equal(batchCalls.length, 1);
   assert.deepEqual(
     batchCalls[0].entries.map((entry) => `${entry.characterName}:${entry.raidMeta.raidKey}`),
-    ["abc1:armoche", "abc1:kazeros", "abc2:armoche", "abc2:kazeros"]
+    ["abc1:serca", "abc1:kazeros", "abc2:serca", "abc2:kazeros"]
   );
   assert.equal(rendered.length, 1);
-  assert.equal(rendered[0].text, "act4 final hm abc1 abc2");
-  assert.deepEqual(rendered[0].resultGroups.map((group) => group.raidMeta.label), ["Act 4 Hard", "Final Hard"]);
+  assert.equal(rendered[0].text, "serca final hm abc1 abc2");
+  assert.deepEqual(rendered[0].resultGroups.map((group) => group.raidMeta.label), ["Serca Hard", "Final Hard"]);
   assert.equal(rendered[0].accounts, rosterAfterWrite);
   assert.equal(rendered[0].afterWrite, true);
   assert.equal(accessReads, 2);
@@ -488,9 +488,9 @@ test("raid-channel message handler still sends the receipt when the re-read fail
       }),
     },
     RAID_REQUIREMENT_MAP: {
-      armoche_hard: { raidKey: "armoche", modeKey: "hard", label: "Act 4 Hard", minItemLevel: 0 },
+      serca_hard: { raidKey: "serca", modeKey: "hard", label: "Serca Hard", minItemLevel: 0 },
     },
-    parseRaidMessage: () => ({ raidKeys: ["armoche"], modeKey: "hard", charNames: ["abc1"], gate: null }),
+    parseRaidMessage: () => ({ raidKeys: ["serca"], modeKey: "hard", charNames: ["abc1"], gate: null }),
     getAccessibleAccounts: async () => {
       accessReads += 1;
       if (accessReads > 1) throw new Error("mongo unavailable");
@@ -504,7 +504,7 @@ test("raid-channel message handler still sends the receipt when the re-read fail
   });
 
   await handler.handleRaidChannelMessage(makeMessage({
-    content: "act4 hm abc1",
+    content: "serca hm abc1",
     author: { id: "user-1", bot: false, send: async (payload) => dmPayloads.push(payload) },
   }));
 
@@ -527,11 +527,11 @@ test("raid-channel message handler posts one fallback and one hint for a multi-r
       }),
     },
     RAID_REQUIREMENT_MAP: {
-      armoche_hard: { raidKey: "armoche", modeKey: "hard", label: "Act 4 Hard", minItemLevel: 1720 },
-      kazeros_hard: { raidKey: "kazeros", modeKey: "hard", label: "Kazeros Hard", minItemLevel: 1730 },
+      serca_hard: { raidKey: "serca", modeKey: "hard", label: "Serca Hard", minItemLevel: 1730 },
+      belgardin_hard: { raidKey: "belgardin", modeKey: "hard", label: "Belgardin Hard", minItemLevel: 1770 },
     },
     parseRaidMessage: () => ({
-      raidKeys: ["armoche", "kazeros"],
+      raidKeys: ["serca", "belgardin"],
       modeKey: "hard",
       charNames: ["abc1", "abc2"],
       gate: null,
@@ -552,7 +552,7 @@ test("raid-channel message handler posts one fallback and one hint for a multi-r
   });
 
   await handler.handleRaidChannelMessage(makeMessage({
-    content: "act4 kazeros hm abc1 abc2",
+    content: "serca belgardin hm abc1 abc2",
     author: {
       id: "user-1",
       bot: false,
@@ -569,10 +569,10 @@ test("raid-channel message handler posts one fallback and one hint for a multi-r
   }));
 
   assert.equal(publicMessages.length, 1);
-  assert.match(publicMessages[0].content, /^🟢 <@user-1> đã ghi \*\*abc1\*\* · Act 4 Hard, Kazeros Hard\. /);
+  assert.match(publicMessages[0].content, /^🟢 <@user-1> đã ghi \*\*abc1\*\* · Serca Hard, Belgardin Hard\. /);
   assert.equal(hints.length, 1);
   assert.deepEqual(hints[0].split("\n"), [
-    "⚠️ Chưa đủ iLvl: **abc2** (iLvl 1725) · Act 4 Hard (cần 1720+), Kazeros Hard (cần 1730+)",
+    "⚠️ Chưa đủ iLvl: **abc2** (iLvl 1725) · Serca Hard (cần 1730+), Belgardin Hard (cần 1770+)",
     "_(Các character hợp lệ khác trong post của cậu đã được cập nhật rồi; xem DM để biết chi tiết.)_",
   ]);
 });

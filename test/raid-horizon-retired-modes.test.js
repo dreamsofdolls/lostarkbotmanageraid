@@ -25,12 +25,12 @@ function horizonOf(itemLevel, horizon) {
   return getStatusRaidsForCharacter(character).find((raid) => raid.raidKey === "horizon") || null;
 }
 
-test("Horizon Level 1 and Level 2 are not selectable; Level 3 and other modes are", () => {
+test("Horizon Level 1 and Level 2 are not selectable; Level 3 and active modes are", () => {
   assert.equal(isSelectableMode("horizon", "normal"), false);
   assert.equal(isSelectableMode("horizon", "hard"), false);
   assert.equal(isSelectableMode("horizon", "nightmare"), true);
-  assert.equal(isSelectableMode("armoche", "normal"), true);
-  assert.equal(isSelectableMode("armoche", "solo"), true);
+  assert.equal(isSelectableMode("kazeros", "normal"), true);
+  assert.equal(isSelectableMode("kazeros", "solo"), true);
   assert.equal(isSelectableMode("horizon", "solo"), false);
 });
 
@@ -71,7 +71,6 @@ test("a sub-1750 Horizon ticked for gold keeps its mode and its gold slot", () =
     class: "Bard",
     itemLevel: 1730,
     assignedRaids: {
-      armoche: { goldOverride: "include" },
       kazeros: { goldOverride: "include" },
       serca: { goldOverride: "exclude" },
       horizon: { goldOverride: "include", G1: { difficulty: "Hard" }, G2: { difficulty: "Hard" } },
@@ -80,7 +79,7 @@ test("a sub-1750 Horizon ticked for gold keeps its mode and its gold slot", () =
   assert.equal(raids.find((raid) => raid.raidKey === "horizon")?.modeKey, "hard");
   assert.deepEqual(
     raids.filter((raid) => raid.goldReceives).map((raid) => raid.raidKey),
-    ["armoche", "kazeros", "horizon"],
+    ["kazeros", "horizon"],
   );
 });
 

@@ -497,7 +497,7 @@ test("apply-endpoint with passPreloadedUserDoc skips duplicate loadApplyUser in 
     status: "pending",
     expiresAt: new Date(Date.now() + 60_000),
     deltas: [{
-      boss: "Armoche, Sentinel of the Abyss",
+      boss: "Corvus Tul Rak",
       difficulty: "Hard",
       cleared: true,
       charName: "Aki",
@@ -567,7 +567,7 @@ test("propagatePartyDeltas overlaps distinct owner writes with bounded concurren
 
   const result = await propagatePartyDeltas(
     users.map((_, i) => ({
-      boss: "Armoche, Sentinel of the Abyss",
+      boss: "Corvus Tul Rak",
       difficulty: "Hard",
       cleared: true,
       charName: `Char${i}`,

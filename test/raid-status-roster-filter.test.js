@@ -33,22 +33,22 @@ function account(accountName, raids) {
 test("raid-status roster entries separate display eligibility from progress counts", () => {
   const accounts = [
     account("Alpha", [
-      { raidKey: "armoche", modeKey: "hard", isCompleted: false },
+      { raidKey: "serca", modeKey: "hard", isCompleted: false },
       {
-        raidKey: "armoche",
+        raidKey: "serca",
         modeKey: "solo",
         isCompleted: true,
         goldReceives: true,
       },
       {
-        raidKey: "kazeros",
+        raidKey: "belgardin",
         modeKey: "solo",
         isCompleted: false,
         goldReceives: true,
       },
     ]),
     account("Beta", [
-      { raidKey: "kazeros", modeKey: "normal", isCompleted: true },
+      { raidKey: "belgardin", modeKey: "normal", isCompleted: true },
     ]),
   ];
   const getRaidsFor = (character) => character.raids;
@@ -70,7 +70,7 @@ test("raid-status roster entries separate display eligibility from progress coun
   assert.deepEqual(
     buildStatusRosterFilterEntries({
       accounts,
-      raidFilter: "armoche:hard",
+      raidFilter: "serca:hard",
       getRaidsFor,
     }).map(({ pageIndex, pending, success, soloPending }) => ({
       pageIndex,
@@ -83,7 +83,7 @@ test("raid-status roster entries separate display eligibility from progress coun
   assert.deepEqual(
     buildStatusRosterFilterEntries({
       accounts,
-      raidFilter: "armoche:solo",
+      raidFilter: "serca:solo",
       getRaidsFor,
     }).map(({ pageIndex, pending, success, soloPending, displayMatches }) => ({
       pageIndex,
@@ -97,7 +97,7 @@ test("raid-status roster entries separate display eligibility from progress coun
   assert.deepEqual(
     buildStatusRosterFilterEntries({
       accounts,
-      raidFilter: "kazeros:solo",
+      raidFilter: "belgardin:solo",
       getRaidsFor,
     }).map(({ pageIndex, pending, soloPending, displayMatches }) => ({
       pageIndex,
@@ -112,8 +112,8 @@ test("raid-status roster entries separate display eligibility from progress coun
 test("raid-status roster entries leave a gold-locked Solo raid out of the solo count", () => {
   const accounts = [
     account("Alpha", [
-      { raidKey: "armoche", modeKey: "solo", isCompleted: false, goldReceives: true },
-      { raidKey: "kazeros", modeKey: "solo", isCompleted: false, goldReceives: false },
+      { raidKey: "serca", modeKey: "solo", isCompleted: false, goldReceives: true },
+      { raidKey: "belgardin", modeKey: "solo", isCompleted: false, goldReceives: false },
     ]),
   ];
 
@@ -124,28 +124,36 @@ test("raid-status roster entries leave a gold-locked Solo raid out of the solo c
   );
 });
 
-test("raid-status Solo dropdown count equals the rosters it lists when a 1750 Act 4 Solo loses its gold slot", () => {
-  const soloAct4 = () => ({
+test("raid-status Solo dropdown count equals the rosters it lists when a 1750 Serca Solo loses its gold slot", () => {
+  const soloSerca = () => ({
     modeKey: "solo",
     G1: { difficulty: "Solo", completedDate: null },
     G2: { difficulty: "Solo", completedDate: null },
   });
-  const low = { name: "Lowalt", class: "Berserker", itemLevel: 1710, assignedRaids: { armoche: soloAct4() } };
-  const high = { name: "Highalt", class: "Bard", itemLevel: 1750, assignedRaids: { armoche: soloAct4() } };
+  const low = { name: "Lowalt", class: "Berserker", itemLevel: 1710, assignedRaids: { serca: soloSerca() } };
+  const high = {
+    name: "Highalt",
+    class: "Bard",
+    itemLevel: 1750,
+    assignedRaids: {
+      serca: soloSerca(),
+      horizon: { modeKey: "nightmare", goldOverride: "include" },
+    },
+  };
   const accounts = [
     { accountName: "Vencone", characters: [low] },
     { accountName: "Main", characters: [high] },
   ];
   const getRaidsFor = (character) => getStatusRaidsForCharacter(character);
   assert.equal(
-    getRaidsFor(high).find((raid) => raid.raidKey === "armoche").goldReceives,
+    getRaidsFor(high).find((raid) => raid.raidKey === "serca").goldReceives,
     false,
-    "precondition: the 1750 character's Act 4 Solo holds no gold slot"
+    "precondition: the 1750 character's Serca Solo holds no gold slot"
   );
 
   const dropdown = buildRaidDropdownState(accounts, getRaidsFor).raidDropdownEntries
-    .find((entry) => entry.key === "armoche:solo");
-  const rosterEntries = buildStatusRosterFilterEntries({ accounts, raidFilter: "armoche:solo", getRaidsFor });
+    .find((entry) => entry.key === "serca:solo");
+  const rosterEntries = buildStatusRosterFilterEntries({ accounts, raidFilter: "serca:solo", getRaidsFor });
 
   assert.deepEqual(
     { dropdown: dropdown.pending, rosters: rosterEntries.map(({ accountName, soloPending }) => [accountName, soloPending]) },
@@ -340,10 +348,10 @@ test("raid-status layout paginates the visible roster list and mirrors its selec
     getVisibleRosterCount: () => 2,
     getCurrentView: () => "raid",
     getStatusUserMeta: () => ({}),
-    getRaidDropdownEntries: () => [{ key: "armoche:hard" }],
+    getRaidDropdownEntries: () => [{ key: "serca:hard" }],
     getTotalRaidPending: () => 1,
     getTotalSoloPending: () => 0,
-    getFilterRaidId: () => "armoche:hard",
+    getFilterRaidId: () => "serca:hard",
     getRosterFilterEntries: () => entries,
     getSelectedRosterIndex: () => 2,
     getBackgroundRefreshing: () => false,
@@ -404,9 +412,9 @@ test("raid-status raid embed footer uses filtered roster pagination", () => {
 
 test("raid-status Solo filter renders its detail while progress totals stay zero", () => {
   const soloRaid = {
-    raidKey: "armoche",
+    raidKey: "serca",
     modeKey: "solo",
-    raidName: "Act 4 Solo",
+    raidName: "Serca Solo",
     completedGateKeys: [],
     allGateKeys: ["G1", "G2"],
     isCompleted: false,
@@ -421,7 +429,7 @@ test("raid-status Solo filter renders its detail while progress totals stay zero
     getCurrentLocalPage: () => 0,
     getVisibleRosterCount: () => 1,
     getCurrentView: () => "raid",
-    getFilterRaidId: () => "armoche:solo",
+    getFilterRaidId: () => "serca:solo",
     getStatusUserMeta: () => ({}),
     baseGetRaidsFor: (character) => character.raids || [],
     totalCharacters: 1,

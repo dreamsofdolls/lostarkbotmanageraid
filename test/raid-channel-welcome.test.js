@@ -45,7 +45,7 @@ for (const [lang, title] of Object.entries(TITLES)) {
 
     const [raids, ...modes] = board(lang).fields[0].value.split("\n");
     for (const [, alias] of raids.matchAll(/`([^`]+)`/g)) assert.ok(parseRaidMessage(`${alias} hard Someone`), alias);
-    for (const [, alias] of modes.join(" ").matchAll(/`([^`]+)`/g)) assert.ok(parseRaidMessage(`act4 ${alias} Someone`), alias);
+    for (const [, alias] of modes.join(" ").matchAll(/`([^`]+)`/g)) assert.ok(parseRaidMessage(`serca ${alias} Someone`), alias);
   });
 }
 

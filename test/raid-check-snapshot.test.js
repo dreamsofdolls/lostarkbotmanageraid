@@ -507,12 +507,12 @@ test("ensureFreshWeek preserves gate clears already inside the current reset win
         characters: [
           {
             assignedRaids: {
-              armoche: {
+              serca: {
                 G1: { difficulty: "Normal", completedDate: currentWeekClear },
                 G2: { difficulty: "Normal", completedDate: previousWeekClear },
               },
               kazeros: {},
-              serca: {},
+              belgardin: {},
             },
             tasks: [
               { id: "current-task", completions: 1, completionDate: currentWeekClear },
@@ -529,8 +529,8 @@ test("ensureFreshWeek preserves gate clears already inside the current reset win
 
   assert.equal(changed, true);
   assert.equal(userDoc.weeklyResetKey, getTargetResetKey(now));
-  assert.equal(character.assignedRaids.armoche.G1.completedDate, currentWeekClear);
-  assert.equal(character.assignedRaids.armoche.G2.completedDate, null);
+  assert.equal(character.assignedRaids.serca.G1.completedDate, currentWeekClear);
+  assert.equal(character.assignedRaids.serca.G2.completedDate, null);
   assert.equal(character.tasks[0].completions, 1);
   assert.equal(character.tasks[0].completionDate, currentWeekClear);
   assert.equal(character.tasks[1].completions, 0);

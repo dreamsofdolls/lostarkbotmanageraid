@@ -39,7 +39,7 @@ test("normalizeAssignedRaid preserves a valid pendingModeKey through a rebuild",
       G2: { difficulty: "Normal" },
     },
     "Normal",
-    "armoche"
+    "serca"
   );
   assert.equal(out.pendingModeKey, "hard");
 });
@@ -53,7 +53,7 @@ test("normalizeAssignedRaid drops an invalid pendingModeKey", () => {
       G2: {},
     },
     "Normal",
-    "armoche"
+    "serca"
   );
   assert.equal(out.pendingModeKey, undefined);
 });
@@ -67,7 +67,7 @@ test("setAssignedRaidMode relabels official gates and clears pending mode", () =
       G1: { difficulty: "Normal", completedDate: 123 },
       G2: { difficulty: "Normal", completedDate: 456 },
     },
-    "armoche",
+    "serca",
     "hard"
   );
 

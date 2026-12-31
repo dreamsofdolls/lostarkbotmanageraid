@@ -39,15 +39,14 @@ function entryOf(character) {
 function exampleCharacters() {
   return [
     char("Soulrano", 1771, {
-      armoche: { modeKey: "normal" }, kazeros: { modeKey: "normal" }, belgardin: { modeKey: "normal" },
+      kazeros: { modeKey: "normal" }, belgardin: { modeKey: "normal" },
     }),
     char("Nailaduk", 1772, {
-      armoche: { modeKey: "normal" },
       kazeros: { modeKey: "normal", G1: cleared },
       belgardin: { modeKey: "normal", G1: cleared },
     }),
     char("Priscilladuk", 1765, {
-      armoche: { modeKey: "normal" }, kazeros: { modeKey: "normal" }, belgardin: { modeKey: "normal" },
+      kazeros: { modeKey: "normal" }, belgardin: { modeKey: "normal" },
     }),
   ];
 }
@@ -67,7 +66,7 @@ test("computeBulkGoldModeOptions counts eligible and deferred characters", () =>
   assert.equal(belgardinHard.direction, "up");
 
   assert.equal(byValue["belgardin::normal"], undefined, "every eligible character already targets it");
-  assert.equal(byValue["armoche::normal"], undefined);
+  assert.equal(byValue["kazeros::normal"], undefined);
   assert.ok(options.length <= 25);
 });
 
@@ -90,7 +89,7 @@ test("computeGoldReceiveOptions pre-ticks raids every selected character receive
   const entries = [char("A", 1771), char("B", 1772)].map(entryOf);
   const options = computeGoldReceiveOptions(entries);
   assert.deepEqual(options.map((option) => option.value), [
-    "armoche", "kazeros", "serca", "horizon", "belgardin", "auto",
+    "kazeros", "serca", "horizon", "belgardin", "auto",
   ]);
   assert.deepEqual(goldReceiveDefaults(entries), ["kazeros", "serca", "belgardin"]);
   const auto = options[options.length - 1];
@@ -203,7 +202,7 @@ test("the multi-character gold set row marks a 100% bound raid and only that rai
     .buildGoldReceiveRow(false).toJSON().components[0];
   const byValue = Object.fromEntries(select.options.map((option) => [option.value, option]));
   assert.ok(byValue.horizon.description.includes(tail), byValue.horizon.description);
-  for (const raidKey of ["armoche", "kazeros", "serca", "belgardin"]) {
+  for (const raidKey of ["kazeros", "serca", "belgardin"]) {
     assert.ok(!byValue[raidKey].description.includes(tail), `${raidKey}: ${byValue[raidKey].description}`);
   }
 });

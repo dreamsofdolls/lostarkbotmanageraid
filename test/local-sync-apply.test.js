@@ -78,8 +78,8 @@ test("normalizeLocalSyncDifficulty - unknown returns null (caller decides defaul
 // ---------- resolveTarget ----------
 
 test("resolveLocalSyncTarget - known boss + difficulty resolves to raidKey/modeKey/gate", () => {
-  const t = resolveLocalSyncTarget({ boss: "Armoche, Sentinel of the Abyss", difficulty: "Hard" });
-  assert.equal(t.raidKey, "armoche");
+  const t = resolveLocalSyncTarget({ boss: "Corvus Tul Rak", difficulty: "Hard" });
+  assert.equal(t.raidKey, "serca");
   assert.equal(t.modeKey, "hard");
   assert.equal(t.gate, "G2");
 });
@@ -101,10 +101,10 @@ test("resolveLocalSyncTarget - unknown or empty difficulty is not guessed as Nor
 
 test("resolveLocalSyncTarget - accepts Solo only for raids that expose it", () => {
   const solo = resolveLocalSyncTarget({
-    boss: "Armoche, Sentinel of the Abyss",
+    boss: "Corvus Tul Rak",
     difficulty: "Solo",
   });
-  assert.equal(solo.raidKey, "armoche");
+  assert.equal(solo.raidKey, "serca");
   assert.equal(solo.modeKey, "solo");
   assert.equal(solo.gate, "G2");
 
@@ -165,11 +165,11 @@ test("bucketize - char-name match is case-insensitive on the bucket key, preserv
 test("applyLocalSyncDeltas - happy path: matched+updated rows go into 'applied'", async () => {
   const applyStub = makeApplyStub(() => ({ matched: true, updated: true, displayName: "Aki" }));
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Witch of Agony, Serca", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub));
   assert.equal(result.applied.length, 1);
   assert.equal(result.applied[0].charName, "Aki");
-  assert.equal(result.applied[0].raidKey, "armoche");
+  assert.equal(result.applied[0].raidKey, "serca");
   assert.deepEqual(result.applied[0].gates, ["G1"]);
 });
 
@@ -191,7 +191,7 @@ test("applyLocalSyncDeltas indexes the roster once across multiple buckets", asy
   const applyStub = makeApplyStub(() => ({ matched: true, updated: true }));
 
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Belgardin, Arbiter of Death", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
     { boss: "Witch of Agony, Serca", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub, { userDoc: { accounts } }));
 
@@ -202,7 +202,7 @@ test("applyLocalSyncDeltas indexes the roster once across multiple buckets", asy
 test("applyLocalSyncDeltas - cumulative gate expansion: G2 cleared writes [G1, G2]", async () => {
   const applyStub = makeApplyStub(() => ({ matched: true, updated: true }));
   await applyLocalSyncDeltas("u1", [
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Hard", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Corvus Tul Rak", difficulty: "Hard", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub));
   // The single G2 delta MUST expand into [G1, G2] in the apply call so
   // the raid card shows fully-cleared, not just the top gate.
@@ -213,7 +213,7 @@ test("applyLocalSyncDeltas - cumulative gate expansion: G2 cleared writes [G1, G
 test("applyLocalSyncDeltas - write calls can require local-sync to still be enabled", async () => {
   const applyStub = makeApplyStub(() => ({ syncDisabled: true }));
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Witch of Agony, Serca", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub, { requireLocalSyncEnabled: true }));
 
   assert.equal(applyStub.calls.length, 1);
@@ -230,7 +230,7 @@ test("applyLocalSyncDeltas - uses batch writer when provided", async () => {
   const batchCalls = [];
   const batchStub = makeSuccessfulBatchStub(batchCalls);
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 2000 },
+    { boss: "Witch of Agony, Serca", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 2000 },
     { boss: "Abyss Lord Kazeros", difficulty: "Hard", cleared: 1, charName: "Aki", lastClearMs: 2001 },
   ], makeDeps(applyStub, {
     applyRaidSetBatchForDiscordId: batchStub,
@@ -254,7 +254,7 @@ test("applyLocalSyncDeltas - batch writer receives cumulative gates for a later-
   const batchStub = makeSuccessfulBatchStub(batchCalls);
 
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Hard", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Corvus Tul Rak", difficulty: "Hard", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub, {
     applyRaidSetBatchForDiscordId: batchStub,
     requireLocalSyncEnabled: true,
@@ -275,7 +275,7 @@ test("applyLocalSyncDeltas - lower-mode clear after reset is sent as the incomin
       class: "Artist",
       itemLevel: 1750,
       assignedRaids: {
-        kazeros: {
+        serca: {
           modeKey: "hard",
           G1: { difficulty: "Hard", completedDate: null },
           G2: { difficulty: "Hard", completedDate: null },
@@ -285,7 +285,7 @@ test("applyLocalSyncDeltas - lower-mode clear after reset is sent as the incomin
   ]);
 
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Archdemon Kazeros", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Corvus Tul Rak", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub, { userDoc }));
 
   assert.equal(result.applied.length, 1);
@@ -302,9 +302,9 @@ test("applyLocalSyncDeltas - stored Solo preference remaps incoming Normal clear
       id: "c1",
       name: "Aki",
       class: "Artist",
-      itemLevel: 1700,
+      itemLevel: 1710,
       assignedRaids: {
-        armoche: {
+        serca: {
           modeKey: "solo",
           G1: { difficulty: "Solo", completedDate: null },
           G2: { difficulty: "Solo", completedDate: null },
@@ -314,7 +314,7 @@ test("applyLocalSyncDeltas - stored Solo preference remaps incoming Normal clear
   ]);
 
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Corvus Tul Rak", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub, { userDoc }));
 
   assert.equal(result.applied.length, 1);
@@ -330,9 +330,9 @@ test("applyLocalSyncDeltas - explicit LoaLog Solo clear switches a Normal raid t
       id: "c1",
       name: "Aki",
       class: "Artist",
-      itemLevel: 1700,
+      itemLevel: 1710,
       assignedRaids: {
-        armoche: {
+        serca: {
           modeKey: "normal",
           G1: { difficulty: "Normal", completedDate: null },
           G2: { difficulty: "Normal", completedDate: null },
@@ -342,7 +342,7 @@ test("applyLocalSyncDeltas - explicit LoaLog Solo clear switches a Normal raid t
   ]);
 
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Solo", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Corvus Tul Rak", difficulty: "Solo", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub, { userDoc }));
 
   assert.equal(result.applied.length, 1);
@@ -358,7 +358,7 @@ test("applyLocalSyncDeltas - Solo scope rejects raw Normal before stored Solo re
       name: "Aki",
       itemLevel: 1750,
       assignedRaids: {
-        armoche: {
+        serca: {
           modeKey: "solo",
           G1: { difficulty: "Solo", completedDate: null },
           G2: { difficulty: "Solo", completedDate: null },
@@ -368,7 +368,7 @@ test("applyLocalSyncDeltas - Solo scope rejects raw Normal before stored Solo re
   ]);
 
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 2000 },
+    { boss: "Corvus Tul Rak", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 2000 },
   ], makeDeps(applyStub, {
     userDoc,
     currentWeekStartMs: 1000,
@@ -388,7 +388,7 @@ test("applyLocalSyncDeltas - Solo scope applies an explicit Solo clear", async (
   ]);
 
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Solo", cleared: 1, charName: "Aki", lastClearMs: 2000 },
+    { boss: "Corvus Tul Rak", difficulty: "Solo", cleared: 1, charName: "Aki", lastClearMs: 2000 },
   ], makeDeps(applyStub, {
     userDoc,
     currentWeekStartMs: 1000,
@@ -408,7 +408,7 @@ test("applyLocalSyncDeltas - stale-week completion timestamps do not block a cur
       name: "Aki",
       itemLevel: 1750,
       assignedRaids: {
-        armoche: {
+        serca: {
           modeKey: "normal",
           G1: { difficulty: "Normal", completedDate: 500 },
           G2: { difficulty: "Normal", completedDate: 600 },
@@ -418,7 +418,7 @@ test("applyLocalSyncDeltas - stale-week completion timestamps do not block a cur
   ]);
 
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 2000 },
+    { boss: "Corvus Tul Rak", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 2000 },
   ], makeDeps(applyStub, { userDoc, currentWeekStartMs: 1000 }));
 
   assert.equal(result.applied.length, 1);
@@ -433,7 +433,7 @@ test("applyLocalSyncDeltas - Solo scope refuses to erase current-week progress i
       name: "Aki",
       itemLevel: 1750,
       assignedRaids: {
-        armoche: {
+        serca: {
           modeKey: "normal",
           G1: { difficulty: "Normal", completedDate: 1500 },
           G2: { difficulty: "Normal", completedDate: null },
@@ -443,7 +443,7 @@ test("applyLocalSyncDeltas - Solo scope refuses to erase current-week progress i
   ]);
 
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Solo", cleared: 1, charName: "Aki", lastClearMs: 2000 },
+    { boss: "Corvus Tul Rak", difficulty: "Solo", cleared: 1, charName: "Aki", lastClearMs: 2000 },
   ], makeDeps(applyStub, {
     userDoc,
     currentWeekStartMs: 1000,
@@ -491,7 +491,7 @@ test("applyLocalSyncDeltas - skips cross-mode incoming clears when the raid is a
       class: "Artist",
       itemLevel: 1750,
       assignedRaids: {
-        kazeros: {
+        serca: {
           modeKey: "hard",
           G1: { difficulty: "Hard", completedDate: 111 },
           G2: { difficulty: "Hard", completedDate: 222 },
@@ -501,13 +501,13 @@ test("applyLocalSyncDeltas - skips cross-mode incoming clears when the raid is a
   ]);
 
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Archdemon Kazeros", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 333 },
+    { boss: "Corvus Tul Rak", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 333 },
   ], makeDeps(applyStub, { userDoc }));
 
   assert.equal(result.applied.length, 0);
   assert.equal(result.skipped.length, 1);
   assert.equal(result.skipped[0].reason, "already_complete");
-  assert.equal(result.skipped[0].raidKey, "kazeros");
+  assert.equal(result.skipped[0].raidKey, "serca");
   assert.equal(result.skipped[0].modeKey, "normal");
   assert.equal(applyStub.calls.length, 0);
 });
@@ -526,7 +526,7 @@ test("applyLocalSyncDeltas - unmapped boss bucketed without calling apply", asyn
 test("applyLocalSyncDeltas - rejects clears before the current raid-week reset", async () => {
   const applyStub = makeApplyStub();
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 999 },
+    { boss: "Witch of Agony, Serca", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 999 },
   ], makeDeps(applyStub, { currentWeekStartMs: 1000 }));
   assert.equal(result.applied.length, 0);
   assert.equal(result.unmapped.length, 0);
@@ -538,7 +538,7 @@ test("applyLocalSyncDeltas - rejects clears before the current raid-week reset",
 test("applyLocalSyncDeltas - matched but not updated -> 'skipped' (already complete)", async () => {
   const applyStub = makeApplyStub(() => ({ matched: true, updated: false }));
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Witch of Agony, Serca", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub));
   assert.equal(result.skipped.length, 1);
   assert.equal(result.skipped[0].reason, "already_complete");
@@ -547,7 +547,7 @@ test("applyLocalSyncDeltas - matched but not updated -> 'skipped' (already compl
 test("applyLocalSyncDeltas - char not in roster -> 'rejected' with reason char_not_in_roster", async () => {
   const applyStub = makeApplyStub(() => ({ matched: false }));
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Normal", cleared: 1, charName: "Stranger", lastClearMs: 1 },
+    { boss: "Witch of Agony, Serca", difficulty: "Normal", cleared: 1, charName: "Stranger", lastClearMs: 1 },
   ], makeDeps(applyStub));
   assert.equal(result.rejected.length, 1);
   assert.equal(result.rejected[0].reason, "char_not_in_roster");
@@ -559,7 +559,7 @@ test("applyLocalSyncDeltas - roster prefilter rejects unknown chars before write
     { id: "c1", name: "Aki", class: "Artist", itemLevel: 1750, assignedRaids: {} },
   ]);
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Normal", cleared: 1, charName: "Stranger", lastClearMs: 1 },
+    { boss: "Witch of Agony, Serca", difficulty: "Normal", cleared: 1, charName: "Stranger", lastClearMs: 1 },
   ], makeDeps(applyStub, { userDoc }));
   assert.equal(result.rejected.length, 1);
   assert.equal(result.rejected[0].reason, "char_not_in_roster");
@@ -575,14 +575,14 @@ test("applyLocalSyncDeltas - roster prefilter skips already-complete gates befor
       class: "Artist",
       itemLevel: 1750,
       assignedRaids: {
-        armoche: {
+        serca: {
           G1: { difficulty: "Normal", completedDate: 1700000000000 },
         },
       },
     },
   ]);
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Witch of Agony, Serca", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub, { userDoc }));
   assert.equal(result.skipped.length, 1);
   assert.equal(result.skipped[0].reason, "already_complete");
@@ -595,7 +595,7 @@ test("applyLocalSyncDeltas - roster prefilter still writes eligible incomplete g
     { id: "c1", name: "Aki", class: "Artist", itemLevel: 1750, assignedRaids: {} },
   ]);
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Witch of Agony, Serca", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub, { userDoc }));
   assert.equal(result.applied.length, 1);
   assert.equal(applyStub.calls.length, 1);
@@ -604,7 +604,7 @@ test("applyLocalSyncDeltas - roster prefilter still writes eligible incomplete g
 test("applyLocalSyncDeltas - ineligibleItemLevel surfaces in 'rejected' with reason ilvl_too_low", async () => {
   const applyStub = makeApplyStub(() => ({ matched: true, updated: false, ineligibleItemLevel: 1650 }));
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Hard", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Corvus Tul Rak", difficulty: "Hard", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub));
   assert.equal(result.rejected.length, 1);
   assert.equal(result.rejected[0].reason, "ilvl_too_low");
@@ -616,7 +616,7 @@ test("applyLocalSyncDeltas - apply throw -> rejected with reason write_error", a
     throw new Error("mongo offline");
   });
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
+    { boss: "Witch of Agony, Serca", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1 },
   ], makeDeps(applyStub));
   assert.equal(result.rejected.length, 1);
   assert.equal(result.rejected[0].reason, "write_error");
@@ -649,8 +649,8 @@ test("applyLocalSyncDeltas applies mixed-difficulty clears on the same raid chro
   // Incoming deltas arrive newest-first from encounter-query.js (ORDER BY last_ms DESC):
   // G2 Normal at t=2000 came after G1 Hard at t=1000.
   await applyLocalSyncDeltas("u1", [
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 2000 },
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Hard", cleared: 1, charName: "Aki", lastClearMs: 1000 },
+    { boss: "Corvus Tul Rak", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 2000 },
+    { boss: "Witch of Agony, Serca", difficulty: "Hard", cleared: 1, charName: "Aki", lastClearMs: 1000 },
   ], makeDeps(applyStub, {
     applyRaidSetBatchForDiscordId: batchStub,
     currentWeekStartMs: 500,
@@ -668,11 +668,11 @@ test("applyLocalSyncDeltas skips a later cross-mode bucket when an earlier bucke
   const batchCalls = [];
   const batchStub = makeSuccessfulBatchStub(batchCalls);
 
-  // Earlier clear completes all gates of armoche (Normal G2 at t=1000); a later
+  // Earlier clear completes all gates of serca (Normal G2 at t=1000); a later
   // cross-mode clear (Hard G1 at t=2000) must be skipped instead of wiping 2/2.
   const result = await applyLocalSyncDeltas("u1", [
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1000 },
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Hard", cleared: 1, charName: "Aki", lastClearMs: 2000 },
+    { boss: "Corvus Tul Rak", difficulty: "Normal", cleared: 1, charName: "Aki", lastClearMs: 1000 },
+    { boss: "Witch of Agony, Serca", difficulty: "Hard", cleared: 1, charName: "Aki", lastClearMs: 2000 },
   ], makeDeps(applyStub, {
     applyRaidSetBatchForDiscordId: batchStub,
     currentWeekStartMs: 500,

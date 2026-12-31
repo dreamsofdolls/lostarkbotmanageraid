@@ -21,7 +21,7 @@ const {
 
 function validDelta(overrides = {}) {
   return {
-    boss: "Brelshaza, Ember in the Ashes",
+    boss: "Witch of Agony, Serca",
     difficulty: "Normal",
     cleared: true,
     charName: "Aki",
@@ -110,7 +110,7 @@ test("party deltas must point back to the exact source encounter", () => {
   };
   const wrongGateEvidence = {
     ...matching,
-    boss: "Armoche, Sentinel of the Abyss",
+    boss: "Corvus Tul Rak",
   };
   const sourceItself = {
     ...matching,
@@ -337,7 +337,7 @@ test("preview-job endpoint stores the cleared deltas and answers with the job id
   assert.equal(created[0].deltas.length, 1);
   assert.deepEqual(created[0].projection.changes, { chars: 1, raids: 1, gates: 1 });
   assert.deepEqual(created[0].projection.changeDetails[0].raids, [
-    { raidKey: "armoche", modeKey: "normal", gates: ["G1"] },
+    { raidKey: "serca", modeKey: "normal", gates: ["G1"] },
   ]);
 });
 

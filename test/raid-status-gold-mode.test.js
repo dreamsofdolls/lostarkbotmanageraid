@@ -10,32 +10,32 @@ const {
 test("computeGoldModeOptions offers Solo plus eligible difficulty modes", () => {
   const opts = computeGoldModeOptions([
     {
-      raidKey: "armoche",
+      raidKey: "serca",
       modeKey: "normal",
       pendingModeKey: null,
-      raidName: "Act 4",
+      raidName: "Serca",
     },
-  ], 1720);
+  ], 1730);
 
   const byMode = Object.fromEntries(opts.map((option) => [option.modeKey, option]));
   assert.deepEqual(Object.keys(byMode).sort(), ["hard", "solo"]);
-  assert.equal(byMode.solo.value, "armoche::solo");
+  assert.equal(byMode.solo.value, "serca::solo");
   assert.equal(byMode.solo.direction, "side");
-  assert.equal(byMode.solo.goldTotal, 27000); // same base total as Normal
+  assert.equal(byMode.solo.goldTotal, 32000); // same base total as Normal
   assert.equal(byMode.hard.direction, "up");
-  assert.equal(byMode.hard.goldTotal, 38000);
+  assert.equal(byMode.hard.goldTotal, 44000);
   assert.ok(opts.every((option) => option.deferred === false));
 });
 
 test("computeGoldModeOptions keeps Solo eligible at the Normal item level", () => {
   const opts = computeGoldModeOptions([
     {
-      raidKey: "armoche",
+      raidKey: "serca",
       modeKey: "normal",
       pendingModeKey: null,
-      raidName: "Act 4",
+      raidName: "Serca",
     },
-  ], 1700);
+  ], 1710);
 
   assert.deepEqual(opts.map((option) => option.modeKey), ["solo"]);
   assert.equal(opts[0].direction, "side");
@@ -44,18 +44,18 @@ test("computeGoldModeOptions keeps Solo eligible at the Normal item level", () =
 test("computeGoldModeOptions includes the current mode as a cancel option when pending is set", () => {
   const opts = computeGoldModeOptions([
     {
-      raidKey: "armoche",
+      raidKey: "serca",
       modeKey: "normal",
       pendingModeKey: "hard",
-      raidName: "Act 4",
+      raidName: "Serca",
     },
-  ], 1720);
+  ], 1730);
 
   const cancel = opts.find((option) => option.modeKey === "normal");
   assert.ok(cancel);
   assert.equal(cancel.isCancel, true);
   assert.equal(cancel.direction, "cancel");
-  assert.equal(cancel.value, "armoche::cancel");
+  assert.equal(cancel.value, "serca::cancel");
 });
 
 test("computeGoldModeOptions tags direction + defers when the raid ran this week", () => {
@@ -82,14 +82,14 @@ test("computeGoldModeOptions tags direction + defers when the raid ran this week
 test("computeGoldModeOptions treats Solo and Normal as a lateral switch", () => {
   const opts = computeGoldModeOptions([
     {
-      raidKey: "armoche",
+      raidKey: "serca",
       modeKey: "solo",
       pendingModeKey: null,
-      raidName: "Act 4",
+      raidName: "Serca",
     },
-  ], 1700);
+  ], 1710);
 
   assert.deepEqual(opts.map((option) => option.modeKey), ["normal"]);
   assert.equal(opts[0].direction, "side");
-  assert.equal(opts[0].goldTotal, 27000);
+  assert.equal(opts[0].goldTotal, 32000);
 });

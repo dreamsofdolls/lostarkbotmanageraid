@@ -40,7 +40,7 @@ function makeJob(overrides = {}) {
     tokenFingerprint: "",
     expiresAt: new Date(Date.now() + 60 * 60 * 1000),
     deltas: [{
-      boss: "Armoche, Sentinel of the Abyss",
+      boss: "Corvus Tul Rak",
       difficulty: "Hard",
       cleared: true,
       charName: "Aki",
@@ -79,10 +79,10 @@ test("pending Discord console renders preview details and durable job buttons", 
       changes: { chars: 1, raids: 1, gates: 1 },
       changeDetails: [{
         charName: "Aki",
-        raids: [{ raidKey: "armoche", modeKey: "hard", gates: ["G2"] }],
+        raids: [{ raidKey: "serca", modeKey: "hard", gates: ["G2"] }],
       }],
       completion: { percent: 25, projectedPercent: 50 },
-      goldDelta: { total: 17_000 },
+      goldDelta: { total: 26_500 },
     },
     readerUrl: "https://example.test/sync?token=x",
     activeScope: "full",
@@ -695,7 +695,7 @@ test("full Local Sync applies an evidenced party gate to a registered roster own
         name: "Aki",
         class: "Artist",
         itemLevel: 1750,
-        assignedRaids: { armoche: { modeKey: "solo" } },
+        assignedRaids: { serca: { modeKey: "solo" } },
       }],
     }],
   };
@@ -766,7 +766,7 @@ test("full Local Sync applies an evidenced party gate to a registered roster own
   assert.equal(party.title, "👥 Người cùng party cũng được cập nhật (1)");
   assert.deepEqual(
     party.fields.slice(0, 2).map((f) => [f.name, f.value]),
-    [["👤 Tinh Hoa (1)", "​"], ["Bao · 1750", "🟢 Act 4 Normal · 2/2"]]
+    [["👤 Tinh Hoa (1)", "​"], ["Bao · 1750", "🟢 Serca Normal · 2/2"]]
   );
 });
 
@@ -1757,7 +1757,7 @@ function makeSummaryFixture() {
   const { getCurrentResetStartMs } = require("../bot/services/raid/schedulers/weekly-reset");
   const week = getCurrentResetStartMs();
   const assigned = {
-    armoche: { modeKey: "hard" }, kazeros: { modeKey: "hard" },
+    kazeros: { modeKey: "hard" },
     serca: { modeKey: "hard" }, horizon: { modeKey: "level3" },
   };
   const char = (name, cls, ilvl) => ({
@@ -2187,7 +2187,7 @@ test("party members get a second embed, grouped by owner name, in the card's two
     makePropagatedEntry("Bao", "u2", { ownerName: "Tinh Hoa" }),
     // A retry carries the earlier attempt's entry forward.
     makePropagatedEntry("Bao", "u2", { ownerName: "Tinh Hoa" }),
-    makePropagatedEntry("Bao", "u2", { ownerName: "Tinh Hoa", raidKey: "armoche" }),
+    makePropagatedEntry("Bao", "u2", { ownerName: "Tinh Hoa", raidKey: "serca" }),
     makePropagatedEntry("Ciel", "u3", { ownerName: "rog", gates: ["G1", "G2"] })
   );
   const payload = renderBody(null, null, job);
@@ -2201,7 +2201,7 @@ test("party members get a second embed, grouped by owner name, in the card's two
     "👤 rog (1)", "Ciel · 1750", "​", "​",
   ]);
   const bao = party.fields.find((f) => f.name === "Bao · 1750");
-  assert.match(bao.value, /^\S+ Kazeros Hard · 1\/2\n\S+ Act 4 Hard · 1\/2$/u);
+  assert.match(bao.value, /^\S+ Kazeros Hard · 1\/2\n\S+ Serca Hard · 1\/2$/u);
   assert.equal(party.fields.find((f) => f.name === "Ciel · 1750").value, "🟢 Kazeros Hard · 2/2");
   // Names replace the mentions, and one timestamp sits under both embeds.
   assert.doesNotMatch(JSON.stringify(party), /<@/);

@@ -190,7 +190,7 @@ test("auto-manage off-mode Serca Hard clear keeps Nightmare queued for weekly re
 test("auto-manage keeps a stored Solo preference when upstream reports Normal", () => {
   const service = makeService();
   const userDoc = makeUserDoc({
-    armoche: {
+    serca: {
       modeKey: "solo",
       G1: { difficulty: "Solo", completedDate: null },
       G2: { difficulty: "Solo", completedDate: null },
@@ -201,16 +201,16 @@ test("auto-manage keeps a stored Solo preference when upstream reports Normal", 
     {
       entryKey: service.autoManageEntryKey("Roster", "Aki"),
       logs: [
-        { boss: "Armoche, Sentinel of the Abyss", difficulty: "Normal", timestamp: 3000 },
+        { boss: "Corvus Tul Rak", difficulty: "Normal", timestamp: 3000 },
       ],
     },
   ]);
 
-  const act4 = userDoc.accounts[0].characters[0].assignedRaids.armoche;
+  const serca = userDoc.accounts[0].characters[0].assignedRaids.serca;
   assert.equal(report.appliedTotal, 2);
-  assert.equal(act4.modeKey, "solo");
-  assert.equal(act4.G1.difficulty, "Solo");
-  assert.equal(act4.G2.difficulty, "Solo");
+  assert.equal(serca.modeKey, "solo");
+  assert.equal(serca.G1.difficulty, "Solo");
+  assert.equal(serca.G2.difficulty, "Solo");
 });
 
 test("auto-manage does not preserve legacy Solo on a raid that has no Solo mode", () => {
@@ -271,7 +271,7 @@ test("auto-manage apply skips cross-mode logs when the raid is already done", ()
 test("auto-manage apply treats a later gate clear as completion of earlier gates", () => {
   const service = makeService();
   const userDoc = makeUserDoc({
-    armoche: {
+    serca: {
       modeKey: "hard",
       G1: { difficulty: "Hard", completedDate: null },
       G2: { difficulty: "Hard", completedDate: null },
@@ -282,21 +282,21 @@ test("auto-manage apply treats a later gate clear as completion of earlier gates
     {
       entryKey: service.autoManageEntryKey("Roster", "Aki"),
       logs: [
-        { boss: "Armoche, Sentinel of the Abyss", difficulty: "Hard", timestamp: 3000 },
+        { boss: "Corvus Tul Rak", difficulty: "Hard", timestamp: 3000 },
       ],
     },
   ]);
 
-  const act4 = userDoc.accounts[0].characters[0].assignedRaids.armoche;
+  const serca = userDoc.accounts[0].characters[0].assignedRaids.serca;
   assert.equal(report.appliedTotal, 2);
   assert.deepEqual(report.perChar[0].applied.map((entry) => entry.gate), ["G1", "G2"]);
   assert.equal(report.perChar[0].applied[0].inferred, true);
   assert.equal(report.perChar[0].applied[1].inferred, false);
-  assert.equal(act4.modeKey, "hard");
-  assert.equal(act4.G1.difficulty, "Hard");
-  assert.equal(act4.G2.difficulty, "Hard");
-  assert.equal(act4.G1.completedDate, 3000);
-  assert.equal(act4.G2.completedDate, 3000);
+  assert.equal(serca.modeKey, "hard");
+  assert.equal(serca.G1.difficulty, "Hard");
+  assert.equal(serca.G2.difficulty, "Hard");
+  assert.equal(serca.G1.completedDate, 3000);
+  assert.equal(serca.G2.completedDate, 3000);
 });
 
 function createTestLimiter(limit) {

@@ -38,8 +38,8 @@ test("local-sync catalog exposes raid metadata used by the web preview", () => {
   assert.equal(catalog.raids.horizon.modes.hard.minItemLevel, 1720);
   assert.equal(catalog.raids.horizon.modes.nightmare.minItemLevel, 1750);
   assert.equal(catalog.raids.horizon.modes.solo, undefined);
-  assert.equal(catalog.raids.armoche.modes.solo.label, "Solo");
-  assert.equal(catalog.raids.armoche.modes.solo.manualOnly, true);
+  assert.equal(catalog.raids.serca.modes.solo.label, "Solo");
+  assert.equal(catalog.raids.serca.modes.solo.manualOnly, true);
   assert.deepEqual(
     catalog.bossToRaidGate.find(([boss]) => boss === "Witch of Agony, Serca"),
     ["Witch of Agony, Serca", { raidKey: "serca", gate: "G1" }]
@@ -73,7 +73,7 @@ test("local-sync catalog endpoint returns public metadata", async () => {
   assert.equal(res.status, 200);
   assert.equal(res.headers["Access-Control-Allow-Origin"], "*");
   assert.equal(body.ok, true);
-  assert.equal(body.catalog.raids.kazeros.label, "Kazeros");
+  assert.equal(body.catalog.raids.belgardin.label, "Belgardin");
   assert.equal(body.catalog.raids.horizon.modes.nightmare.minItemLevel, 1750);
   assert.equal(body.catalog.classesById["204"].icon, "bard");
 });

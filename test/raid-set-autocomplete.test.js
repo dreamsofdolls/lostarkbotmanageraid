@@ -148,7 +148,7 @@ test("raid-set autocomplete exposes Solo only for supported raids", async () => 
   assert.equal(interaction.responses.length, 1);
   assert.deepEqual(
     interaction.responses[0].map((choice) => choice.value),
-    ["armoche_solo", "kazeros_solo", "serca_solo"],
+    ["kazeros_solo", "serca_solo"],
   );
   assert.equal(
     interaction.responses[0].some((choice) => choice.value === "horizon_solo"),

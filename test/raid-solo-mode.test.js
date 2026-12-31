@@ -27,7 +27,7 @@ const {
 } = require("../bot/utils/raid/common/character");
 const { getRaidModeLabel } = require("../bot/utils/raid/common/labels");
 
-const SOLO_RAID_KEYS = ["armoche", "kazeros", "serca", "belgardin"];
+const SOLO_RAID_KEYS = ["kazeros", "serca", "belgardin"];
 
 test("solo mode is a manual alias of Normal metadata only for difficulty-based raids", () => {
   const requirementMap = getRaidRequirementMap();
@@ -75,9 +75,9 @@ test("solo mode has a distinct stored and localized display identity", () => {
   assert.equal(toModeKey("Solo"), "solo");
   assert.equal(toModeKey("Solo Mode"), "solo");
   assert.equal(toModeLabel("solo"), "Solo");
-  assert.equal(getRaidModeLabel("armoche", "solo", "en"), "Act 4 Solo");
+  assert.equal(getRaidModeLabel("serca", "solo", "en"), "Serca Solo");
 
-  const assigned = setAssignedRaidMode({}, "armoche", "solo");
+  const assigned = setAssignedRaidMode({}, "serca", "solo");
   assert.equal(assigned.modeKey, "solo");
   assert.equal(assigned.G1.difficulty, "Solo");
   assert.equal(assigned.G2.difficulty, "Solo");
@@ -99,8 +99,9 @@ test("legacy Horizon Solo data normalizes to Level 1 without losing progress", (
 });
 
 test("automatic eligibility never picks the manual-only Solo mode", () => {
-  assert.equal(getBestEligibleModeKey("armoche", 1700), "normal");
-  assert.equal(getBestEligibleModeKey("armoche", 1720), "hard");
+  assert.equal(getBestEligibleModeKey("serca", 1710), "normal");
+  assert.equal(getBestEligibleModeKey("serca", 1730), "hard");
+  assert.equal(getBestEligibleModeKey("serca", 1740), "nightmare");
   assert.equal(getBestEligibleModeKey("horizon", 1750), "nightmare");
 });
 
@@ -108,10 +109,10 @@ test("raid-status keeps Solo visible while reusing Normal progress and gold", ()
   const character = {
     name: "Soloist",
     class: "Artist",
-    itemLevel: 1700,
+    itemLevel: 1710,
     isGoldEarner: true,
     assignedRaids: {
-      armoche: {
+      serca: {
         modeKey: "solo",
         G1: { difficulty: "Solo", completedDate: 100 },
         G2: { difficulty: "Solo", completedDate: null },
@@ -120,15 +121,15 @@ test("raid-status keeps Solo visible while reusing Normal progress and gold", ()
   };
 
   const raid = getStatusRaidsForCharacter(character)
-    .find((entry) => entry.raidKey === "armoche");
+    .find((entry) => entry.raidKey === "serca");
   const countedProgress = getStatusRaidsForCharacter(character).filter(isCountedRaidProgress);
 
   assert.equal(raid.modeKey, "solo");
-  assert.equal(raid.rawEarnedGold, 10000);
-  assert.equal(raid.rawTotalGold, 27000);
-  assert.match(formatRaidStatusLine(raid, "en"), /Act 4 Solo/);
+  assert.equal(raid.rawEarnedGold, 13000);
+  assert.equal(raid.rawTotalGold, 32000);
+  assert.match(formatRaidStatusLine(raid, "en"), /Serca Solo/);
   assert.equal(
-    countedProgress.some((entry) => entry.raidKey === "armoche"),
+    countedProgress.some((entry) => entry.raidKey === "serca"),
     false,
     "Solo remains visible but does not inflate headline raid totals",
   );

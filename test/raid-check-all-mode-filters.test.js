@@ -91,16 +91,16 @@ test("all-mode raid filter scopes counts by the selected user and marks selected
       return {
         totalPending: 3,
         // Inserted in reverse-canonical order on purpose: the dropdown must
-        // re-order them into raid-progression order (Act 4 before Kazeros),
+        // re-order them into raid-progression order (Serca before Belgardin),
         // not keep insertion order or sort by pending count.
         perRaidPending: new Map([
-          ["kazeros:hard", { key: "kazeros:hard", label: "Kazeros Hard", raidKey: "kazeros", modeKey: "hard", pending: 3, supports: 1, dps: 2 }],
-          ["armoche:normal", { key: "armoche:normal", label: "Act 4 Normal", raidKey: "armoche", modeKey: "normal", pending: 0, supports: 0, dps: 0 }],
+          ["belgardin:normal", { key: "belgardin:normal", label: "Belgardin Normal", raidKey: "belgardin", modeKey: "normal", pending: 3, supports: 1, dps: 2 }],
+          ["serca:hard", { key: "serca:hard", label: "Serca Hard", raidKey: "serca", modeKey: "hard", pending: 0, supports: 0, dps: 0 }],
         ]),
       };
     },
     disabled: true,
-    filterRaidId: "kazeros:hard",
+    filterRaidId: "belgardin:normal",
     filterUserId: "u1",
     lang: "en",
     t,
@@ -111,10 +111,10 @@ test("all-mode raid filter scopes counts by the selected user and marks selected
   assert.equal(menu.customId, "raid-check-all-filter:raid");
   assert.equal(menu.disabled, true);
   assert.equal(menu.options[0].value, FILTER_ALL_RAIDS);
-  // Canonical progression order: Act 4 (armoche) before Kazeros, regardless
+  // Canonical progression order: Serca before Belgardin, regardless
   // of pending count or insertion order.
-  assert.equal(menu.options[1].value, "armoche:normal");
-  assert.equal(menu.options[2].value, "kazeros:hard");
+  assert.equal(menu.options[1].value, "serca:hard");
+  assert.equal(menu.options[2].value, "belgardin:normal");
   assert.equal(menu.options[2].default, true);
 });
 
@@ -159,7 +159,7 @@ test("all-mode roster filter mirrors the visible roster and hides raid mismatche
       { raidKey: "kazeros", modeKey: "hard", isCompleted: true },
     ]),
     page("u1", "Beta", [
-      { raidKey: "act4", modeKey: "hard", isCompleted: false },
+      { raidKey: "serca", modeKey: "hard", isCompleted: false },
     ]),
     page("u1", "Gamma", [
       { raidKey: "kazeros", modeKey: "hard", isCompleted: true },
@@ -237,7 +237,7 @@ test("all-mode page filtering keeps eligible pages and clears an invalid roster 
       { raidKey: "kazeros", modeKey: "hard", isCompleted: false },
     ]),
     page("u1", "Other raid", [
-      { raidKey: "act4", modeKey: "hard", isCompleted: false },
+      { raidKey: "serca", modeKey: "hard", isCompleted: false },
     ]),
     page("u1", "Done", [
       { raidKey: "kazeros", modeKey: "hard", isCompleted: true },
@@ -321,7 +321,7 @@ test("all-mode roster dropdown and pagination resolve each other's position", ()
 
 test("all-mode pages and the roster list skip a roster with nothing from 1720, even unfiltered", () => {
   const pagesData = [
-    page("u1", "Main", [{ raidKey: "act4", modeKey: "hard", isCompleted: false }]),
+    page("u1", "Main", [{ raidKey: "serca", modeKey: "hard", isCompleted: false }]),
     page("u1", "Alts", [{ raidKey: "kazeros", modeKey: "normal", isCompleted: false }], 1710),
   ];
   const getStatusRaidsForCharacter = (character) => character.raids;

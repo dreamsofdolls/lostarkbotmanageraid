@@ -123,7 +123,7 @@ test("parseRaidVisibilityValues accepts empty arrays and hide_all to hide all ra
   assert.deepEqual(parseRaidVisibilityValues([RAID_VISIBILITY_HIDE_ALL]), {
     kind: RAID_VISIBILITY_HIDE_ALL,
   });
-  assert.deepEqual(parseRaidVisibilityValues(["armoche", RAID_VISIBILITY_HIDE_ALL]), {
+  assert.deepEqual(parseRaidVisibilityValues(["serca", RAID_VISIBILITY_HIDE_ALL]), {
     kind: RAID_VISIBILITY_HIDE_ALL,
   });
   assert.deepEqual(parseRaidVisibilityValues(["kazeros", "kazeros", "serca"]), {
@@ -140,33 +140,32 @@ test("saveBulkRaidVisibility persists assignedRaids[raidKey].hidden across stric
     makeCharacter("LowChar", 1715),
   ]);
 
-  // Keep kazeros + serca visible, hide the rest for HighChar and skip unavailable raids on LowChar.
+  // Keep kazeros visible, hide the rest for HighChar and LowChar.
   const hideRes = await saveBulkRaidVisibility({
     User: model,
     saveWithRetry: directSave,
     discordId: "owner-1",
     targetAccountName: "MainRoster",
     targetCharNames: ["HighChar", "LowChar"],
-    visibility: parseRaidVisibilityValues(["kazeros", "serca"]),
+    visibility: parseRaidVisibilityValues(["kazeros"]),
   });
   assert.equal(hideRes.ok, true);
   assert.equal(stats.saves, 1);
 
   const plainChars = doc.toObject().accounts[0].characters;
-  assert.equal(plainChars[0].assignedRaids.armoche?.hidden, true);
+  assert.equal(plainChars[0].assignedRaids.serca?.hidden, true);
   assert.equal(plainChars[0].assignedRaids.belgardin?.hidden, true);
   assert.equal(plainChars[0].assignedRaids.kazeros?.hidden, undefined);
-  assert.equal(plainChars[0].assignedRaids.serca?.hidden, undefined);
-  assert.equal(plainChars[1].assignedRaids.armoche?.hidden, true);
+  assert.equal(plainChars[1].assignedRaids.serca?.hidden, true);
 
   const notice = buildVisibilitySummaryNotice({
     result: hideRes,
-    visibility: { kind: "set", raidKeys: ["kazeros", "serca"] },
+    visibility: { kind: "set", raidKeys: ["kazeros"] },
     lang: "vi",
     getClassEmoji,
   });
   assert.equal(notice.kind, "done");
-  assert.match(notice.description, /Act 4/);
+  assert.match(notice.description, /Serca/);
 
   // Show-all clears every hidden flag cleanly.
   const resetRes = await saveBulkRaidVisibility({
@@ -180,58 +179,58 @@ test("saveBulkRaidVisibility persists assignedRaids[raidKey].hidden across stric
   assert.equal(resetRes.ok, true);
   assert.equal(stats.saves, 2);
   const resetChars = doc.toObject().accounts[0].characters;
-  assert.equal(resetChars[0].assignedRaids?.armoche?.hidden, undefined);
-  assert.equal(resetChars[1].assignedRaids?.armoche?.hidden, undefined);
+  assert.equal(resetChars[0].assignedRaids?.serca?.hidden, undefined);
+  assert.equal(resetChars[1].assignedRaids?.serca?.hidden, undefined);
 });
 
 test("hidden flag survives normalizeAssignedRaid, mode switches, gold overrides, weekly reset, and local sync", () => {
   const char = makeCharacter("MainChar", 1775, {
-    armoche: { modeKey: "hard", hidden: true, goldOverride: "include", G1: cleared },
+    serca: { modeKey: "hard", hidden: true, goldOverride: "include", G1: cleared },
   });
 
-  const normalized = normalizeAssignedRaid(char.assignedRaids.armoche, "Hard", "armoche");
+  const normalized = normalizeAssignedRaid(char.assignedRaids.serca, "Hard", "serca");
   assert.equal(normalized.hidden, true);
 
-  applyModeDecision(char, "armoche", { modeKey: "normal" });
-  assert.equal(char.assignedRaids.armoche.hidden, true);
+  applyModeDecision(char, "serca", { modeKey: "normal" });
+  assert.equal(char.assignedRaids.serca.hidden, true);
 
   applyGoldReceive(char, { kind: "auto" });
-  assert.equal(char.assignedRaids.armoche.hidden, true);
-  assert.equal(char.assignedRaids.armoche.goldOverride, undefined);
+  assert.equal(char.assignedRaids.serca.hidden, true);
+  assert.equal(char.assignedRaids.serca.goldOverride, undefined);
 
-  applyGoldReceive(char, { kind: "set", raidKeys: ["armoche"] });
+  applyGoldReceive(char, { kind: "set", raidKeys: ["serca"] });
   clearCharacterProgress(char);
-  assert.equal(char.assignedRaids.armoche.goldOverride, "include");
-  assert.equal(char.assignedRaids.armoche.hidden, true);
+  assert.equal(char.assignedRaids.serca.goldOverride, "include");
+  assert.equal(char.assignedRaids.serca.hidden, true);
 
   const preview = projectSummary(
     [{ accountName: "MainRoster", characters: [char] }],
     [],
   );
-  assert.equal(preview.accountsAfterSync[0].characters[0].assignedRaids.armoche.hidden, true);
+  assert.equal(preview.accountsAfterSync[0].characters[0].assignedRaids.serca.hidden, true);
 });
 
 // ─── gold independence + Raid tab + /raid-check ────────────────────────────
 
 test("hiding a raid leaves gold calculation identical while removing it from /raid-status Raid tab and /raid-check", () => {
-  const visibleChar = makeCharacter("MainChar", 1720, {
-    armoche: { modeKey: "hard", goldOverride: "include", G1: cleared },
-    kazeros: { modeKey: "normal" },
-    serca: { modeKey: "normal" },
+  const visibleChar = makeCharacter("MainChar", 1750, {
+    serca: { modeKey: "hard", goldOverride: "include", G1: cleared },
+    kazeros: { modeKey: "hard" },
+    belgardin: { modeKey: "normal" },
   });
-  const hiddenAct4Char = makeCharacter("MainChar", 1720, {
-    armoche: { modeKey: "hard", hidden: true, goldOverride: "include", G1: cleared },
-    kazeros: { modeKey: "normal" },
-    serca: { modeKey: "normal" },
+  const hiddenSercaChar = makeCharacter("MainChar", 1750, {
+    serca: { modeKey: "hard", hidden: true, goldOverride: "include", G1: cleared },
+    kazeros: { modeKey: "hard" },
+    belgardin: { modeKey: "normal" },
   });
 
   const beforeRaids = getStatusRaidsForCharacter(visibleChar);
-  const afterRaids = getStatusRaidsForCharacter(hiddenAct4Char);
-  assert.equal(afterRaids.find((r) => r.raidKey === "armoche").hidden, true);
+  const afterRaids = getStatusRaidsForCharacter(hiddenSercaChar);
+  assert.equal(afterRaids.find((r) => r.raidKey === "serca").hidden, true);
   assert.deepEqual(summarizeCharacterGold(afterRaids), summarizeCharacterGold(beforeRaids));
 
   const accountVisible = { accountName: "Main", characters: [visibleChar] };
-  const accountHidden = { accountName: "Main", characters: [hiddenAct4Char] };
+  const accountHidden = { accountName: "Main", characters: [hiddenSercaChar] };
   assert.deepEqual(
     summarizeAccountGold(accountHidden, getStatusRaidsForCharacter),
     summarizeAccountGold(accountVisible, getStatusRaidsForCharacter),
@@ -262,15 +261,15 @@ test("hiding a raid leaves gold calculation identical while removing it from /ra
   });
   const embedJson = payload.buildCurrentEmbed().toJSON();
   const charField = embedJson.fields[0];
-  assert.doesNotMatch(charField.value, /Act 4/);
+  assert.doesNotMatch(charField.value, /Serca/);
   assert.match(charField.value, /Kazeros/);
-  assert.match(charField.value, /Serca/);
+  assert.match(charField.value, /Belgardin/);
 
   const goldBefore = summarizeAccountGold(accountVisible, getStatusRaidsForCharacter);
   assert.match(charField.value, new RegExp(formatGold(goldBefore.earnedUnbound).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  // Unfiltered raid dropdown & roster pending counts omit hidden Act 4.
+  // Unfiltered raid dropdown & roster pending counts omit hidden Serca.
   const dropdown = buildRaidDropdownState([accountHidden], getStatusRaidsForCharacter);
-  assert.equal(dropdown.raidDropdownEntries.some((entry) => entry.raidKey === "armoche"), false);
+  assert.equal(dropdown.raidDropdownEntries.some((entry) => entry.raidKey === "serca"), false);
   const rosterState = buildStatusRosterFilterEntries({
     accounts: [accountHidden],
     raidFilter: null,
@@ -278,7 +277,7 @@ test("hiding a raid leaves gold calculation identical while removing it from /ra
   });
   assert.equal(rosterState[0].total, 2);
 
-  // /raid-check hides Act 4 from both all-mode render and roster filter state.
+  // /raid-check hides Serca from both all-mode render and roster filter state.
   const authorMeta = new Map([["owner-1", { displayName: "Mgr", avatarURL: null }]]);
   const checkRenderers = createAllModePageRenderers({
     authorMeta,
@@ -297,22 +296,21 @@ test("hiding a raid leaves gold calculation identical while removing it from /ra
     truncateText,
   });
   const checkEmbed = checkRenderers.buildRaidPage(0).toJSON();
-  assert.doesNotMatch(checkEmbed.fields[0].value, /Act 4/);
+  assert.doesNotMatch(checkEmbed.fields[0].value, /Serca/);
   assert.match(checkEmbed.fields[0].value, /Kazeros/);
   const filteredPages = filterAllModePageIndices({
     pagesData: [{ userDoc: { discordId: "owner-1", accounts: [accountHidden] }, account: accountHidden }],
-    filterRaidId: "armoche:hard",
+    filterRaidId: "serca:hard",
     getStatusRaidsForCharacter,
   });
   assert.deepEqual(filteredPages.filteredIndices, []);
 });
 
 test("hiding every raid on an eligible character renders allRaidsHidden instead of notEligible while keeping gold", () => {
-  const allHiddenChar = makeCharacter("AllHidden", 1720, {
-    armoche: { modeKey: "hard", hidden: true, G1: cleared, G2: cleared },
-    kazeros: { modeKey: "normal", hidden: true },
-    serca: { modeKey: "normal", hidden: true },
-    horizon: { modeKey: "normal", hidden: true },
+  const allHiddenChar = makeCharacter("AllHidden", 1730, {
+    kazeros: { modeKey: "hard", hidden: true, G1: cleared, G2: cleared },
+    serca: { modeKey: "hard", hidden: true },
+    horizon: { modeKey: "hard", hidden: true },
   });
   const account = { accountName: "Main", characters: [allHiddenChar] };
   const view = makeRaidStatusView();
@@ -344,10 +342,10 @@ test("hiding every raid on an eligible character renders allRaidsHidden instead 
 // ─── sub-view UI + non-gold-earners + component handlers ───────────────────
 
 test("visibility sub-view includes non-gold-earners and marks hidden raids clearly", () => {
-  const nonEarner = makeCharacter("SeventhChar", 1715, {
-    armoche: { modeKey: "normal", hidden: true },
+  const nonEarner = makeCharacter("SeventhChar", 1750, {
+    serca: { modeKey: "normal", hidden: true },
     kazeros: { modeKey: "normal" },
-    serca: { modeKey: "normal" },
+    belgardin: { modeKey: "normal" },
   }, { isGoldEarner: false });
 
   let currentSubView = "visibility";
@@ -375,12 +373,12 @@ test("visibility sub-view includes non-gold-earners and marks hidden raids clear
 
   const raidsRow = ui.buildVisibilityRaidsRow(false).toJSON().components[0];
   assert.equal(raidsRow.min_values, 0);
-  const armocheOpt = raidsRow.options.find((o) => o.value === "armoche");
+  const sercaOpt = raidsRow.options.find((o) => o.value === "serca");
   const kazerosOpt = raidsRow.options.find((o) => o.value === "kazeros");
-  assert.equal(armocheOpt.default, false);
+  assert.equal(sercaOpt.default, false);
   assert.equal(kazerosOpt.default, true);
   // The menu mirrors the card: a ticked raid shows 🔹, an unticked one 💤.
-  assert.equal(armocheOpt.emoji.name, "💤");
+  assert.equal(sercaOpt.emoji.name, "💤");
   assert.equal(kazerosOpt.emoji.name, "🔹");
   assert.equal(ui.buildVisibilityResetButton(false).toJSON().emoji.name, "🔄");
   assert.equal(ui.buildGoldSubViewButton(false).toJSON().emoji.name, "💰");
@@ -390,16 +388,16 @@ test("visibility sub-view includes non-gold-earners and marks hidden raids clear
   const nonEarnerOptions = computeRaidVisibilityOptions([{ raids: getStatusRaidsForCharacter(nonEarner) }]);
   assert.deepEqual(
     nonEarnerOptions.filter((o) => o.default).map((o) => o.value),
-    ["kazeros", "serca"],
+    ["kazeros", "horizon", "belgardin"],
   );
-  assert.equal(nonEarnerOptions.length, 3);
+  assert.equal(nonEarnerOptions.length, 4);
 
   const embedJson = ui.buildGoldViewEmbed({ accountName: "Main", characters: [nonEarner] }).toJSON();
   assert.match(embedJson.title, /^⚙️ Hiển thị raid/);
   // 🔹 and 💤 are both emoji, so the two states line up at one size; ➖
   // already means "will be removed" on the roster edit card.
   // 💤 and the strikethrough already say hidden, so no "đã ẩn" tail.
-  assert.match(embedJson.fields[0].value, /^💤 ~~Act 4[^~]*~~$/m);
+  assert.match(embedJson.fields[0].value, /^💤 ~~Serca[^~]*~~$/m);
   assert.doesNotMatch(embedJson.fields[0].value, /đã ẩn/);
   assert.match(embedJson.fields[0].value, /🔹 Kazeros/);
   assert.doesNotMatch(embedJson.fields[0].value, /➖|•/);
@@ -481,7 +479,7 @@ test("gold sub-view and visibility component handlers toggle view, save visibili
   });
   assert.deepEqual(writeRes, { redraw: true });
   assert.equal(followUps.length, 1);
-  assert.equal(doc.toObject().accounts[0].characters[0].assignedRaids.armoche.hidden, true);
+  assert.equal(doc.toObject().accounts[0].characters[0].assignedRaids.serca.hidden, true);
   assert.equal(doc.toObject().accounts[0].characters[0].assignedRaids.kazeros.hidden, true);
 
   // Switching away from gold tab resets sub-view back to gold.
@@ -533,7 +531,7 @@ test("gold sub-view and visibility component handlers toggle view, save visibili
 
 test("multi-character visibility options pre-tick raids shown for every eligible character even when iLvl or hidden sets differ", () => {
   const high = makeCharacter("Main1755", 1755, {});
-  const low = makeCharacter("Alt1700", 1700, {});
+  const low = makeCharacter("Alt1715", 1715, {});
   const buildMenu = (characters, selection) => {
     const ui = createRaidStatusGoldUi({
       EmbedBuilder,
@@ -558,7 +556,7 @@ test("multi-character visibility options pre-tick raids shown for every eligible
 
   // Different item levels, nothing hidden: every raid stays ticked and marked 🔹,
   // while the trailing hide_all helper option stays unticked and marked 💤.
-  const diffIlvlOptions = buildMenu([high, low], ["Main1755", "Alt1700"]);
+  const diffIlvlOptions = buildMenu([high, low], ["Main1755", "Alt1715"]);
   const hideAllOpt = diffIlvlOptions[diffIlvlOptions.length - 1];
   assert.equal(hideAllOpt.value, RAID_VISIBILITY_HIDE_ALL);
   assert.equal(hideAllOpt.default, false);
@@ -567,18 +565,18 @@ test("multi-character visibility options pre-tick raids shown for every eligible
     assert.equal(opt.default, true, `${opt.value} should stay pre-ticked when nothing is hidden`);
     assert.equal(opt.emoji.name, "🔹", `${opt.value} should keep 🔹 icon`);
   }
-  const kazerosDiff = diffIlvlOptions.find((o) => o.value === "kazeros");
-  assert.match(kazerosDiff.description, /1\/1 con đang hiện/);
-  assert.match(kazerosDiff.description, /1\/2 con có raid này/);
+  const belgardinDiff = diffIlvlOptions.find((o) => o.value === "belgardin");
+  assert.match(belgardinDiff.description, /1\/1 con đang hiện/);
+  assert.match(belgardinDiff.description, /1\/2 con có raid này/);
 
-  // Same item level, only Act 4 hidden on CharA: Act 4 unticked (💤), rest stay ticked (🔹).
-  const charA = makeCharacter("CharA", 1755, { armoche: { hidden: true } });
+  // Same item level, only Serca hidden on CharA: Serca unticked (💤), rest stay ticked (🔹).
+  const charA = makeCharacter("CharA", 1755, { serca: { hidden: true } });
   const charB = makeCharacter("CharB", 1755, {});
   const diffHiddenOptions = buildMenu([charA, charB], ["CharA", "CharB"]);
-  const armocheOpt = diffHiddenOptions.find((o) => o.value === "armoche");
-  assert.equal(armocheOpt.default, false);
-  assert.equal(armocheOpt.emoji.name, "💤");
-  for (const raidKey of ["kazeros", "serca", "horizon", "belgardin"]) {
+  const sercaOpt = diffHiddenOptions.find((o) => o.value === "serca");
+  assert.equal(sercaOpt.default, false);
+  assert.equal(sercaOpt.emoji.name, "💤");
+  for (const raidKey of ["kazeros", "horizon", "belgardin"]) {
     const opt = diffHiddenOptions.find((o) => o.value === raidKey);
     assert.equal(opt.default, true, `${raidKey} should remain pre-ticked`);
     assert.equal(opt.emoji.name, "🔹", `${raidKey} should keep 🔹 icon`);
@@ -587,14 +585,14 @@ test("multi-character visibility options pre-tick raids shown for every eligible
 
 test("unfiltered /raid-check preserves gold from hidden gold-earning raids", () => {
   const charVisible = makeCharacter("Main1755", 1755, {
-    armoche: { modeKey: "hard", goldOverride: "include", G1: cleared, G2: cleared },
+    serca: { modeKey: "nightmare", goldOverride: "include", G1: cleared, G2: cleared },
     kazeros: { modeKey: "hard" },
-    serca: { modeKey: "nightmare" },
+    belgardin: { modeKey: "normal" },
   });
   const charHidden = makeCharacter("Main1755", 1755, {
-    armoche: { modeKey: "hard", hidden: true, goldOverride: "include", G1: cleared, G2: cleared },
+    serca: { modeKey: "nightmare", hidden: true, goldOverride: "include", G1: cleared, G2: cleared },
     kazeros: { modeKey: "hard" },
-    serca: { modeKey: "nightmare" },
+    belgardin: { modeKey: "normal" },
   });
   const renderCheck = (character) => {
     const account = { accountName: "Main", characters: [character] };
@@ -625,7 +623,7 @@ test("unfiltered /raid-check preserves gold from hidden gold-earning raids", () 
   const expectedGoldLine = expected.fields[0].value.split("\n").find((l) => l.startsWith("💰"));
   const actualGoldLine = actual.fields[0].value.split("\n").find((l) => l.startsWith("💰"));
   assert.equal(actualGoldLine, expectedGoldLine);
-  assert.doesNotMatch(actual.fields[0].value, /Act 4/);
+  assert.doesNotMatch(actual.fields[0].value, /Serca/);
 });
 
 test("raid-status collector refreshes stale state before visibility navigation actions", async () => {
@@ -688,7 +686,7 @@ test("raid-status collector refreshes stale state before visibility navigation a
 
 test("Local Sync preview projection excludes hidden raids from completion totals while keeping gold", () => {
   const hiddenWithClear = makeCharacter("Main1755", 1755, {
-    armoche: { hidden: true, modeKey: "hard", goldOverride: "include" },
+    serca: { hidden: true, modeKey: "hard", goldOverride: "include" },
     kazeros: { hidden: true, modeKey: "hard" },
   });
   const baseAccount = { accountName: "Main", characters: [hiddenWithClear] };
@@ -697,26 +695,26 @@ test("Local Sync preview projection excludes hidden raids from completion totals
   const deltas = [
     {
       charName: "Main1755",
-      raidKey: "armoche",
+      raidKey: "serca",
       modeKey: "hard",
       gate: "G1",
       gateIndex: 0,
       lastClearMs: nowMs,
-      gold: 17000,
+      gold: 17500,
     },
     {
       charName: "Main1755",
-      raidKey: "armoche",
+      raidKey: "serca",
       modeKey: "hard",
       gate: "G2",
       gateIndex: 1,
       lastClearMs: nowMs,
-      gold: 25000,
+      gold: 26500,
     },
   ];
   const summary = projectSummary([baseAccount], deltas, { currentWeekStartMs: weekStartMs });
-  // 5 total eligible raids - 2 hidden = 3 visible in completion totals.
-  assert.equal(summary.completion.totalRaids, 3);
+  // 4 total eligible raids - 2 hidden = 2 visible in completion totals.
+  assert.equal(summary.completion.totalRaids, 2);
   assert.equal(summary.completion.cleared, 0);
   assert.equal(summary.completion.projected, 0);
   assert.equal(summary.completion.percent, 0);
@@ -791,8 +789,10 @@ test("visibility save errors and share refusals report raid visibility instead o
   assert.doesNotMatch(failDesc, /cài đặt gold/);
 });
 
-test("single-raid 1700-1709 Solo characters keep max_values >= 2 via hide_all and hide clean via menu or Hide all button", async () => {
-  const soloOnly = makeCharacter("Nachtsieger", 1709, { armoche: { modeKey: "solo" } });
+test("single-raid characters keep max_values >= 2 via hide_all and hide clean via menu or Hide all button", async () => {
+  const singleRaidChar = () => makeCharacter("Nachtsieger", 1709, {
+    horizon: { modeKey: "normal", goldOverride: "include" },
+  });
   const ui = createRaidStatusGoldUi({
     EmbedBuilder,
     ActionRowBuilder,
@@ -803,7 +803,7 @@ test("single-raid 1700-1709 Solo characters keep max_values >= 2 via hide_all an
     getCharacterName,
     truncateText,
     formatGold,
-    getAccounts: () => [{ accountName: "Guavajuice", characters: [soloOnly] }],
+    getAccounts: () => [{ accountName: "Guavajuice", characters: [singleRaidChar()] }],
     getCurrentPage: () => 0,
     getGoldCharSelection: () => ["Nachtsieger"],
     getVisibilityCharSelection: () => ["Nachtsieger"],
@@ -813,22 +813,22 @@ test("single-raid 1700-1709 Solo characters keep max_values >= 2 via hide_all an
   });
 
   const raidsSelect = ui.buildVisibilityRaidsRow(false).toJSON().components[0];
-  assert.deepEqual(raidsSelect.options.map((opt) => opt.value), ["armoche", RAID_VISIBILITY_HIDE_ALL]);
+  assert.deepEqual(raidsSelect.options.map((opt) => opt.value), ["horizon", RAID_VISIBILITY_HIDE_ALL]);
   assert.equal(raidsSelect.min_values, 0);
   assert.equal(raidsSelect.max_values, 2, "single-raid char must not collapse to a pre-ticked max_values=1 select");
   assert.equal(ui.buildVisibilityHideAllButton(false).toJSON().custom_id, "status-gold:visibility-hide-all");
 
-  // Both picking `hide_all` alongside the pre-ticked raid AND clicking the Hide all button hide armoche:solo.
+  // Both picking `hide_all` alongside the pre-ticked raid AND clicking the Hide all button hide horizon:normal.
   for (const trigger of [
     (handlers, followUps) => handlers[STATUS_COMPONENT_ACTION.goldVisibility]({
-      values: ["armoche", RAID_VISIBILITY_HIDE_ALL],
+      values: ["horizon", RAID_VISIBILITY_HIDE_ALL],
       followUp: async (payload) => followUps.push(payload),
     }),
     (handlers, followUps) => handlers[STATUS_COMPONENT_ACTION.goldVisibilityHideAll]({
       followUp: async (payload) => followUps.push(payload),
     }),
   ]) {
-    const { doc, model } = makeRosterModel([makeCharacter("Nachtsieger", 1709, { armoche: { modeKey: "solo" } })]);
+    const { doc, model } = makeRosterModel([singleRaidChar()]);
     const state = await createRaidStatusSessionState({
       User: model,
       discordId: "owner-1",
@@ -875,22 +875,22 @@ test("single-raid 1700-1709 Solo characters keep max_values >= 2 via hide_all an
 
     const res = await trigger(handlers, followUps);
     assert.deepEqual(res, { redraw: true });
-    assert.equal(doc.toObject().accounts[0].characters[0].assignedRaids.armoche.hidden, true);
-    assert.equal(state.raidDropdownEntries.some((entry) => entry.key === "armoche:solo"), false);
-    assert.equal(state.totalSoloPending, 0);
+    assert.equal(doc.toObject().accounts[0].characters[0].assignedRaids.horizon.hidden, true);
+    assert.equal(state.raidDropdownEntries.some((entry) => entry.key === "horizon:normal"), false);
+    assert.equal(state.totalRaidPending, 0);
     assert.equal(followUps.length, 1);
     assert.match(followUps[0].embeds[0].toJSON().title, /ẩn hết raid/);
   }
 });
 
 test("view-only share refuses Hide all visibility button without saving", async () => {
-  const { stats, model } = makeRosterModel([makeCharacter("SharedChar", 1709, { armoche: { modeKey: "solo" } })]);
+  const { stats, model } = makeRosterModel([makeCharacter("SharedChar", 1715, { serca: { modeKey: "solo" } })]);
   const followUps = [];
   const handlers = createStatusComponentRouteHandlers({
     session: {
       accounts: [{
         accountName: "SharedRoster",
-        characters: [makeCharacter("SharedChar", 1709, { armoche: { modeKey: "solo" } })],
+        characters: [makeCharacter("SharedChar", 1715, { serca: { modeKey: "solo" } })],
         _sharedFrom: { ownerDiscordId: "owner-1", ownerLabel: "Owner", accessLevel: "view" },
       }],
       currentPage: 0,
@@ -917,7 +917,7 @@ test("view-only share refuses Hide all visibility button without saving", async 
     isReplyPrivate: () => true,
     canEditAccountFn: async () => false,
     getAccessibleAccountsFn: async () => [{ ownerDiscordId: "owner-1", accessLevel: "view", isOwn: false }],
-    getVisibilitySelection: () => [{ name: "SharedChar", itemLevel: 1709, raids: [] }],
+    getVisibilitySelection: () => [{ name: "SharedChar", itemLevel: 1715, raids: [] }],
   });
 
   const res = await handlers[STATUS_COMPONENT_ACTION.goldVisibilityHideAll]({

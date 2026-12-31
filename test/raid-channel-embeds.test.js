@@ -35,11 +35,11 @@ function receipt(params) {
 }
 
 // The parser labels Kazeros by what was typed ("Final"); card rows use the catalog label.
-const SOLO = [RAIDS.armoche_solo, { ...RAIDS.kazeros_solo, label: "Final Solo" }, RAIDS.serca_solo];
+const SOLO = [{ ...RAIDS.kazeros_solo, label: "Final Solo" }, RAIDS.serca_solo, RAIDS.belgardin_solo];
 // A reset targets the raid, not a mode: resolveRaidLevelResetMeta hands over the
 // normal-mode entry with the bare raid label and no item-level floor.
 const RESET_SERCA = { ...RAIDS.serca_normal, label: "Serca", minItemLevel: 0 };
-const soloQiaoli = () => character("Qiaoli", "Aeromancer", 1742, doneRaids("solo", "Solo", ["armoche", "kazeros", "serca"]));
+const soloQiaoli = () => character("Qiaoli", "Aeromancer", 1752, doneRaids("solo", "Solo", ["kazeros", "serca", "belgardin"]));
 
 function builders() {
   return createRaidChannelEmbedBuilders({ EmbedBuilder, UI });
@@ -48,7 +48,7 @@ function builders() {
 test("one receipt covers every raid of the post", (t) => {
   withClassIcons(t);
   const embed = receipt({
-    text: "act4, final, serca solo Qiaoli",
+    text: "final, serca, belgardin solo Qiaoli",
     resultGroups: SOLO.map((raidMeta) => group(raidMeta, [written("Qiaoli")])),
     accounts: [account("Qiaoli", [soloQiaoli()])],
   });
@@ -56,18 +56,18 @@ test("one receipt covers every raid of the post", (t) => {
 
   assert.equal(embed.title, `${UI.icons.done} Raid Update`);
   assert.equal(embed.color, UI.colors.success);
-  assert.equal(lines[0], "💬 `act4, final, serca solo Qiaoli`");
+  assert.equal(lines[0], "💬 `final, serca, belgardin solo Qiaoli`");
   assert.match(lines[1], /\*\*3\*\* raid.*\*\*1\*\* character/);
   assert.deepEqual(cardsOf(embed).map((f) => [f.name, f.value]), [[
-    "<:aero:1> Qiaoli · 1742",
-    [`${UI.icons.done} Act 4 Solo · 2/2`, `${UI.icons.done} Kazeros Solo · 2/2`, `${UI.icons.done} Serca Solo · 2/2`].join("\n"),
+    "<:aero:1> Qiaoli · 1752",
+    [`${UI.icons.done} Kazeros Solo · 2/2`, `${UI.icons.done} Serca Solo · 2/2`, `${UI.icons.done} Belgardin Solo · 2/2`].join("\n"),
   ]]);
   assert.equal(embed.footer.text, "Server: Game Is Life");
 });
 
 test("a post with nothing new reads as nothing new", () => {
   const embed = receipt({
-    text: "act4, final, serca solo Qiaoli",
+    text: "final, serca, belgardin solo Qiaoli",
     resultGroups: SOLO.map((raidMeta) => group(raidMeta, [already("Qiaoli")])),
     accounts: [account("Qiaoli", [soloQiaoli()])],
   });
@@ -80,17 +80,17 @@ test("a post with nothing new reads as nothing new", () => {
 
 test("mixed outcomes add tails in order and warning rows on the cards", (t) => {
   withClassIcons(t);
-  const bori = { charName: "bori", displayName: "Bori", matched: true, updated: false, ineligibleItemLevel: 1725 };
+  const bori = { charName: "bori", displayName: "Bori", matched: true, updated: false, ineligibleItemLevel: 1765 };
   const embed = receipt({
-    text: "act4, serca hard Qiaoli, Hailua, Bori, Ghost",
+    text: "serca, belgardin hard Qiaoli, Hailua, Bori, Ghost",
     resultGroups: [
-      group(RAIDS.armoche_hard, [written("Qiaoli"), written("Hailua"), written("Bori"), { charName: "Ghost", matched: false }]),
-      group(RAIDS.serca_hard, [written("Qiaoli"), already("Hailua"), bori, { charName: "Ghost", matched: false }]),
+      group(RAIDS.serca_hard, [written("Qiaoli"), written("Hailua"), written("Bori"), { charName: "Ghost", matched: false }]),
+      group(RAIDS.belgardin_hard, [written("Qiaoli"), already("Hailua"), bori, { charName: "Ghost", matched: false }]),
     ],
     accounts: [account("Main", [
-      character("Qiaoli", "Aeromancer", 1742, doneRaids("hard", "Hard", ["armoche", "serca"])),
-      character("Hailua", "Souleater", 1745, doneRaids("hard", "Hard", ["armoche", "serca"])),
-      character("Bori", "Bard", 1725, doneRaids("hard", "Hard", ["armoche"])),
+      character("Qiaoli", "Aeromancer", 1772, doneRaids("hard", "Hard", ["serca", "belgardin"])),
+      character("Hailua", "Souleater", 1775, doneRaids("hard", "Hard", ["serca", "belgardin"])),
+      character("Bori", "Bard", 1765, doneRaids("hard", "Hard", ["serca"])),
     ])],
   });
   const lines = embed.description.split("\n");
@@ -105,21 +105,21 @@ test("mixed outcomes add tails in order and warning rows on the cards", (t) => {
     `${UI.icons.warn} 1 raid chưa đủ iLvl nên tớ bỏ qua.`,
     `${UI.icons.warn} Không tìm thấy trong roster: \`Ghost\``,
   ]);
-  assert.equal(hailua.value.split("\n")[1], `${UI.icons.info} Serca Hard · 2/2`);
-  assert.equal(bOri.value.split("\n").at(-1), `${UI.icons.warn} Serca Hard · _cần 1730+_`);
+  assert.equal(hailua.value.split("\n")[1], `${UI.icons.info} Belgardin Hard · 2/2`);
+  assert.equal(bOri.value.split("\n").at(-1), `${UI.icons.warn} Belgardin Hard · _cần 1770+_`);
 });
 
 test("a one-gate post shows the raid half done", () => {
   const qiaoli = character("Qiaoli", "Aeromancer", 1742, {
-    armoche: { modeKey: "hard", G1: cleared("Hard"), G2: { difficulty: "Hard", completedDate: 0 } },
+    serca: { modeKey: "hard", G1: cleared("Hard"), G2: { difficulty: "Hard", completedDate: 0 } },
   });
   const embed = receipt({
-    text: "act4 hard g1 Qiaoli",
-    resultGroups: [{ ...group(RAIDS.armoche_hard, [written("Qiaoli")], "process"), effectiveGates: ["G1"] }],
+    text: "serca hard g1 Qiaoli",
+    resultGroups: [{ ...group(RAIDS.serca_hard, [written("Qiaoli")], "process"), effectiveGates: ["G1"] }],
     accounts: [account("Qiaoli", [qiaoli])],
   });
 
-  assert.match(cardsOf(embed)[0].value, /Act 4 Hard · 1\/2$/);
+  assert.match(cardsOf(embed)[0].value, /Serca Hard · 1\/2$/);
 });
 
 test("a reset and a reset of an empty raid, matched on the raid whatever mode is stored", () => {
@@ -161,14 +161,14 @@ test("a reset on a character below the raid's item level still gets its row", ()
 
 test("a failed write lands on its character whatever the case it was typed in", () => {
   const embed = receipt({
-    text: "act4, serca hard Qiaoli, hailua",
+    text: "serca, belgardin hard Qiaoli, hailua",
     resultGroups: [
-      group(RAIDS.armoche_hard, [written("Qiaoli"), written("Hailua")]),
-      group(RAIDS.serca_hard, [written("Qiaoli"), { charName: "hailua", error: "Write conflict", matched: false, updated: false }]),
+      group(RAIDS.serca_hard, [written("Qiaoli"), written("Hailua")]),
+      group(RAIDS.belgardin_hard, [written("Qiaoli"), { charName: "hailua", error: "Write conflict", matched: false, updated: false }]),
     ],
     accounts: [account("Main", [
-      character("Qiaoli", "Aeromancer", 1742, doneRaids("hard", "Hard", ["armoche", "serca"])),
-      character("Hailua", "Souleater", 1745, doneRaids("hard", "Hard", ["armoche"])),
+      character("Qiaoli", "Aeromancer", 1772, doneRaids("hard", "Hard", ["serca", "belgardin"])),
+      character("Hailua", "Souleater", 1775, doneRaids("hard", "Hard", ["serca"])),
     ])],
   });
 
@@ -176,17 +176,17 @@ test("a failed write lands on its character whatever the case it was typed in", 
   assert.match(embed.description, /1 raid ghi lỗi, cậu gõ lại giúp tớ nha\./);
   assert.equal(
     cardsOf(embed).find((f) => f.name.includes("Hailua")).value.split("\n").at(-1),
-    `${UI.icons.warn} Serca Hard · _ghi lỗi, gõ lại nha_`,
+    `${UI.icons.warn} Belgardin Hard · _ghi lỗi, gõ lại nha_`,
   );
 });
 
 test("characters from two rosters get roster headers", () => {
   const embed = receipt({
-    text: "act4 hard Qiaoli, Bori",
-    resultGroups: [group(RAIDS.armoche_hard, [written("Qiaoli"), written("Bori")])],
+    text: "serca hard Qiaoli, Bori",
+    resultGroups: [group(RAIDS.serca_hard, [written("Qiaoli"), written("Bori")])],
     accounts: [
-      account("Qiaoli", [character("Qiaoli", "Aeromancer", 1742, doneRaids("hard", "Hard", ["armoche"]))]),
-      account("Borinest", [character("Bori", "Bard", 1725, doneRaids("hard", "Hard", ["armoche"]))]),
+      account("Qiaoli", [character("Qiaoli", "Aeromancer", 1742, doneRaids("hard", "Hard", ["serca"]))]),
+      account("Borinest", [character("Bori", "Bard", 1735, doneRaids("hard", "Hard", ["serca"]))]),
     ],
   });
 
@@ -198,9 +198,9 @@ test("characters from two rosters get roster headers", () => {
 
 test("the same character typed twice counts and reads as written", () => {
   const embed = receipt({
-    text: "act4 hard Qiaoli, qiaoli",
-    resultGroups: [group(RAIDS.armoche_hard, [written("Qiaoli"), already("Qiaoli")])],
-    accounts: [account("Qiaoli", [character("Qiaoli", "Aeromancer", 1742, doneRaids("hard", "Hard", ["armoche"]))])],
+    text: "serca hard Qiaoli, qiaoli",
+    resultGroups: [group(RAIDS.serca_hard, [written("Qiaoli"), already("Qiaoli")])],
+    accounts: [account("Qiaoli", [character("Qiaoli", "Aeromancer", 1742, doneRaids("hard", "Hard", ["serca"]))])],
   });
   const lines = embed.description.split("\n");
 
@@ -208,20 +208,20 @@ test("the same character typed twice counts and reads as written", () => {
   assert.match(lines[1], /\*\*1\*\* raid.*\*\*1\*\* character/);
   assert.deepEqual(lines.slice(2), []);
   assert.equal(cardsOf(embed).length, 1);
-  assert.equal(cardsOf(embed)[0].value, `${UI.icons.done} Act 4 Hard · 2/2`);
+  assert.equal(cardsOf(embed)[0].value, `${UI.icons.done} Serca Hard · 2/2`);
 });
 
 test("rows fall back to raid names when the roster predates the write", () => {
   const embed = receipt({
-    text: "act4, final, serca solo Qiaoli",
+    text: "final, serca, belgardin solo Qiaoli",
     resultGroups: SOLO.map((raidMeta) => group(raidMeta, [written("Qiaoli")])),
-    accounts: [account("Qiaoli", [character("Qiaoli", "Aeromancer", 1742, {})])],
+    accounts: [account("Qiaoli", [character("Qiaoli", "Aeromancer", 1752, {})])],
     afterWrite: false,
   });
 
   assert.equal(
     cardsOf(embed)[0].value,
-    [`${UI.icons.done} Act 4 Solo`, `${UI.icons.done} Kazeros Solo`, `${UI.icons.done} Serca Solo`].join("\n"),
+    [`${UI.icons.done} Kazeros Solo`, `${UI.icons.done} Serca Solo`, `${UI.icons.done} Belgardin Solo`].join("\n"),
   );
 });
 
@@ -238,13 +238,13 @@ test("card rows name the raid as /raid-status does, not as it was typed", () => 
 
 test("a missing name typed twice in different case is listed once", () => {
   const embed = receipt({
-    text: "act4 hard Qiaoli, Ghost, ghost",
-    resultGroups: [group(RAIDS.armoche_hard, [
+    text: "serca hard Qiaoli, Ghost, ghost",
+    resultGroups: [group(RAIDS.serca_hard, [
       written("Qiaoli"),
       { charName: "Ghost", matched: false },
       { charName: "ghost", matched: false },
     ])],
-    accounts: [account("Qiaoli", [character("Qiaoli", "Aeromancer", 1742, doneRaids("hard", "Hard", ["armoche"]))])],
+    accounts: [account("Qiaoli", [character("Qiaoli", "Aeromancer", 1742, doneRaids("hard", "Hard", ["serca"]))])],
   });
 
   assert.equal(embed.description.split("\n").at(-1), `${UI.icons.warn} Không tìm thấy trong roster: \`Ghost\``);
@@ -253,7 +253,7 @@ test("a missing name typed twice in different case is listed once", () => {
 test("the receipt line is cut between characters, never inside an emoji", () => {
   const embed = receipt({
     text: `${"x".repeat(198)}😀${"y".repeat(10)}`,
-    resultGroups: [group(RAIDS.armoche_hard, [written("Qiaoli")])],
+    resultGroups: [group(RAIDS.serca_hard, [written("Qiaoli")])],
     accounts: [],
   });
 
@@ -261,15 +261,15 @@ test("the receipt line is cut between characters, never inside an emoji", () => 
 });
 
 test("the receipt line stays one line inside its code span", () => {
-  const text = `act4 hard \`Qiaoli\`\n${"x".repeat(300)}`;
+  const text = `serca hard \`Qiaoli\`\n${"x".repeat(300)}`;
   const embed = receipt({
     text,
-    resultGroups: [group(RAIDS.armoche_hard, [written("Qiaoli")])],
+    resultGroups: [group(RAIDS.serca_hard, [written("Qiaoli")])],
     accounts: [],
   });
   const line = embed.description.split("\n")[0];
 
-  assert.ok(line.startsWith("💬 `act4 hard 'Qiaoli' xxx"));
+  assert.ok(line.startsWith("💬 `serca hard 'Qiaoli' xxx"));
   assert.equal(line.length, "💬 ``".length + 200);
   assert.ok(line.endsWith("…`"));
 });
@@ -277,9 +277,9 @@ test("the receipt line stays one line inside its code span", () => {
 test("a post past the field cap keeps every raid in the summary", () => {
   const names = Array.from({ length: 20 }, (_, i) => `Alt${i}`);
   const embed = receipt({
-    text: `act4 hard ${names.join(", ")}`,
-    resultGroups: [group(RAIDS.armoche_hard, names.map(written))],
-    accounts: [account("Main", names.map((n) => character(n, "Bard", 1740, doneRaids("hard", "Hard", ["armoche"]))))],
+    text: `serca hard ${names.join(", ")}`,
+    resultGroups: [group(RAIDS.serca_hard, names.map(written))],
+    accounts: [account("Main", names.map((n) => character(n, "Bard", 1740, doneRaids("hard", "Hard", ["serca"]))))],
   });
 
   assert.ok(embed.fields.length <= 25);
@@ -288,9 +288,9 @@ test("a post past the field cap keeps every raid in the summary", () => {
 
 test("a written character the re-read no longer holds still counts but draws no card", () => {
   const embed = receipt({
-    text: "act4 hard Qiaoli, Gone",
-    resultGroups: [group(RAIDS.armoche_hard, [written("Qiaoli"), written("Gone")])],
-    accounts: [account("Qiaoli", [character("Qiaoli", "Aeromancer", 1742, doneRaids("hard", "Hard", ["armoche"]))])],
+    text: "serca hard Qiaoli, Gone",
+    resultGroups: [group(RAIDS.serca_hard, [written("Qiaoli"), written("Gone")])],
+    accounts: [account("Qiaoli", [character("Qiaoli", "Aeromancer", 1742, doneRaids("hard", "Hard", ["serca"]))])],
   });
 
   assert.equal(cardsOf(embed).length, 1);
@@ -338,7 +338,7 @@ test("the written and already lines follow whether the post reset or recorded", 
     accounts: [account("Qiaoli", [sercaHard("Qiaoli", "Aeromancer"), sercaHard("Melody", "Bard")])],
   }).description.split("\n");
   const update = receipt({
-    text: "act4, final solo Qiaoli",
+    text: "final, serca solo Qiaoli",
     resultGroups: [group(SOLO[0], [written("Qiaoli")]), group(SOLO[1], [already("Qiaoli")])],
     accounts: [account("Qiaoli", [soloQiaoli()])],
   }).description.split("\n");

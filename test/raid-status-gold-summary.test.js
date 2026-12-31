@@ -35,21 +35,21 @@ function modeNotice(results, collapsed = []) {
   });
 }
 
-// The spec example: Act 4, Kazeros and Belgardin to Hard for three characters.
+// The spec example: Kazeros, Serca and Belgardin to Hard for three characters.
 const SPEC_EXAMPLE = [
   modeEntry("Soulrano", "Destroyer", 1771, [
-    ["armoche", "hard", "immediate", 1720],
     ["kazeros", "hard", "immediate", 1730],
+    ["serca", "hard", "immediate", 1730],
     ["belgardin", "hard", "immediate", 1770],
   ]),
   modeEntry("Nailaduk", "Bard", 1772, [
-    ["armoche", "hard", "immediate", 1720],
-    ["kazeros", "hard", "deferred", 1730],
+    ["kazeros", "hard", "immediate", 1730],
+    ["serca", "hard", "deferred", 1730],
     ["belgardin", "hard", "deferred", 1770],
   ]),
   modeEntry("Priscilladuk", "Paladin", 1765, [
-    ["armoche", "hard", "immediate", 1720],
     ["kazeros", "hard", "immediate", 1730],
+    ["serca", "hard", "immediate", 1730],
     ["belgardin", "hard", "ineligible", 1770],
   ]),
 ];
@@ -59,24 +59,24 @@ test("mode summary groups raids by outcome per character", () => {
   assert.equal(notice.kind, "done");
   assert.equal(notice.title, "Đổi độ khó xong cho 3 con");
   const lines = notice.description.split("\n");
-  assert.equal(lines[0], "[Destroyer] **Soulrano**: Act 4, Kazeros, Belgardin → Hard · đổi ngay");
+  assert.equal(lines[0], "[Destroyer] **Soulrano**: Kazeros, Serca, Belgardin → Hard · đổi ngay");
   assert.equal(
     lines[1],
-    "[Bard] **Nailaduk**: Act 4 → Hard · đổi ngay; Kazeros, Belgardin → Hard · sau reset"
+    "[Bard] **Nailaduk**: Kazeros → Hard · đổi ngay; Serca, Belgardin → Hard · sau reset"
   );
-  assert.equal(lines[2], "[Paladin] **Priscilladuk**: Act 4, Kazeros → Hard · đổi ngay");
+  assert.equal(lines[2], "[Paladin] **Priscilladuk**: Kazeros, Serca → Hard · đổi ngay");
   assert.match(lines[3], /Priscilladuk · Belgardin Hard cần 1770 \(đang 1765\)/);
   assert.equal(lines.length, 4);
 });
 
 test("mode summary title counts only characters with a change", () => {
   const notice = modeNotice([
-    modeEntry("Soulrano", "Destroyer", 1771, [["armoche", "hard", "noop", 1720]]),
-    modeEntry("Nailaduk", "Bard", 1772, [["armoche", "hard", "immediate", 1720]]),
+    modeEntry("Soulrano", "Destroyer", 1771, [["serca", "hard", "noop", 1730]]),
+    modeEntry("Nailaduk", "Bard", 1772, [["serca", "hard", "immediate", 1730]]),
   ]);
   assert.equal(notice.title, "Đổi độ khó xong cho 1 con");
   assert.doesNotMatch(notice.description, /Soulrano/);
-  assert.equal(notice.description, "[Bard] **Nailaduk**: Act 4 → Hard · đổi ngay");
+  assert.equal(notice.description, "[Bard] **Nailaduk**: Serca → Hard · đổi ngay");
 });
 
 test("mode summary names a cancelled queued change", () => {
@@ -99,7 +99,7 @@ test("mode summary with only ineligible picks warns that nothing changed", () =>
 
 test("mode summary with only no-op picks sends no notice", () => {
   assert.equal(modeNotice([
-    modeEntry("Soulrano", "Destroyer", 1771, [["armoche", "hard", "noop", 1720]]),
+    modeEntry("Soulrano", "Destroyer", 1771, [["serca", "hard", "noop", 1730]]),
   ]), null);
 });
 
@@ -113,7 +113,7 @@ test("mode summary names the mode kept when one raid got two picks", () => {
 
 test("mode summary names characters missing from the roster", () => {
   const notice = modeNotice([
-    modeEntry("Soulrano", "Destroyer", 1771, [["armoche", "hard", "immediate", 1720]]),
+    modeEntry("Soulrano", "Destroyer", 1771, [["serca", "hard", "immediate", 1730]]),
     { name: "Ghostchar", className: "", missing: true, itemLevel: 0, outcomes: [] },
   ]);
   assert.match(notice.description, /Ghostchar/);
@@ -134,19 +134,19 @@ function goldNotice(results, receive, ignoredTicks = false) {
 }
 
 test("gold summary lists the ticked set and each character's raids in and out", () => {
-  const moved = { added: ["serca"], removed: ["belgardin"], kept: ["armoche", "kazeros", "serca"] };
+  const moved = { added: ["horizon"], removed: ["belgardin"], kept: ["kazeros", "serca", "horizon"] };
   const notice = goldNotice([
     goldEntry("Soulrano", "Destroyer", "changed", moved),
     goldEntry("Nailaduk", "Bard", "changed", moved),
     goldEntry("Priscilladuk", "Paladin", "changed", moved),
-  ], { kind: "set", raidKeys: ["serca", "armoche", "kazeros"] });
+  ], { kind: "set", raidKeys: ["horizon", "serca", "kazeros"] });
   assert.equal(notice.kind, "done");
   assert.equal(notice.title, "Gold nhận đổi xong cho 3 con");
   assert.deepEqual(notice.description.split("\n"), [
-    "Nhận gold: **Act 4 · Kazeros · Serca**",
-    "[Destroyer] **Soulrano**: Serca vào, Belgardin ra",
-    "[Bard] **Nailaduk**: Serca vào, Belgardin ra",
-    "[Paladin] **Priscilladuk**: Serca vào, Belgardin ra",
+    "Nhận gold: **Kazeros · Serca · Horizon**",
+    "[Destroyer] **Soulrano**: Horizon vào, Belgardin ra",
+    "[Bard] **Nailaduk**: Horizon vào, Belgardin ra",
+    "[Paladin] **Priscilladuk**: Horizon vào, Belgardin ra",
   ]);
 });
 
@@ -167,7 +167,7 @@ test("visibility hide-all summary names each changed character", () => {
       ok: true,
       denied: false,
       results: [
-        { name: "Nachtsieger", className: "Paladin", status: "changed", hiddenAdded: ["armoche"], hiddenRemoved: [], skipped: [] },
+        { name: "Nachtsieger", className: "Paladin", status: "changed", hiddenAdded: ["serca"], hiddenRemoved: [], skipped: [] },
         { name: "AlreadyHidden", className: "Bard", status: "unchanged", hiddenAdded: [], hiddenRemoved: [], skipped: [] },
       ],
     },
@@ -182,40 +182,40 @@ test("visibility hide-all summary names each changed character", () => {
 
 test("gold summary marks pinned characters and skipped raids", () => {
   const notice = goldNotice([
-    goldEntry("Soulrano", "Destroyer", "pinned", { kept: ["armoche", "kazeros", "belgardin"] }),
+    goldEntry("Soulrano", "Destroyer", "pinned", { kept: ["kazeros", "serca", "belgardin"] }),
     goldEntry("Lowbie", "Paladin", "changed", {
-      added: ["serca"], removed: ["armoche"], kept: ["kazeros", "serca"], skipped: ["belgardin"],
+      added: ["serca"], removed: ["horizon"], kept: ["kazeros", "serca"], skipped: ["belgardin"],
     }),
-    goldEntry("Nailaduk", "Bard", "unchanged", { kept: ["armoche", "kazeros", "belgardin"] }),
+    goldEntry("Nailaduk", "Bard", "unchanged", { kept: ["kazeros", "serca", "belgardin"] }),
   ], { kind: "set", raidKeys: ["kazeros", "serca", "belgardin"] });
   assert.equal(notice.title, "Gold nhận đổi xong cho 2 con");
   const lines = notice.description.split("\n");
-  assert.match(lines[1], /^\[Destroyer\] \*\*Soulrano\*\*: .*Act 4 · Kazeros · Belgardin.*chọn tay/);
-  assert.match(lines[2], /^\[Paladin\] \*\*Lowbie\*\*: Serca vào, Act 4 ra · .*Belgardin/);
+  assert.match(lines[1], /^\[Destroyer\] \*\*Soulrano\*\*: .*Kazeros · Serca · Belgardin.*chọn tay/);
+  assert.match(lines[2], /^\[Paladin\] \*\*Lowbie\*\*: Serca vào, Horizon ra · .*Belgardin/);
   assert.doesNotMatch(notice.description, /Nailaduk/);
 });
 
 test("gold auto summary lists each character's new raids and the ignored ticks", () => {
   const notice = goldNotice([
     goldEntry("Soulrano", "Destroyer", "changed", {
-      added: ["belgardin"], removed: ["serca"], kept: ["belgardin", "kazeros", "armoche"],
+      added: ["belgardin"], removed: ["horizon"], kept: ["belgardin", "serca", "kazeros"],
     }),
-    goldEntry("Nailaduk", "Bard", "pinned", { kept: ["belgardin", "kazeros", "armoche"] }),
+    goldEntry("Nailaduk", "Bard", "pinned", { kept: ["belgardin", "serca", "kazeros"] }),
   ], { kind: "auto" }, true);
   assert.equal(notice.kind, "done");
   assert.equal(notice.title, "Tớ tự chọn gold lại cho 2 con");
   const lines = notice.description.split("\n");
-  assert.equal(lines[0], "[Destroyer] **Soulrano**: Belgardin · Kazeros · Act 4");
-  assert.equal(lines[1], "[Bard] **Nailaduk**: Belgardin · Kazeros · Act 4");
+  assert.equal(lines[0], "[Destroyer] **Soulrano**: Belgardin · Serca · Kazeros");
+  assert.equal(lines[1], "[Bard] **Nailaduk**: Belgardin · Serca · Kazeros");
   assert.match(lines[2], /bỏ qua/);
 });
 
 test("gold summary names a character left as is because it has none of the ticked raids", () => {
   const notice = goldNotice([
     goldEntry("Soulrano", "Destroyer", "changed", {
-      added: ["belgardin"], removed: ["serca"], kept: ["kazeros", "belgardin"],
+      added: ["belgardin"], removed: ["horizon"], kept: ["serca", "belgardin"],
     }),
-    goldEntry("Lowbie", "Paladin", "unchanged", { kept: ["armoche"], skipped: ["belgardin"] }),
+    goldEntry("Lowbie", "Paladin", "unchanged", { kept: ["serca"], skipped: ["belgardin"] }),
   ], { kind: "set", raidKeys: ["belgardin", "kazeros"] });
   assert.equal(notice.title, "Gold nhận đổi xong cho 1 con");
   assert.match(notice.description, /\[Paladin\] \*\*Lowbie\*\*: giữ nguyên · bỏ qua Belgardin/);
@@ -223,7 +223,7 @@ test("gold summary names a character left as is because it has none of the ticke
 
 test("gold summary warns when nothing changed but a character was skipped or missing", () => {
   const notice = goldNotice([
-    goldEntry("Lowbie", "Paladin", "unchanged", { kept: ["armoche"], skipped: ["belgardin"] }),
+    goldEntry("Lowbie", "Paladin", "unchanged", { kept: ["serca"], skipped: ["belgardin"] }),
     goldEntry("Ghost", "", "missing"),
   ], { kind: "set", raidKeys: ["belgardin"] });
   assert.equal(notice.kind, "input");
@@ -234,12 +234,12 @@ test("gold summary warns when nothing changed but a character was skipped or mis
 
 test("gold summary sends no notice when no character changed", () => {
   assert.equal(goldNotice([
-    goldEntry("Soulrano", "Destroyer", "unchanged", { kept: ["armoche"] }),
-  ], { kind: "set", raidKeys: ["armoche"] }), null);
+    goldEntry("Soulrano", "Destroyer", "unchanged", { kept: ["serca"] }),
+  ], { kind: "set", raidKeys: ["serca"] }), null);
 });
 
 test("summary stays within 4096 characters", () => {
-  const raids = ["armoche", "kazeros", "serca", "horizon", "belgardin"];
+  const raids = ["kazeros", "serca", "horizon", "belgardin"];
   const sixteen = (index) => `Charactername${String(index).padStart(3, "0")}`;
   const longEmoji = (className) => `<:${className}:123456789012345678>`;
   const realistic = Array.from({ length: 6 }, (_, index) => modeEntry(

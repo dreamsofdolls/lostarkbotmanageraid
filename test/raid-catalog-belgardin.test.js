@@ -68,33 +68,43 @@ test("Belgardin Hard and Nightmare pay their published gate gold as tradeable go
   assert.equal(boundGoldTotal("nightmare"), 0);
 });
 
-test("a 1750 character has five raids and exactly two that earn no gold", () => {
+test("a 1750 character has four active raids and Horizon earns no gold automatically", () => {
   const raids = getStatusRaidsForCharacter({ itemLevel: 1750, assignedRaids: {}, tasks: [] });
   assert.deepEqual(raids.map((raid) => raid.raidKey), RAID_ORDER);
 
   const locked = raids.filter((raid) => !raid.goldReceives);
-  assert.equal(locked.length, 2);
-  assert.deepEqual(
-    locked.map((raid) => raid.goldExcludedReason).sort(),
-    ["bound", "cap"],
-  );
-  assert.equal(locked.find((raid) => raid.goldExcludedReason === "bound").raidKey, "horizon");
+  assert.equal(locked.length, 1);
+  assert.equal(locked[0].raidKey, "horizon");
+  assert.equal(locked[0].goldExcludedReason, "bound");
 });
 
 function goldSlots(raids) {
   return raids.map((raid) => [raid.raidKey, raid.goldSlotRank, raid.goldExcludedReason]);
 }
 
-test("a 1750 character with nothing cleared keeps its gold slots on the three highest-paying raids", () => {
-  // Serca Nightmare 54,000 > Belgardin Normal 50,000 > Kazeros Hard 48,000 >
-  // Act 4 Hard 38,000, so Act 4 is the raid left outside the cap.
+test("a 1750 character with nothing cleared ranks its three unbound raids by total gold", () => {
+  // Serca Nightmare 54,000 > Belgardin Normal 50,000 > Kazeros Hard 48,000;
+  // Horizon Level 3 (50,000 bound) stays out automatically.
   const raids = getStatusRaidsForCharacter({ itemLevel: 1750, assignedRaids: {}, tasks: [] });
   assert.deepEqual(goldSlots(raids), [
-    ["armoche", null, "cap"],
     ["kazeros", 3, null],
     ["serca", 1, null],
     ["horizon", null, "bound"],
     ["belgardin", 2, null],
+  ]);
+
+  // Forcing Horizon puts four raids into three slots, leaving the cheapest
+  // uncleared raid (Kazeros Hard 48,000) outside the cap.
+  const forced = getStatusRaidsForCharacter({
+    itemLevel: 1750,
+    assignedRaids: { horizon: { goldOverride: "include" } },
+    tasks: [],
+  });
+  assert.deepEqual(goldSlots(forced), [
+    ["kazeros", null, "cap"],
+    ["serca", 2, null],
+    ["horizon", 1, null],
+    ["belgardin", 3, null],
   ]);
 });
 
@@ -102,7 +112,8 @@ test("a cleared raid keeps its gold slot ahead of higher-paying raids not cleare
   const raids = getStatusRaidsForCharacter({
     itemLevel: 1750,
     assignedRaids: {
-      armoche: {
+      horizon: { goldOverride: "include" },
+      kazeros: {
         modeKey: "hard",
         G1: { difficulty: "Hard", completedDate: 100 },
         G2: { difficulty: "Hard", completedDate: 200 },
@@ -111,11 +122,10 @@ test("a cleared raid keeps its gold slot ahead of higher-paying raids not cleare
     tasks: [],
   });
   assert.deepEqual(goldSlots(raids), [
-    ["armoche", 1, null],
-    ["kazeros", null, "cap"],
-    ["serca", 2, null],
-    ["horizon", null, "bound"],
-    ["belgardin", 3, null],
+    ["kazeros", 2, null],
+    ["serca", 3, null],
+    ["horizon", 1, null],
+    ["belgardin", null, "cap"],
   ]);
 });
 
@@ -123,7 +133,8 @@ test("a partly cleared raid keeps its gold slot ahead of higher-paying raids not
   const raids = getStatusRaidsForCharacter({
     itemLevel: 1750,
     assignedRaids: {
-      armoche: {
+      horizon: { goldOverride: "include" },
+      kazeros: {
         modeKey: "hard",
         G1: { difficulty: "Hard", completedDate: 100 },
         G2: { difficulty: "Hard", completedDate: null },
@@ -132,11 +143,10 @@ test("a partly cleared raid keeps its gold slot ahead of higher-paying raids not
     tasks: [],
   });
   assert.deepEqual(goldSlots(raids), [
-    ["armoche", 1, null],
-    ["kazeros", null, "cap"],
-    ["serca", 2, null],
-    ["horizon", null, "bound"],
-    ["belgardin", 3, null],
+    ["kazeros", 2, null],
+    ["serca", 3, null],
+    ["horizon", 1, null],
+    ["belgardin", null, "cap"],
   ]);
 });
 

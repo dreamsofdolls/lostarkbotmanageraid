@@ -791,11 +791,11 @@ test("raid-catalog: normal gold splits unbound/bound; Horizon is full-bound", ()
 });
 
 test("computeRaidGold: carries reduced normal bound half and Horizon full-bound", () => {
-  const normal = computeRaidGold("armoche", "normal", ["G1"], ["G1", "G2"]);
-  assert.equal(normal.earnedGold, 10000); // 5000 unbound + 5000 bound
-  assert.equal(normal.totalGold, 27000); // full base total, split in breakdown
-  assert.equal(normal.earnedBoundGold, 5000);
-  assert.equal(normal.totalBoundGold, 13500);
+  const normal = computeRaidGold("serca", "normal", ["G1"], ["G1", "G2"]);
+  assert.equal(normal.earnedGold, 13000); // 6500 unbound + 6500 bound
+  assert.equal(normal.totalGold, 32000); // full base total, split in breakdown
+  assert.equal(normal.earnedBoundGold, 6500);
+  assert.equal(normal.totalBoundGold, 16000);
   assert.equal(normal.goldBound, false);
   const hard = computeRaidGold("kazeros", "hard", ["G1", "G2"], ["G1", "G2"]);
   assert.equal(hard.totalGold, 48000);
@@ -832,11 +832,11 @@ test("summarizeCharacterGold: splits earned/total into bound vs unbound (back-co
 });
 
 test("getStatusRaidsForCharacter: decorates each raid entry with earnedGold + totalGold", () => {
-  // 1730 char defaults to Hard on Act 4, Kazeros and Serca and stores Horizon
-  // Level 2, but only 3 raids can count gold.
-  // Default un-cleared setup takes the first 3 display slots:
-  // Act 4 Hard 38000 + Kazeros Hard 48000 + Serca Hard 44000 = 130000G.
-  const char = makeChar("Maxlevel", 1730, { horizonModeKey: "hard" });
+  // 1750 char defaults to Kazeros Hard, Serca Nightmare, Belgardin Normal and
+  // Horizon Level 3, but only 3 raids can count gold.
+  // Default un-cleared setup takes the 3 unbound raids:
+  // Kazeros Hard 48000 + Serca Nightmare 54000 + Belgardin Normal 50000 = 152000G.
+  const char = makeChar("Maxlevel", 1750);
   const raids = getStatusRaidsForCharacter(char);
   assert.equal(raids.length, 4);
   for (const raid of raids) {
@@ -845,9 +845,9 @@ test("getStatusRaidsForCharacter: decorates each raid entry with earnedGold + to
     assert.ok(typeof raid.rawTotalGold === "number", `raid ${raid.raidName} missing rawTotalGold`);
   }
   const sum = raids.reduce((acc, r) => acc + r.totalGold, 0);
-  assert.equal(sum, 130000);
+  assert.equal(sum, 152000);
   const horizon = raids.find((raid) => raid.raidKey === "horizon");
-  assert.equal(horizon.rawTotalGold, 40000);
+  assert.equal(horizon.rawTotalGold, 50000);
   assert.equal(horizon.totalGold, 0);
   assert.equal(horizon.goldExcludedReason, "bound");
 });
@@ -858,7 +858,7 @@ test("getStatusRaidsForCharacter: reduced normal raids still auto-count because 
 
   assert.deepEqual(
     raids.filter((raid) => raid.goldReceives).map((raid) => raid.raidKey),
-    ["armoche", "kazeros", "serca"],
+    ["kazeros", "serca"],
   );
   const horizon = raids.find((raid) => raid.raidKey === "horizon");
   assert.equal(horizon.goldReceives, false);
@@ -866,47 +866,47 @@ test("getStatusRaidsForCharacter: reduced normal raids still auto-count because 
 
   const totals = summarizeCharacterGold(raids);
   assert.equal(totals.earned, 0);
-  assert.equal(totals.total, 91000);
-  assert.equal(totals.totalBound, 45500);
-  assert.equal(totals.totalUnbound, 45500);
+  assert.equal(totals.total, 64000);
+  assert.equal(totals.totalBound, 32000);
+  assert.equal(totals.totalUnbound, 32000);
 });
 
-test("counted raid progress: 1700 chars auto-count the only unbound gold raid", () => {
-  const char = makeChar("Fresh1700", 1700, { isGoldEarner: true, horizonModeKey: "normal" });
+test("counted raid progress: 1710 chars auto-count only unbound gold raids", () => {
+  const char = makeChar("Fresh1710", 1710, { isGoldEarner: true, horizonModeKey: "normal" });
   const allRaids = getStatusRaidsForCharacter(char);
   const progressRaids = getStatusRaidsForCharacter(char).filter(isCountedRaidProgress);
 
   assert.ok(allRaids.find((raid) => raid.raidKey === "horizon"), "gold setup still sees Horizon");
   assert.deepEqual(
     progressRaids.map((raid) => raid.raidKey),
-    ["armoche"],
+    ["kazeros", "serca"],
   );
-  assert.equal(progressRaids[0].goldReceives, true);
+  assert.equal(progressRaids.every((raid) => raid.goldReceives), true);
 });
 
 test("getStatusRaidsForCharacter: counts the first 3 completed raids by completion time", () => {
   const char = {
-    ...makeChar("FourDone", 1730),
+    ...makeChar("FourDone", 1750),
     assignedRaids: {
-      armoche: {
+      kazeros: {
         modeKey: "hard",
         G1: { difficulty: "Hard", completedDate: 200 },
         G2: { difficulty: "Hard", completedDate: 200 },
       },
-      kazeros: {
-        modeKey: "hard",
-        G1: { difficulty: "Hard", completedDate: 300 },
-        G2: { difficulty: "Hard", completedDate: 300 },
-      },
       serca: {
-        modeKey: "hard",
-        G1: { difficulty: "Hard", completedDate: 400 },
-        G2: { difficulty: "Hard", completedDate: 400 },
+        modeKey: "nightmare",
+        G1: { difficulty: "Nightmare", completedDate: 300 },
+        G2: { difficulty: "Nightmare", completedDate: 300 },
+      },
+      belgardin: {
+        modeKey: "normal",
+        G1: { difficulty: "Normal", completedDate: 400 },
+        G2: { difficulty: "Normal", completedDate: 400 },
       },
       horizon: {
-        modeKey: "hard",
-        G1: { difficulty: "Hard", completedDate: 100 },
-        G2: { difficulty: "Hard", completedDate: 100 },
+        modeKey: "nightmare",
+        G1: { difficulty: "Nightmare", completedDate: 100 },
+        G2: { difficulty: "Nightmare", completedDate: 100 },
       },
     },
   };
@@ -914,24 +914,24 @@ test("getStatusRaidsForCharacter: counts the first 3 completed raids by completi
   const raids = getStatusRaidsForCharacter(char);
   assert.deepEqual(
     raids.filter((raid) => raid.goldReceives).map((raid) => raid.raidKey),
-    ["armoche", "kazeros", "serca"],
+    ["kazeros", "serca", "belgardin"],
   );
   assert.equal(raids.find((raid) => raid.raidKey === "horizon").goldExcludedReason, "bound");
-  assert.equal(summarizeCharacterGold(raids).earned, 130000);
+  assert.equal(summarizeCharacterGold(raids).earned, 152000);
 });
 
 test("getStatusRaidsForCharacter: manual goldOverride exclude keeps that raid out of gold slots", () => {
   const char = {
-    ...makeChar("ManualNoGold", 1730),
+    ...makeChar("ManualNoGold", 1750),
     assignedRaids: {
-      armoche: {},
       kazeros: {},
       serca: {},
+      belgardin: {},
       horizon: {
         goldOverride: "exclude",
-        modeKey: "hard",
-        G1: { difficulty: "Hard", completedDate: 100 },
-        G2: { difficulty: "Hard", completedDate: 100 },
+        modeKey: "nightmare",
+        G1: { difficulty: "Nightmare", completedDate: 100 },
+        G2: { difficulty: "Nightmare", completedDate: 100 },
       },
     },
   };
@@ -943,22 +943,22 @@ test("getStatusRaidsForCharacter: manual goldOverride exclude keeps that raid ou
   assert.equal(horizon.goldExcludedReason, "manual");
   assert.deepEqual(
     raids.filter((raid) => raid.goldReceives).map((raid) => raid.raidKey),
-    ["armoche", "kazeros", "serca"],
+    ["kazeros", "serca", "belgardin"],
   );
 });
 
 test("getStatusRaidsForCharacter: manual goldOverride include can count a bound raid", () => {
   const char = {
-    ...makeChar("ManualBoundGold", 1730),
+    ...makeChar("ManualBoundGold", 1750),
     assignedRaids: {
-      armoche: {},
       kazeros: {},
       serca: {},
+      belgardin: {},
       horizon: {
         goldOverride: "include",
-        modeKey: "hard",
-        G1: { difficulty: "Hard", completedDate: 100 },
-        G2: { difficulty: "Hard", completedDate: 100 },
+        modeKey: "nightmare",
+        G1: { difficulty: "Nightmare", completedDate: 100 },
+        G2: { difficulty: "Nightmare", completedDate: 100 },
       },
     },
   };
@@ -968,13 +968,14 @@ test("getStatusRaidsForCharacter: manual goldOverride include can count a bound 
   assert.equal(horizon.goldOverride, "include");
   assert.equal(horizon.goldReceives, true);
   assert.equal(horizon.goldSlotRank, 1);
-  // The forced slot pushes out the cheapest uncleared raid, Act 4 Hard.
-  assert.equal(raids.find((raid) => raid.raidKey === "armoche").goldExcludedReason, "cap");
+  // The forced slot pushes out the cheapest uncleared raid, Kazeros Hard (48,000G).
+  assert.equal(raids.find((raid) => raid.raidKey === "kazeros").goldExcludedReason, "cap");
   assert.deepEqual(
     raids.filter((raid) => raid.goldReceives).map((raid) => raid.raidKey),
-    ["kazeros", "serca", "horizon"],
+    ["serca", "horizon", "belgardin"],
   );
-  assert.equal(summarizeCharacterGold(raids).total, 132000);
+  // Serca Nightmare 54,000 + Horizon Level 3 50,000 + Belgardin Normal 50,000 = 154,000G.
+  assert.equal(summarizeCharacterGold(raids).total, 154000);
 });
 
 test("getStatusRaidsForCharacter: Serca 1740+ shows one mode, switching to the cleared lower mode", () => {
@@ -1055,9 +1056,9 @@ test("formatRaidStatusLine: translated raid labels keep the difficulty mode", ()
 });
 
 test("getStatusRaidsForCharacter carries a valid pending mode key", () => {
-  const char = makeChar("PendingMode", 1720);
+  const char = makeChar("PendingMode", 1730);
   char.assignedRaids = {
-    armoche: {
+    serca: {
       modeKey: "normal",
       pendingModeKey: "hard",
       G1: { difficulty: "Normal", completedDate: 123 },
@@ -1065,14 +1066,14 @@ test("getStatusRaidsForCharacter carries a valid pending mode key", () => {
     },
   };
 
-  const raid = getStatusRaidsForCharacter(char).find((entry) => entry.raidKey === "armoche");
+  const raid = getStatusRaidsForCharacter(char).find((entry) => entry.raidKey === "serca");
   assert.equal(raid.pendingModeKey, "hard");
 });
 
 test("formatRaidStatusLine appends a pending-mode marker when deferred", () => {
   const line = formatRaidStatusLine({
-    raidName: "Act 4 Normal",
-    raidKey: "armoche",
+    raidName: "Serca Normal",
+    raidKey: "serca",
     modeKey: "normal",
     pendingModeKey: "hard",
     completedGateKeys: ["G1", "G2"],
@@ -1086,8 +1087,8 @@ test("formatRaidStatusLine appends a pending-mode marker when deferred", () => {
 
 test("formatRaidStatusLine omits the pending-mode marker when it matches current mode", () => {
   const line = formatRaidStatusLine({
-    raidName: "Act 4 Hard",
-    raidKey: "armoche",
+    raidName: "Serca Hard",
+    raidKey: "serca",
     modeKey: "hard",
     pendingModeKey: "hard",
     completedGateKeys: [],
@@ -1144,78 +1145,78 @@ test("formatRaidStatusLine omits the pending-mode marker on Raid view for automa
 
 test("compareRaidModeOrder: canonical raid progression + difficulty order", () => {
   const shuffled = [
+    { raidKey: "belgardin", modeKey: "hard" },
+    { raidKey: "horizon", modeKey: "nightmare" },
     { raidKey: "serca", modeKey: "hard" },
-    { raidKey: "horizon", modeKey: "hard" },
-    { raidKey: "armoche", modeKey: "hard" },
-    { raidKey: "serca", modeKey: "normal" },
+    { raidKey: "belgardin", modeKey: "normal" },
     { raidKey: "kazeros", modeKey: "normal" },
-    { raidKey: "armoche", modeKey: "normal" },
+    { raidKey: "serca", modeKey: "normal" },
   ];
   const ordered = [...shuffled].sort(compareRaidModeOrder).map((r) => `${r.raidKey}:${r.modeKey}`);
   assert.deepEqual(ordered, [
-    "armoche:normal",
-    "armoche:hard",
     "kazeros:normal",
     "serca:normal",
     "serca:hard",
-    "horizon:hard",
+    "horizon:nightmare",
+    "belgardin:normal",
+    "belgardin:hard",
   ]);
 });
 
 test("raidModeSortRank keeps unknown modes and raids at their legacy fallback ranks", () => {
-  assert.ok(raidModeSortRank("armoche", "normal") < raidModeSortRank("armoche", "hard"));
-  assert.ok(raidModeSortRank("armoche", "hard") < raidModeSortRank("armoche", "unknown"));
-  assert.ok(raidModeSortRank("armoche", "unknown") < raidModeSortRank("kazeros", "normal"));
-  assert.ok(raidModeSortRank("horizon", "nightmare") < raidModeSortRank("unknown", "normal"));
+  assert.ok(raidModeSortRank("serca", "normal") < raidModeSortRank("serca", "hard"));
+  assert.ok(raidModeSortRank("serca", "hard") < raidModeSortRank("serca", "unknown"));
+  assert.ok(raidModeSortRank("serca", "unknown") < raidModeSortRank("horizon", "normal"));
+  assert.ok(raidModeSortRank("belgardin", "nightmare") < raidModeSortRank("unknown", "normal"));
 });
 
 test("buildRaidDropdownState: orders the filter dropdown by raid progression, not pending count", () => {
-  // High-backlog Serca Normal must NOT jump above Act 4 / Kazeros; a raid's
+  // High-backlog Belgardin Normal must NOT jump above Serca / Kazeros; a raid's
   // modes stay grouped (Serca Normal then Serca Hard).
   const raids = [
     { raidKey: "serca", modeKey: "normal", raidName: "Serca Normal", isCompleted: false },
     { raidKey: "serca", modeKey: "hard", raidName: "Serca Hard", isCompleted: false },
-    { raidKey: "armoche", modeKey: "hard", raidName: "Act 4 Hard", isCompleted: false },
+    { raidKey: "belgardin", modeKey: "normal", raidName: "Belgardin Normal", isCompleted: false },
     { raidKey: "kazeros", modeKey: "normal", raidName: "Kazeros Normal", isCompleted: false },
-    { raidKey: "horizon", modeKey: "hard", raidName: "Horizon Level 2", isCompleted: false },
+    { raidKey: "horizon", modeKey: "nightmare", raidName: "Horizon Level 3", isCompleted: false },
   ];
   const accounts = [{ characters: [{ class: "Sorceress" }] }];
   const { raidDropdownEntries } = buildRaidDropdownState(accounts, () => raids);
   assert.deepEqual(
     raidDropdownEntries.map((r) => r.key),
-    ["armoche:hard", "kazeros:normal", "serca:normal", "serca:hard", "horizon:hard"],
+    ["kazeros:normal", "serca:normal", "serca:hard", "horizon:nightmare", "belgardin:normal"],
   );
 });
 
 test("buildRaidDropdownState: lists every Solo raid below the party raids", () => {
-  // Act 4 Solo comes before Kazeros in progression, but a party raid still
+  // Serca Solo comes before Belgardin in progression, but a party raid still
   // outranks any Solo one.
   const raids = [
-    { raidKey: "kazeros", modeKey: "solo", raidName: "Kazeros Solo", isCompleted: false, goldReceives: true },
-    { raidKey: "armoche", modeKey: "solo", raidName: "Act 4 Solo", isCompleted: false, goldReceives: true },
-    { raidKey: "serca", modeKey: "hard", raidName: "Serca Hard", isCompleted: false, goldReceives: true },
-    { raidKey: "kazeros", modeKey: "normal", raidName: "Kazeros Normal", isCompleted: false, goldReceives: true },
+    { raidKey: "belgardin", modeKey: "solo", raidName: "Belgardin Solo", isCompleted: false, goldReceives: true },
+    { raidKey: "serca", modeKey: "solo", raidName: "Serca Solo", isCompleted: false, goldReceives: true },
+    { raidKey: "belgardin", modeKey: "hard", raidName: "Belgardin Hard", isCompleted: false, goldReceives: true },
+    { raidKey: "serca", modeKey: "normal", raidName: "Serca Normal", isCompleted: false, goldReceives: true },
   ];
   const accounts = [{ characters: [{ class: "Sorceress" }] }];
   const { raidDropdownEntries } = buildRaidDropdownState(accounts, () => raids);
 
   assert.deepEqual(
     raidDropdownEntries.map((r) => r.key),
-    ["kazeros:normal", "serca:hard", "armoche:solo", "kazeros:solo"],
+    ["serca:normal", "belgardin:hard", "serca:solo", "belgardin:solo"],
   );
 });
 
 test("buildRaidDropdownState: excludes raids that do not receive gold", () => {
   const raids = [
-    { raidKey: "armoche", modeKey: "normal", raidName: "Act 4 Normal", isCompleted: false, goldReceives: true },
-    { raidKey: "horizon", modeKey: "normal", raidName: "Horizon Level 1", isCompleted: false, goldReceives: false },
+    { raidKey: "serca", modeKey: "normal", raidName: "Serca Normal", isCompleted: false, goldReceives: true },
+    { raidKey: "horizon", modeKey: "nightmare", raidName: "Horizon Level 3", isCompleted: false, goldReceives: false },
   ];
   const accounts = [{ characters: [{ class: "Sorceress" }] }];
   const { raidDropdownEntries, totalRaidPending } = buildRaidDropdownState(accounts, () => raids);
 
   assert.deepEqual(
     raidDropdownEntries.map((r) => r.key),
-    ["armoche:normal"],
+    ["serca:normal"],
   );
   assert.equal(totalRaidPending, 1);
 });
@@ -1225,15 +1226,15 @@ test("buildRaidDropdownState: counts pending Solo raids without adding them to m
     {
       class: "Sorceress",
       raids: [
-        { raidKey: "armoche", modeKey: "normal", raidName: "Act 4 Normal", isCompleted: false, goldReceives: true },
-        { raidKey: "armoche", modeKey: "solo", raidName: "Act 4 Solo", isCompleted: false, goldReceives: true },
-        { raidKey: "horizon", modeKey: "normal", raidName: "Horizon Level 1", isCompleted: false, goldReceives: false },
+        { raidKey: "serca", modeKey: "normal", raidName: "Serca Normal", isCompleted: false, goldReceives: true },
+        { raidKey: "serca", modeKey: "solo", raidName: "Serca Solo", isCompleted: false, goldReceives: true },
+        { raidKey: "horizon", modeKey: "nightmare", raidName: "Horizon Level 3", isCompleted: false, goldReceives: false },
       ],
     },
     {
       class: "Artist",
       raids: [
-        { raidKey: "kazeros", modeKey: "solo", raidName: "Kazeros Solo", isCompleted: true, goldReceives: true },
+        { raidKey: "belgardin", modeKey: "solo", raidName: "Belgardin Solo", isCompleted: true, goldReceives: true },
       ],
     },
   ] }];
@@ -1249,9 +1250,9 @@ test("buildRaidDropdownState: counts pending Solo raids without adding them to m
   assert.deepEqual(
     raidDropdownEntries.map((raid) => ({ key: raid.key, pending: raid.pending })),
     [
-      { key: "armoche:normal", pending: 1 },
-      { key: "armoche:solo", pending: 1 },
-      { key: "kazeros:solo", pending: 0 },
+      { key: "serca:normal", pending: 1 },
+      { key: "serca:solo", pending: 1 },
+      { key: "belgardin:solo", pending: 0 },
     ],
   );
   assert.equal(totalRaidPending, 1);
@@ -1281,7 +1282,7 @@ test("buildRaidDropdownState: counts pending Solo raids without adding them to m
 test("getStatusRaidModeKey: the mode the /raid-status card shows for a raid", () => {
   assert.equal(getStatusRaidModeKey(ensureAssignedRaids({ itemLevel: 1730 }).kazeros, "kazeros"), "hard");
   assert.equal(
-    getStatusRaidModeKey({ modeKey: "solo", G1: { difficulty: "Solo" }, G2: { difficulty: "Solo" } }, "armoche"),
+    getStatusRaidModeKey({ modeKey: "solo", G1: { difficulty: "Solo" }, G2: { difficulty: "Solo" } }, "serca"),
     "solo",
   );
   assert.equal(getStatusRaidModeKey({ G1: { difficulty: "Normal" } }, "kazeros"), "normal");
@@ -1296,14 +1297,14 @@ test("buildRaidDropdownState: a Solo raid without a gold slot is counted nowhere
     {
       class: "Berserker",
       raids: [
-        { raidKey: "armoche", modeKey: "solo", raidName: "Act 4 Solo", isCompleted: false, goldReceives: true },
+        { raidKey: "serca", modeKey: "solo", raidName: "Serca Solo", isCompleted: false, goldReceives: true },
       ],
     },
     {
       class: "Bard",
       raids: [
-        { raidKey: "armoche", modeKey: "solo", raidName: "Act 4 Solo", isCompleted: false, goldReceives: false },
-        { raidKey: "kazeros", modeKey: "solo", raidName: "Kazeros Solo", isCompleted: true, goldReceives: false },
+        { raidKey: "serca", modeKey: "solo", raidName: "Serca Solo", isCompleted: false, goldReceives: false },
+        { raidKey: "belgardin", modeKey: "solo", raidName: "Belgardin Solo", isCompleted: true, goldReceives: false },
       ],
     },
   ] }];
@@ -1317,7 +1318,7 @@ test("buildRaidDropdownState: a Solo raid without a gold slot is counted nowhere
       soloProgress: summarizeSoloRaidProgress(accounts, getRaidsFor),
     },
     {
-      entries: [{ key: "armoche:solo", pending: 1, supports: 0 }],
+      entries: [{ key: "serca:solo", pending: 1, supports: 0 }],
       totalSoloPending: 1,
       soloProgress: { completed: 0, total: 1 },
     },
@@ -1420,12 +1421,13 @@ test("summarizeCharacterGold: sums earnedGold + totalGold across raid entries", 
 });
 
 test("summarizeAccountGold: only counts characters with isGoldEarner=true", () => {
-  // 1 gold-earner + 1 non-earner at 1730. Only the gold-earner contributes.
+  // 1 gold-earner + 1 non-earner at 1730 (Kazeros Hard 48,000 + Serca Hard 44,000 = 92,000G).
+  // Only the gold-earner contributes.
   const earner = makeChar("Earner", 1730, { isGoldEarner: true });
   const passive = makeChar("Passive", 1730, { isGoldEarner: false });
   const account = { accountName: "A", characters: [earner, passive], lastRefreshedAt: 0 };
   const result = summarizeAccountGold(account, getStatusRaidsForCharacter);
-  assert.equal(result.total, 130000);
+  assert.equal(result.total, 92000);
   assert.equal(result.earned, 0);
 });
 
@@ -1448,7 +1450,7 @@ test("summarizeGlobalGold: composes summarizeAccountGold across multiple account
     { accountName: "B", characters: [earnerB], lastRefreshedAt: 0 },
   ];
   const result = summarizeGlobalGold(accounts, getStatusRaidsForCharacter);
-  assert.equal(result.total, 130000 * 2);
+  assert.equal(result.total, 92000 * 2);
 });
 
 test("buildAccountPageEmbed: per-character field shows '💰 earned' (earned-only, no /total) for a gold-earner", () => {
@@ -1735,13 +1737,13 @@ test("buildAccountPageEmbed: appends the current-roster gold rollup when it has 
     account,
     0,
     1,
-    { progress: { completed: 0, partial: 0, total: 3 }, characters: 1 },
+    { progress: { completed: 0, partial: 0, total: 2 }, characters: 1 },
     getStatusRaidsForCharacter
   );
   const desc = embed.toJSON().description || "";
-  // 1730 gold-earner has 4 eligible raids, but only 3 raid-gold slots.
+  // 1730 gold-earner has Kazeros Hard (48,000G) + Serca Hard (44,000G) = 92,000G.
   assert.match(desc, /💰 Roster:/);
-  assert.match(desc, /130,000G/);
+  assert.match(desc, /92,000G/);
 });
 
 test("buildAccountPageEmbed: per-account rollup shows reduced-normal bound total", () => {
@@ -1751,19 +1753,18 @@ test("buildAccountPageEmbed: per-account rollup shows reduced-normal bound total
     account,
     0,
     1,
-    { progress: { completed: 0, partial: 0, total: 3 }, characters: 1 },
+    { progress: { completed: 0, partial: 0, total: 2 }, characters: 1 },
     getStatusRaidsForCharacter
   );
   const desc = embed.toJSON().description || "";
   assert.match(desc, /💰 Roster:/);
   // Disjoint: 💰 shows the tradeable (unbound) half, 🔒 the bound half. The
-  // three reduced-normal raids split 91,000 total into 45,500 / 45,500, so
-  // the 💰 number is now 45,500 (the tradeable bucket), not the 91,000 grand
-  // total it used to overlap with the bound figure.
-  assert.match(desc, /💰 Roster: \*\*0G\*\* \/ \*\*45,500G\*\*/);
-  assert.match(desc, /🔒 \*\*0G \/ 45,500G\*\*/);
+  // two reduced-normal raids (Kazeros 32,000 + Serca 32,000) split 64,000 total
+  // into 32,000 / 32,000, so 💰 shows 32,000 (tradeable), not 64,000.
+  assert.match(desc, /💰 Roster: \*\*0G\*\* \/ \*\*32,000G\*\*/);
+  assert.match(desc, /🔒 \*\*0G \/ 32,000G\*\*/);
   assert.doesNotMatch(desc, /khóa/);
-  assert.doesNotMatch(desc, /91,000G/);
+  assert.doesNotMatch(desc, /64,000G/);
 });
 
 test("buildAccountPageEmbed: omits per-account rollup when account has no gold-earners", () => {
@@ -2096,15 +2097,15 @@ test("raid-status view toggle includes the received-gold screen", () => {
 
 test("raid-status gold view renders auto-bound status and setup dropdowns", () => {
   const char = {
-    ...makeChar("Goldie", 1730, { isGoldEarner: true }),
+    ...makeChar("Goldie", 1750, { isGoldEarner: true }),
     assignedRaids: {
-      armoche: {},
       kazeros: {},
       serca: {},
+      belgardin: {},
       horizon: {
-        modeKey: "hard",
-        G1: { difficulty: "Hard", completedDate: 100 },
-        G2: { difficulty: "Hard", completedDate: 100 },
+        modeKey: "nightmare",
+        G1: { difficulty: "Nightmare", completedDate: 100 },
+        G2: { difficulty: "Nightmare", completedDate: 100 },
       },
     },
   };
@@ -2128,13 +2129,13 @@ test("raid-status gold view renders auto-bound status and setup dropdowns", () =
   assert.match(embedJson.title, /Gold & độ khó/);
   const goldField = embedJson.fields.find((field) => /Goldie/.test(field.name));
   assert.ok(goldField, "gold character field should render");
-  assert.match(goldField.name, /Goldie\s*\u00B7\s*1730\s*\u00B7\s*3\/3/);
+  assert.match(goldField.name, /Goldie\s*\u00B7\s*1750\s*\u00B7\s*3\/3/);
   assert.doesNotMatch(goldField.value, /\b3\/3\b/);
-  assert.match(goldField.value, /Act 4 Hard - 38,000G/);
+  assert.match(goldField.value, /Serca Nightmare - 54,000G/);
   assert.doesNotMatch(goldField.value, /0G\s*\/\s*\d/);
-  assert.doesNotMatch(goldField.value, /38,000G\s*\/\s*38,000G/);
+  assert.doesNotMatch(goldField.value, /54,000G\s*\/\s*54,000G/);
   assert.ok(
-    goldField.value.includes(`Horizon Level 2 - ${translate("raid-status.goldView.autoBound", "vi")}`),
+    goldField.value.includes(`Horizon Level 3 - ${translate("raid-status.goldView.autoBound", "vi")}`),
     goldField.value,
   );
   assert.doesNotMatch(goldField.value, /gold bound/);
@@ -2158,7 +2159,6 @@ test("raid-status gold view renders forced bound gold as a normal gold line with
   const char = {
     ...makeChar("LockedGold", 1700, { isGoldEarner: true }),
     assignedRaids: {
-      armoche: {},
       horizon: {
         goldOverride: "include",
         modeKey: "normal",
@@ -2194,16 +2194,16 @@ test("raid-status gold view renders forced bound gold as a normal gold line with
 });
 
 test("raid-status gold view: an excluded UNBOUND raid stays neutral (no lock)", () => {
-  // Act 4 (unbound) is force-excluded so Horizon (bound) can take its slot.
+  // Serca (unbound) is force-excluded so Horizon (bound) can take its slot.
   // The lock must NOT appear on the unbound excluded raid - 🔒 is reserved for
   // bound gold so it stays in sync with the raid view (which only locks bound).
   const char = {
-    ...makeChar("MixGold", 1730, { isGoldEarner: true }),
+    ...makeChar("MixGold", 1750, { isGoldEarner: true }),
     assignedRaids: {
-      armoche: { goldOverride: "exclude", modeKey: "hard", G1: { difficulty: "Hard", completedDate: 100 }, G2: { difficulty: "Hard", completedDate: 100 } },
+      serca: { goldOverride: "exclude", modeKey: "hard", G1: { difficulty: "Hard", completedDate: 100 }, G2: { difficulty: "Hard", completedDate: 100 } },
       kazeros: { modeKey: "hard" },
-      serca: { modeKey: "hard" },
-      horizon: { goldOverride: "include", modeKey: "hard" },
+      belgardin: { modeKey: "normal" },
+      horizon: { goldOverride: "include", modeKey: "nightmare" },
     },
   };
   const accounts = [{ accountName: "Alpha", characters: [char], lastRefreshedAt: 0 }];
@@ -2223,9 +2223,9 @@ test("raid-status gold view: an excluded UNBOUND raid stays neutral (no lock)", 
   });
 
   const goldField = goldUi.buildGoldViewEmbed(accounts[0]).toJSON().fields.find((f) => /MixGold/.test(f.name));
-  const act4Line = goldField.value.split("\n").find((l) => /Act 4 Hard/.test(l));
-  assert.match(act4Line, new RegExp(`^${UI.icons.pending} Act 4 Hard`));
-  assert.doesNotMatch(act4Line, new RegExp(UI.icons.lock));
+  const sercaLine = goldField.value.split("\n").find((l) => /Serca Hard/.test(l));
+  assert.match(sercaLine, new RegExp(`^${UI.icons.pending} Serca Hard`));
+  assert.doesNotMatch(sercaLine, new RegExp(UI.icons.lock));
   // Horizon (bound, forced) still carries the lock before its amount.
   const horizonLine = goldField.value.split("\n").find((l) => /Horizon/.test(l));
   assert.match(horizonLine, new RegExp(UI.icons.lock));

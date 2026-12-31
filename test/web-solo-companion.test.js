@@ -98,7 +98,7 @@ test("Solo actionable keys exclude cross-mode conflicts while full sync keeps th
     characters: [{
       name: "Aki",
       cells: [{
-        raidKey: "armoche",
+        raidKey: "serca",
         modeKey: "solo",
         gates: ["G1"],
         states: { G1: "mode-conflict" },
@@ -201,7 +201,7 @@ test("buildDiff drops stale other-mode clears once DB already completed the raid
   } = await import("../web/js/sync/preview-utils.js");
   setCatalog(buildLocalSyncCatalog());
 
-  // Case 1: DB already has Act 4 Normal 2/2, file still has older Hard G1.
+  // Case 1: DB already has Serca Normal 2/2, file still has older Hard G1.
   const completedRoster = [{
     accountName: "Roster",
     characters: [{
@@ -209,7 +209,7 @@ test("buildDiff drops stale other-mode clears once DB already completed the raid
       class: "Artist",
       itemLevel: 1750,
       assignedRaids: {
-        armoche: {
+        serca: {
           modeKey: "normal",
           G1: { difficulty: "Normal", completedDate: 1500 },
           G2: { difficulty: "Normal", completedDate: 2000 },
@@ -218,8 +218,8 @@ test("buildDiff drops stale other-mode clears once DB already completed the raid
     }],
   }];
   const mixedBuckets = bucketize([
-    ["Armoche, Sentinel of the Abyss", "Normal", 1, "Aki", 1, 2000],
-    ["Brelshaza, Ember in the Ashes", "Hard", 1, "Aki", 1, 1000],
+    ["Corvus Tul Rak", "Normal", 1, "Aki", 1, 2000],
+    ["Witch of Agony, Serca", "Hard", 1, "Aki", 1, 1000],
   ]);
   assert.equal(mixedBuckets.length, 2);
   const completedDiff = buildDiff(completedRoster, mixedBuckets, { currentWeekStartMs: 500 });
@@ -237,7 +237,7 @@ test("buildDiff drops stale other-mode clears once DB already completed the raid
       class: "Artist",
       itemLevel: 1750,
       assignedRaids: {
-        armoche: {
+        serca: {
           modeKey: "hard",
           G1: { difficulty: "Hard", completedDate: 1500 },
           G2: { difficulty: "Hard", completedDate: null },
@@ -246,7 +246,7 @@ test("buildDiff drops stale other-mode clears once DB already completed the raid
     }],
   }];
   const soloG2Buckets = bucketize([
-    ["Armoche, Sentinel of the Abyss", "Solo", 1, "Aki", 1, 2000],
+    ["Corvus Tul Rak", "Solo", 1, "Aki", 1, 2000],
   ]);
   const soloDiff = buildDiff(partialHardG1Roster, soloG2Buckets, {
     allowedModeKeys: ["solo"],
@@ -266,7 +266,7 @@ test("buildDiff drops stale other-mode clears once DB already completed the raid
       class: "Artist",
       itemLevel: 1750,
       assignedRaids: {
-        armoche: {
+        serca: {
           modeKey: "hard",
           G1: { difficulty: "Hard", completedDate: null },
           G2: { difficulty: "Hard", completedDate: 1500 },
@@ -275,7 +275,7 @@ test("buildDiff drops stale other-mode clears once DB already completed the raid
     }],
   }];
   const soloG1Buckets = bucketize([
-    ["Brelshaza, Ember in the Ashes", "Solo", 1, "Aki", 1, 2000],
+    ["Witch of Agony, Serca", "Solo", 1, "Aki", 1, 2000],
   ]);
   const soloG1Diff = buildDiff(partialHardG2Roster, soloG1Buckets, {
     allowedModeKeys: ["solo"],

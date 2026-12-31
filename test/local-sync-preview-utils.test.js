@@ -143,8 +143,8 @@ test("party encounter rows expand all participants and keep the highest cumulati
     "105:Hana",
   ].join(",");
   const rows = [
-    ["Brelshaza, Ember in the Ashes", "Hard", 1, "Aki", 1, 1000, players],
-    ["Armoche, Sentinel of the Abyss", "Hard", 1, "Aki", 1, 2000, players],
+    ["Abyss Lord Kazeros", "Hard", 1, "Aki", 1, 1000, players],
+    ["Archdemon Kazeros", "Hard", 1, "Aki", 1, 2000, players],
   ];
 
   assert.deepEqual(parseEncounterParticipantNames("204:AKI,105:Bao,broken", "Aki"), [
@@ -165,8 +165,8 @@ test("party encounter rows expand all participants and keep the highest cumulati
 test("party bucket keeps source evidence from the newest encounter at the same gate", async () => {
   const { bucketize, expandPartyEncounterRows } = await loadPreviewUtils();
   const rows = [
-    ["Armoche, Sentinel of the Abyss", "Hard", 1, "SourceA", 1, 1000, "105:Target"],
-    ["Armoche, Sentinel of the Abyss", "Hard", 1, "SourceB", 1, 2000, "105:Target"],
+    ["Archdemon Kazeros", "Hard", 1, "SourceA", 1, 1000, "105:Target"],
+    ["Archdemon Kazeros", "Hard", 1, "SourceB", 1, 2000, "105:Target"],
   ];
 
   const [bucket] = bucketize(expandPartyEncounterRows(rows)).filter((entry) => (
@@ -190,14 +190,14 @@ test("party expansion keeps the local player when an encounter has no players pa
 test("preview renders incoming Normal clears as Solo for a stored Solo raid", async () => {
   const { bucketize, buildDiff, buildActionableBucketKeySet } = await loadPreviewUtils();
   const buckets = bucketize([
-    ["Armoche, Sentinel of the Abyss", "Normal", 1, "Aki", 1, 1000, ""],
+    ["Corvus Tul Rak", "Normal", 1, "Aki", 1, 1000, ""],
   ]);
   const diff = buildDiff(makeRoster({
     name: "Aki",
     class: "Bard",
-    itemLevel: 1700,
+    itemLevel: 1710,
     assignedRaids: {
-      armoche: {
+      serca: {
         modeKey: "solo",
         G1: { completedDate: null, difficulty: "Solo" },
         G2: { completedDate: null, difficulty: "Solo" },
@@ -207,25 +207,25 @@ test("preview renders incoming Normal clears as Solo for a stored Solo raid", as
 
   assert.equal(diff[0].characters[0].cells.length, 1);
   const [cell] = diff[0].characters[0].cells;
-  assert.equal(cell.raidKey, "armoche");
+  assert.equal(cell.raidKey, "serca");
   assert.equal(cell.modeKey, "solo");
   assert.equal(cell.sourceModeKey, "normal");
   const actionableKeys = buildActionableBucketKeySet(diff);
-  assert.equal(actionableKeys.has("aki::armoche::solo"), true);
-  assert.equal(actionableKeys.has("aki::armoche::normal"), true);
+  assert.equal(actionableKeys.has("aki::serca::solo"), true);
+  assert.equal(actionableKeys.has("aki::serca::normal"), true);
 });
 
 test("preview exposes an explicit LoaLog Solo clear even before the roster stores Solo", async () => {
   const { bucketize, buildDiff, buildActionableBucketKeySet } = await loadPreviewUtils();
   const buckets = bucketize([
-    ["Armoche, Sentinel of the Abyss", "Solo", 1, "Aki", 1, 1000, ""],
+    ["Corvus Tul Rak", "Solo", 1, "Aki", 1, 1000, ""],
   ]);
   const diff = buildDiff(makeRoster({
     name: "Aki",
     class: "Bard",
-    itemLevel: 1700,
+    itemLevel: 1710,
     assignedRaids: {
-      armoche: {
+      serca: {
         modeKey: "normal",
         G1: { completedDate: null, difficulty: "Normal" },
         G2: { completedDate: null, difficulty: "Normal" },
@@ -236,23 +236,23 @@ test("preview exposes an explicit LoaLog Solo clear even before the roster store
   assert.equal(buckets.length, 1);
   assert.equal(buckets[0].modeKey, "solo");
   const [cell] = diff[0].characters[0].cells;
-  assert.equal(cell.raidKey, "armoche");
+  assert.equal(cell.raidKey, "serca");
   assert.equal(cell.modeKey, "solo");
   assert.equal(cell.sourceModeKey, "solo");
-  assert.equal(buildActionableBucketKeySet(diff).has("aki::armoche::solo"), true);
+  assert.equal(buildActionableBucketKeySet(diff).has("aki::serca::solo"), true);
 });
 
 test("preview does not treat previous-week progress as a Solo mode conflict", async () => {
   const { bucketize, buildDiff, buildActionableBucketKeySet } = await loadPreviewUtils();
   const buckets = bucketize([
-    ["Armoche, Sentinel of the Abyss", "Solo", 1, "Aki", 1, 2000, ""],
+    ["Corvus Tul Rak", "Solo", 1, "Aki", 1, 2000, ""],
   ]);
   const diff = buildDiff(makeRoster({
     name: "Aki",
     class: "Bard",
-    itemLevel: 1700,
+    itemLevel: 1710,
     assignedRaids: {
-      armoche: {
+      serca: {
         modeKey: "normal",
         G1: { completedDate: 500, difficulty: "Normal" },
         G2: { completedDate: null, difficulty: "Normal" },
@@ -265,9 +265,9 @@ test("preview does not treat previous-week progress as a Solo mode conflict", as
 
   const counts = countGateStates(diff);
   assert.equal(counts["mode-conflict"], undefined);
-  assert.equal(counts.pending, 2, "Armoche exposes two pending Solo gates");
+  assert.equal(counts.pending, 2, "Serca exposes two pending Solo gates");
   assert.equal(
-    buildActionableBucketKeySet(diff, { includeModeConflict: false }).has("aki::armoche::solo"),
+    buildActionableBucketKeySet(diff, { includeModeConflict: false }).has("aki::serca::solo"),
     true
   );
 });
@@ -275,8 +275,8 @@ test("preview does not treat previous-week progress as a Solo mode conflict", as
 test("preview Solo scope excludes every non-Solo mode", async () => {
   const { bucketize, buildDiff } = await loadPreviewUtils();
   const buckets = bucketize([
-    ["Armoche, Sentinel of the Abyss", "Solo", 1, "Aki", 1, 1000, ""],
-    ["Armoche, Sentinel of the Abyss", "Hard", 1, "Aki", 1, 1100, ""],
+    ["Corvus Tul Rak", "Solo", 1, "Aki", 1, 1000, ""],
+    ["Corvus Tul Rak", "Hard", 1, "Aki", 1, 1100, ""],
   ]);
   const diff = buildDiff(makeRoster({
     name: "Aki",
@@ -291,8 +291,8 @@ test("preview Solo scope excludes every non-Solo mode", async () => {
 test("preview skips unknown difficulty and Solo on the level-based Horizon raid", async () => {
   const { bucketize } = await loadPreviewUtils();
   assert.deepEqual(bucketize([
-    ["Armoche, Sentinel of the Abyss", "", 1, "Aki", 1, 1000, ""],
-    ["Armoche, Sentinel of the Abyss", "Mystery", 1, "Aki", 1, 1000, ""],
+    ["Corvus Tul Rak", "", 1, "Aki", 1, 1000, ""],
+    ["Corvus Tul Rak", "Mystery", 1, "Aki", 1, 1000, ""],
     ["Archbishop Arcenos", "Solo", 1, "Aki", 1, 1000, ""],
   ]), []);
 });

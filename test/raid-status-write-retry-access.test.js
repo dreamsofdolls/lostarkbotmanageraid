@@ -32,12 +32,12 @@ function makeOwnerDoc() {
         id: "c1",
         name: "Aki",
         class: "Aeromancer",
-        itemLevel: 1720,
+        itemLevel: 1750,
         sideTasks: [{ taskId: "daily", name: "Daily", reset: "daily", completed: false, lastResetAt: dailyResetStartMs() }],
         assignedRaids: {
-          armoche: { modeKey: "normal", G1: { difficulty: "Normal", completedDate: 1 }, G2: {} },
-          kazeros: { modeKey: "normal", G1: { difficulty: "Normal", completedDate: 1 }, G2: {} },
-          horizon: { modeKey: "normal" },
+          serca: { modeKey: "normal", G1: { difficulty: "Normal", completedDate: 1 }, G2: {} },
+          belgardin: { modeKey: "normal", G1: { difficulty: "Normal", completedDate: 1 }, G2: {} },
+          horizon: { modeKey: "nightmare" },
         },
       }],
     }],
@@ -131,7 +131,7 @@ test("raid-status gold writes retried after the share was revoked commit nothing
     bulkMode: (options) => saveBulkRaidModes({
       ...options,
       targetCharNames: ["Aki"],
-      decisions: parseGoldModeValues(["armoche::hard"]).decisions,
+      decisions: parseGoldModeValues(["serca::hard"]).decisions,
     }),
     bulkReceive: (options) => saveBulkGoldReceive({
       ...options,
@@ -181,13 +181,13 @@ function makeGoldSelectHandlers({
     buildComponents: () => [],
     canEditAccountFn,
     getAccessibleAccountsFn,
-    // Aki is selected on the card and receives Act 4 and Kazeros gold.
+    // Aki is selected on the card and receives Serca and Belgardin gold.
     getGoldSelection: () => [{
       name: "Aki",
-      itemLevel: 1720,
+      itemLevel: 1750,
       raids: [
-        { raidKey: "armoche", goldReceives: true },
-        { raidKey: "kazeros", goldReceives: true },
+        { raidKey: "serca", goldReceives: true },
+        { raidKey: "belgardin", goldReceives: true },
         { raidKey: "horizon", goldReceives: false },
       ],
     }],
@@ -202,7 +202,7 @@ const GOLD_SELECTS = {
   },
   mode: {
     action: STATUS_COMPONENT_ACTION.goldMode,
-    value: "armoche::hard",
+    value: "serca::hard",
     failedNotice: /Saving the gold settings failed partway/,
   },
 };

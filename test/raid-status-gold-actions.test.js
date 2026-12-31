@@ -38,10 +38,10 @@ function makeMongooseUserDoc({
   assignedRaids = null,
 } = {}) {
   const defaultAssignedRaids = {
-    armoche: { modeKey: "hard", G1: { difficulty: "Hard", completedDate: 1 }, G2: { difficulty: "Hard", completedDate: 1 } },
     kazeros: { modeKey: "hard", G1: { difficulty: "Hard", completedDate: 1 }, G2: { difficulty: "Hard", completedDate: 1 } },
     serca: { modeKey: "hard", G1: { difficulty: "Hard", completedDate: 1 }, G2: { difficulty: "Hard", completedDate: 1 } },
     horizon: { modeKey: horizonModeKey },
+    belgardin: { modeKey: "normal", G1: { difficulty: "Normal", completedDate: 1 }, G2: { difficulty: "Normal", completedDate: 1 } },
   };
   const doc = new User({
     discordId: "user-1",
@@ -108,10 +108,11 @@ test("raid-status gold mode reads a legacy raid's current mode from its gate dif
 });
 
 test("raid-status gold override survives Mongoose subdoc serialization", async () => {
-  // ilvl 1705 keeps only Act 4 (1700) and Horizon (1700) eligible. The
-  // override must be present in the SERIALIZED doc, not just on the in-memory
-  // subdoc wrapper; before the plain-object re-cast it read undefined.
-  const doc = makeMongooseUserDoc({ itemLevel: 1705, horizonModeKey: "normal" });
+  // ilvl 1715 keeps Kazeros (1710), Serca (1710), and stored Horizon Level 1
+  // (1700) eligible. The override must be present in the SERIALIZED doc, not
+  // just on the in-memory subdoc wrapper; before the plain-object re-cast it
+  // read undefined.
+  const doc = makeMongooseUserDoc({ itemLevel: 1715, horizonModeKey: "normal" });
 
   const result = await saveBulkGoldReceive({
     ...WRITE_TARGET,

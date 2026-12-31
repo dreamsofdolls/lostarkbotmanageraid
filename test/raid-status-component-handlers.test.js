@@ -71,15 +71,15 @@ const VIEW_SHARE_OF_OWNER_1 = async () => [
 
 // The gold dropdowns act on the characters selected on the card; each entry
 // carries the status raids the card rendered, so the gold set pre-ticked
-// there is Act 4 · Kazeros · Serca.
-function goldSelectionEntry(name, itemLevel = 1720) {
+// there is Kazeros · Serca · Belgardin.
+function goldSelectionEntry(name, itemLevel = 1750) {
   return {
     name,
     itemLevel,
     raids: [
-      { raidKey: "armoche", goldReceives: true },
       { raidKey: "kazeros", goldReceives: true },
       { raidKey: "serca", goldReceives: true },
+      { raidKey: "belgardin", goldReceives: true },
       { raidKey: "horizon", goldReceives: false },
     ],
   };
@@ -551,23 +551,23 @@ function collectFollowUps(values) {
 
 test("goldReceive applies the ticked set to every selected character and posts one summary", async () => {
   const doc = goldRosterDoc([
-    { name: "Goldie", itemLevel: 1720, assignedRaids: {} },
-    { name: "Silver", itemLevel: 1720, assignedRaids: {} },
+    { name: "Goldie", itemLevel: 1750, assignedRaids: {} },
+    { name: "Silver", itemLevel: 1750, assignedRaids: {} },
   ]);
   const harness = createHandlerHarness({
     User: ownerUserModel(doc),
     getGoldSelection: () => [goldSelectionEntry("Goldie"), goldSelectionEntry("Silver")],
   });
-  const { followUps, component } = collectFollowUps(["armoche", "kazeros"]);
+  const { followUps, component } = collectFollowUps(["serca", "belgardin"]);
 
   const result = await harness.handlers[STATUS_COMPONENT_ACTION.goldReceive](component);
 
   assert.deepEqual(result, { redraw: true });
   for (const character of doc.accounts[0].characters) {
-    assert.equal(character.assignedRaids.armoche.goldOverride, "include", character.name);
-    assert.equal(character.assignedRaids.kazeros.goldOverride, "include", character.name);
+    assert.equal(character.assignedRaids.serca.goldOverride, "include", character.name);
+    assert.equal(character.assignedRaids.belgardin.goldOverride, "include", character.name);
     // Two ticks exclude the third gold slot so the character takes gold from only those two raids.
-    assert.equal(character.assignedRaids.serca?.goldOverride, "exclude", character.name);
+    assert.equal(character.assignedRaids.kazeros?.goldOverride, "exclude", character.name);
   }
   assert.deepEqual(doc.markedPaths, [
     "accounts.0.characters.0.assignedRaids",
@@ -590,7 +590,7 @@ test("goldReceive with the pre-ticked set unchanged saves nothing and posts noth
       },
     },
   });
-  const { followUps, component } = collectFollowUps(["serca", "armoche", "kazeros"]);
+  const { followUps, component } = collectFollowUps(["belgardin", "serca", "kazeros"]);
 
   const result = await harness.handlers[STATUS_COMPONENT_ACTION.goldReceive](component);
 
@@ -604,10 +604,10 @@ test("goldReceive auto resets the selected characters", async () => {
   const doc = goldRosterDoc([
     {
       name: "Goldie",
-      itemLevel: 1720,
+      itemLevel: 1750,
       assignedRaids: {
-        armoche: { modeKey: "hard", goldOverride: "exclude" },
-        kazeros: { modeKey: "normal", goldOverride: "include" },
+        serca: { modeKey: "hard", goldOverride: "exclude" },
+        belgardin: { modeKey: "normal", goldOverride: "include" },
       },
     },
   ]);
@@ -618,8 +618,8 @@ test("goldReceive auto resets the selected characters", async () => {
 
   assert.deepEqual(result, { redraw: true });
   const { assignedRaids } = doc.accounts[0].characters[0];
-  assert.ok(!assignedRaids.armoche.goldOverride);
-  assert.ok(!assignedRaids.kazeros.goldOverride);
+  assert.ok(!assignedRaids.serca.goldOverride);
+  assert.ok(!assignedRaids.belgardin.goldOverride);
   assert.equal(doc.saves, 1);
   assert.equal(followUps.length, 1);
   assert.match(followUps[0].embeds[0].title, /Tớ tự chọn gold lại cho 1 con/);
@@ -631,13 +631,13 @@ test("goldReset returns every selected character to automatic gold and posts one
   const doc = goldRosterDoc([
     {
       name: "Goldie",
-      itemLevel: 1720,
+      itemLevel: 1750,
       assignedRaids: {
-        armoche: { modeKey: "hard", goldOverride: "exclude" },
-        kazeros: { modeKey: "normal", goldOverride: "include" },
+        serca: { modeKey: "hard", goldOverride: "exclude" },
+        belgardin: { modeKey: "normal", goldOverride: "include" },
       },
     },
-    { name: "Silver", itemLevel: 1720, assignedRaids: { serca: { modeKey: "normal", goldOverride: "exclude" } } },
+    { name: "Silver", itemLevel: 1750, assignedRaids: { kazeros: { modeKey: "normal", goldOverride: "exclude" } } },
   ]);
   const harness = createHandlerHarness({
     User: ownerUserModel(doc),
@@ -663,10 +663,10 @@ test("goldReceive auto reached by unticking one pre-ticked raid names no ignored
   // Three pre-ticked raids fill max_values, so reaching auto means unticking
   // one; the two left ticked are the card's own defaults, not a user pick.
   const doc = goldRosterDoc([
-    { name: "Goldie", itemLevel: 1720, assignedRaids: { armoche: { modeKey: "hard", goldOverride: "include" } } },
+    { name: "Goldie", itemLevel: 1750, assignedRaids: { serca: { modeKey: "hard", goldOverride: "include" } } },
   ]);
   const harness = createHandlerHarness({ User: ownerUserModel(doc) });
-  const { followUps, component } = collectFollowUps(["armoche", "kazeros", "auto"]);
+  const { followUps, component } = collectFollowUps(["serca", "belgardin", "auto"]);
 
   await harness.handlers[STATUS_COMPONENT_ACTION.goldReceive](component);
 
@@ -677,18 +677,18 @@ test("goldReceive auto reached by unticking one pre-ticked raid names no ignored
 
 test("goldReceive with differing gold sets writes the ticked set to every selected character", async () => {
   const doc = goldRosterDoc([
-    { name: "Goldie", itemLevel: 1720, assignedRaids: {} },
-    { name: "Silver", itemLevel: 1720, assignedRaids: {} },
+    { name: "Goldie", itemLevel: 1750, assignedRaids: {} },
+    { name: "Silver", itemLevel: 1750, assignedRaids: {} },
   ]);
   const silver = goldSelectionEntry("Silver");
-  silver.raids = silver.raids.map((raid) => ({ ...raid, goldReceives: raid.raidKey !== "serca" }));
+  silver.raids = silver.raids.map((raid) => ({ ...raid, goldReceives: raid.raidKey !== "kazeros" }));
   const harness = createHandlerHarness({
     User: ownerUserModel(doc),
     getGoldSelection: () => [goldSelectionEntry("Goldie"), silver],
   });
-  // Act 4 and Kazeros are what both receive; with the sets differing the card
+  // Serca and Belgardin are what both receive; with the sets differing the card
   // pre-ticks nothing, so this pick is deliberate and must be written.
-  const { followUps, component } = collectFollowUps(["armoche", "kazeros"]);
+  const { followUps, component } = collectFollowUps(["serca", "belgardin"]);
 
   const result = await harness.handlers[STATUS_COMPONENT_ACTION.goldReceive](component);
 
@@ -701,34 +701,34 @@ test("goldMode applies picks to all selected characters and posts one summary", 
   const doc = goldRosterDoc([
     {
       name: "Goldie",
-      itemLevel: 1720,
+      itemLevel: 1750,
       assignedRaids: {
-        armoche: {
+        serca: {
           modeKey: "normal",
           G1: { difficulty: "Normal", completedDate: 1 },
           G2: { difficulty: "Normal", completedDate: null },
         },
       },
     },
-    { name: "Silver", itemLevel: 1725, assignedRaids: { armoche: { modeKey: "normal" } } },
+    { name: "Silver", itemLevel: 1755, assignedRaids: { serca: { modeKey: "normal" } } },
   ]);
   const reloadedDocs = [];
   const harness = createHandlerHarness({
     User: ownerUserModel(doc),
-    getGoldSelection: () => [goldSelectionEntry("Goldie"), goldSelectionEntry("Silver", 1725)],
+    getGoldSelection: () => [goldSelectionEntry("Goldie"), goldSelectionEntry("Silver", 1755)],
     async reloadViewerAccounts(nextOwnDoc) {
       reloadedDocs.push(nextOwnDoc);
     },
   });
-  const { followUps, component } = collectFollowUps(["armoche::hard"]);
+  const { followUps, component } = collectFollowUps(["serca::hard"]);
 
   const result = await harness.handlers[STATUS_COMPONENT_ACTION.goldMode](component);
 
   assert.deepEqual(result, { redraw: true });
   const [goldie, silver] = doc.accounts[0].characters;
-  assert.equal(goldie.assignedRaids.armoche.modeKey, "normal");
-  assert.equal(goldie.assignedRaids.armoche.pendingModeKey, "hard");
-  assert.equal(silver.assignedRaids.armoche.modeKey, "hard");
+  assert.equal(goldie.assignedRaids.serca.modeKey, "normal");
+  assert.equal(goldie.assignedRaids.serca.pendingModeKey, "hard");
+  assert.equal(silver.assignedRaids.serca.modeKey, "hard");
   assert.deepEqual(doc.markedPaths, [
     "accounts.0.characters.0.assignedRaids",
     "accounts.0.characters.1.assignedRaids",
@@ -753,7 +753,7 @@ test("old-format values write nothing", async () => {
     },
   });
   for (const [action, values] of [
-    [STATUS_COMPONENT_ACTION.goldMode, ["Goldie::armoche::hard"]],
+    [STATUS_COMPONENT_ACTION.goldMode, ["Goldie::serca::hard"]],
     [STATUS_COMPONENT_ACTION.goldReceive, ["Goldie::horizon"]],
   ]) {
     const { followUps, component } = collectFollowUps(values);
@@ -766,12 +766,12 @@ test("old-format values write nothing", async () => {
 test("goldReceive warns once when the save fails and still redraws", async (t) => {
   t.mock.method(console, "warn", () => {});
   const harness = createHandlerHarness({
-    User: ownerUserModel(goldRosterDoc([{ name: "Goldie", itemLevel: 1720, assignedRaids: {} }])),
+    User: ownerUserModel(goldRosterDoc([{ name: "Goldie", itemLevel: 1750, assignedRaids: {} }])),
     saveWithRetry: async () => {
       throw new Error("write conflict");
     },
   });
-  const { followUps, component } = collectFollowUps(["armoche"]);
+  const { followUps, component } = collectFollowUps(["serca"]);
 
   const result = await harness.handlers[STATUS_COMPONENT_ACTION.goldReceive](component);
 
@@ -805,7 +805,7 @@ test("raid-status component handlers reject gold mode writes on view-only shares
   const followUps = [];
 
   const result = await harness.handlers[STATUS_COMPONENT_ACTION.goldMode]({
-    values: ["armoche::hard"],
+    values: ["serca::hard"],
     async followUp(payload) {
       followUps.push(payload);
     },
@@ -836,8 +836,8 @@ function staleEditShareSession() {
 
 for (const [action, value] of [
   [STATUS_COMPONENT_ACTION.taskToggle, "Aki::side-1"],
-  [STATUS_COMPONENT_ACTION.goldReceive, "armoche"],
-  [STATUS_COMPONENT_ACTION.goldMode, "armoche::hard"],
+  [STATUS_COMPONENT_ACTION.goldReceive, "serca"],
+  [STATUS_COMPONENT_ACTION.goldMode, "serca::hard"],
 ]) {
   test(`raid-status ${action} re-checks a share revoked after the card opened`, async () => {
     let queried = false;
@@ -876,7 +876,7 @@ test("raid-status gold set shows the view-only notice and warns once when the sh
   });
 
   const result = await harness.handlers[STATUS_COMPONENT_ACTION.goldReceive]({
-    values: ["armoche"],
+    values: ["serca"],
     async followUp(payload) {
       noticePayload = payload;
     },
@@ -906,7 +906,7 @@ test("raid-status gold refusal shows the owner's name as text, not a link", asyn
   });
 
   await harness.handlers[STATUS_COMPONENT_ACTION.goldReceive]({
-    values: ["armoche"],
+    values: ["serca"],
     async followUp(payload) {
       noticePayload = payload;
     },
@@ -937,7 +937,7 @@ test("raid-status gold set says the share was removed when its owner is no longe
   });
 
   const result = await harness.handlers[STATUS_COMPONENT_ACTION.goldReceive]({
-    values: ["armoche"],
+    values: ["serca"],
     async followUp(payload) {
       noticePayload = payload;
     },
@@ -952,12 +952,12 @@ test("raid-status gold set says the share was removed when its owner is no longe
 // The click-time share check passes, then the owner revokes the share before
 // the writer's own check on its save attempt.
 for (const [action, value] of [
-  [STATUS_COMPONENT_ACTION.goldReceive, "armoche"],
-  [STATUS_COMPONENT_ACTION.goldMode, "armoche::hard"],
+  [STATUS_COMPONENT_ACTION.goldReceive, "serca"],
+  [STATUS_COMPONENT_ACTION.goldMode, "serca::hard"],
 ]) {
   test(`raid-status ${action} says the share was removed when the save is refused`, async () => {
     let checks = 0;
-    const doc = goldRosterDoc([{ name: "Goldie", itemLevel: 1720, assignedRaids: {} }]);
+    const doc = goldRosterDoc([{ name: "Goldie", itemLevel: 1750, assignedRaids: {} }]);
     const harness = createHandlerHarness({
       session: staleEditShareSession(),
       canEditAccountFn: async () => ++checks === 1,
@@ -1047,7 +1047,7 @@ test("goldReceive warns and reloads when the roster is gone from the fresh docum
       },
     },
   });
-  const { followUps, component } = collectFollowUps(["armoche"]);
+  const { followUps, component } = collectFollowUps(["serca"]);
 
   const result = await harness.handlers[STATUS_COMPONENT_ACTION.goldReceive](component);
 

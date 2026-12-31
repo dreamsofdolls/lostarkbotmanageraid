@@ -45,10 +45,10 @@ const cleared = { difficulty: "Normal", completedDate: 1 };
 // ─── parseGoldModeValues ───
 
 test("parseGoldModeValues keeps the highest mode per raid and reports the collapse", () => {
-  const parsed = parseGoldModeValues(["belgardin::normal", "belgardin::hard", "armoche::hard"]);
+  const parsed = parseGoldModeValues(["belgardin::normal", "belgardin::hard", "serca::hard"]);
   assert.equal(parsed.invalid, false);
   assert.deepEqual(parsed.decisions.get("belgardin"), { modeKey: "hard" });
-  assert.deepEqual(parsed.decisions.get("armoche"), { modeKey: "hard" });
+  assert.deepEqual(parsed.decisions.get("serca"), { modeKey: "hard" });
   assert.deepEqual(parsed.collapsed, [
     { raidKey: "belgardin", keptModeKey: "hard", droppedModeKeys: ["normal"] },
   ]);
@@ -66,14 +66,14 @@ test("parseGoldModeValues keeps a lone cancel", () => {
 });
 
 test("parseGoldModeValues rejects the old Name::raid::mode format", () => {
-  const parsed = parseGoldModeValues(["Aki::armoche::hard"]);
+  const parsed = parseGoldModeValues(["Aki::serca::hard"]);
   assert.equal(parsed.invalid, true);
   assert.equal(parsed.decisions.size, 0);
 });
 
 test("parseGoldModeValues rejects an unknown raid or mode", () => {
   assert.equal(parseGoldModeValues(["nope::hard"]).invalid, true);
-  assert.equal(parseGoldModeValues(["armoche::nightmare"]).invalid, true);
+  assert.equal(parseGoldModeValues(["kazeros::nightmare"]).invalid, true);
 });
 
 // ─── applyModeDecision ───
@@ -133,18 +133,18 @@ test("applyModeDecision: an explicit cancel clears a pending change, else no-op"
 // ─── parseGoldReceiveValues ───
 
 test("parseGoldReceiveValues: auto anywhere wins", () => {
-  assert.deepEqual(parseGoldReceiveValues(["armoche", "auto"]), { kind: "auto" });
+  assert.deepEqual(parseGoldReceiveValues(["serca", "auto"]), { kind: "auto" });
 });
 
 test("parseGoldReceiveValues: up to three known raids form a set", () => {
-  assert.deepEqual(parseGoldReceiveValues(["armoche", "kazeros"]), {
+  assert.deepEqual(parseGoldReceiveValues(["serca", "belgardin"]), {
     kind: "set",
-    raidKeys: ["armoche", "kazeros"],
+    raidKeys: ["serca", "belgardin"],
   });
 });
 
 test("parseGoldReceiveValues: four raids or an unknown key is invalid", () => {
-  assert.deepEqual(parseGoldReceiveValues(["armoche", "kazeros", "serca", "horizon"]), { kind: "invalid" });
+  assert.deepEqual(parseGoldReceiveValues(["kazeros", "serca", "horizon", "belgardin"]), { kind: "invalid" });
   assert.deepEqual(parseGoldReceiveValues(["nope"]), { kind: "invalid" });
   assert.deepEqual(parseGoldReceiveValues([]), { kind: "invalid" });
 });
@@ -153,14 +153,15 @@ test("parseGoldReceiveValues: four raids or an unknown key is invalid", () => {
 
 test("applyGoldReceive set pins ticked raids and excludes the rest", () => {
   const target = character("Soulrano", 1771);
-  const result = applyGoldReceive(target, { kind: "set", raidKeys: ["armoche", "kazeros", "serca"] });
+  const result = applyGoldReceive(target, { kind: "set", raidKeys: ["serca", "horizon", "belgardin"] });
   assert.equal(result.changed, true);
   assert.deepEqual(result.before, ["kazeros", "serca", "belgardin"]);
-  assert.deepEqual(result.after, ["armoche", "kazeros", "serca"]);
+  assert.deepEqual(result.after, ["serca", "horizon", "belgardin"]);
   assert.deepEqual(result.skipped, []);
-  assert.equal(target.assignedRaids.armoche.goldOverride, "include");
-  assert.equal(target.assignedRaids.horizon.goldOverride, "exclude");
-  assert.equal(target.assignedRaids.belgardin.goldOverride, "exclude");
+  assert.equal(target.assignedRaids.serca.goldOverride, "include");
+  assert.equal(target.assignedRaids.horizon.goldOverride, "include");
+  assert.equal(target.assignedRaids.belgardin.goldOverride, "include");
+  assert.equal(target.assignedRaids.kazeros.goldOverride, "exclude");
 });
 
 test("applyGoldReceive with 1 or 2 raids ticked excludes unticked raids so users can choose 1, 2, or 3 gold raids", () => {
@@ -170,72 +171,69 @@ test("applyGoldReceive with 1 or 2 raids ticked excludes unticked raids so users
   assert.deepEqual(result.before, ["kazeros", "serca", "belgardin"]);
   assert.deepEqual(result.after, ["horizon"]);
   assert.equal(target.assignedRaids.horizon.goldOverride, "include");
-  for (const raidKey of ["armoche", "kazeros", "serca", "belgardin"]) {
+  for (const raidKey of ["kazeros", "serca", "belgardin"]) {
     assert.equal(target.assignedRaids[raidKey]?.goldOverride, "exclude", raidKey);
   }
 });
 
 test("applyGoldReceive with 2 ticks sets exactly those 2 gold raids and excludes the rest", () => {
   const target = character("Qiylyn", 1772.5, {
-    armoche: { goldOverride: "exclude" },
     kazeros: { goldOverride: "exclude" },
     serca: { goldOverride: "exclude" },
     horizon: { modeKey: "nightmare", goldOverride: "include" },
     belgardin: { goldOverride: "exclude" },
   });
-  const result = applyGoldReceive(target, { kind: "set", raidKeys: ["horizon", "kazeros"] });
+  const result = applyGoldReceive(target, { kind: "set", raidKeys: ["horizon", "serca"] });
   assert.deepEqual(result.before, ["horizon"]);
-  assert.deepEqual(result.after, ["kazeros", "horizon"]);
-  assert.equal(target.assignedRaids.kazeros.goldOverride, "include");
+  assert.deepEqual(result.after, ["serca", "horizon"]);
+  assert.equal(target.assignedRaids.serca.goldOverride, "include");
   assert.equal(target.assignedRaids.horizon.goldOverride, "include");
-  assert.equal(target.assignedRaids.armoche.goldOverride, "exclude");
-  assert.equal(target.assignedRaids.serca.goldOverride, "exclude");
+  assert.equal(target.assignedRaids.kazeros.goldOverride, "exclude");
   assert.equal(target.assignedRaids.belgardin.goldOverride, "exclude");
 });
 
-test("applyGoldReceive lets a 1733 character drop Act 4 by picking 2 gold raids, then reset back to 3", () => {
-  const target = character("November", 1733.33, {
-    armoche: { modeKey: "hard" },
+test("applyGoldReceive lets a 1750 character drop one raid by picking 2 gold raids, then reset back to 3", () => {
+  const target = character("November", 1750, {
     kazeros: { modeKey: "hard" },
-    serca: { modeKey: "hard" },
+    serca: { modeKey: "nightmare" },
+    belgardin: { modeKey: "normal" },
   });
-  const twoRaids = applyGoldReceive(target, { kind: "set", raidKeys: ["kazeros", "serca"] });
+  const twoRaids = applyGoldReceive(target, { kind: "set", raidKeys: ["serca", "belgardin"] });
   assert.equal(twoRaids.changed, true);
-  assert.deepEqual(twoRaids.before, ["armoche", "kazeros", "serca"]);
-  assert.deepEqual(twoRaids.after, ["kazeros", "serca"]);
-  assert.equal(target.assignedRaids.armoche.goldOverride, "exclude");
+  assert.deepEqual(twoRaids.before, ["kazeros", "serca", "belgardin"]);
+  assert.deepEqual(twoRaids.after, ["serca", "belgardin"]);
+  assert.equal(target.assignedRaids.kazeros.goldOverride, "exclude");
 
   const resetAuto = applyGoldReceive(target, { kind: "auto" });
   assert.equal(resetAuto.changed, true);
-  assert.deepEqual(resetAuto.after, ["armoche", "kazeros", "serca"]);
-  assert.equal(target.assignedRaids.armoche.goldOverride, undefined);
+  assert.deepEqual(resetAuto.after, ["kazeros", "serca", "belgardin"]);
+  assert.equal(target.assignedRaids.kazeros.goldOverride, undefined);
 });
 
 test("applyGoldReceive skips a ticked raid the character does not have and excludes unticked ones", () => {
   const target = character("Lowbie", 1745);
-  const result = applyGoldReceive(target, { kind: "set", raidKeys: ["armoche", "belgardin"] });
+  const result = applyGoldReceive(target, { kind: "set", raidKeys: ["serca", "belgardin"] });
   assert.deepEqual(result.skipped, ["belgardin"]);
-  // Only Armoche matched; Kazeros and Serca are excluded rather than auto-refilled.
-  assert.deepEqual(result.after, ["armoche"]);
-  assert.equal(target.assignedRaids.armoche.goldOverride, "include");
+  // Only Serca matched; Kazeros is excluded rather than auto-refilled.
+  assert.deepEqual(result.after, ["serca"]);
+  assert.equal(target.assignedRaids.serca.goldOverride, "include");
   assert.equal(target.assignedRaids.kazeros.goldOverride, "exclude");
-  assert.equal(target.assignedRaids.serca.goldOverride, "exclude");
   assert.equal(target.assignedRaids.belgardin?.goldOverride, undefined);
 });
 
 test("applyGoldReceive leaves a character as is when it has none of the ticked raids", () => {
   // Writing the set would exclude every raid it has and leave it no gold.
-  const target = character("Lowbie", 1745, { armoche: { modeKey: "hard" } });
+  const target = character("Lowbie", 1745, { serca: { modeKey: "hard" } });
   const result = applyGoldReceive(target, { kind: "set", raidKeys: ["belgardin"] });
   assert.equal(result.changed, false);
   assert.deepEqual(result.skipped, ["belgardin"]);
   assert.deepEqual(result.after, result.before);
-  assert.equal(target.assignedRaids.armoche.goldOverride, undefined);
+  assert.equal(target.assignedRaids.serca.goldOverride, undefined);
 });
 
 test("applyGoldReceive reports no change when overrides already match", () => {
   const target = character("Soulrano", 1771);
-  const receive = { kind: "set", raidKeys: ["armoche", "kazeros", "serca"] };
+  const receive = { kind: "set", raidKeys: ["serca", "horizon", "belgardin"] };
   applyGoldReceive(target, receive);
   const again = applyGoldReceive(target, receive);
   assert.equal(again.changed, false);
@@ -243,17 +241,17 @@ test("applyGoldReceive reports no change when overrides already match", () => {
 
 test("applyGoldReceive auto clears overrides on every assigned raid", () => {
   const target = character("Lowbie", 1745, {
-    armoche: { goldOverride: "include" },
+    serca: { goldOverride: "include" },
     belgardin: { goldOverride: "exclude" },
   });
   const result = applyGoldReceive(target, { kind: "auto" });
   assert.equal(result.changed, true);
-  assert.equal(target.assignedRaids.armoche.goldOverride, undefined);
+  assert.equal(target.assignedRaids.serca.goldOverride, undefined);
   assert.equal(target.assignedRaids.belgardin.goldOverride, undefined);
 });
 
 test("applyGoldReceive auto with nothing overridden is unchanged", () => {
-  const target = character("Soulrano", 1771, { armoche: { modeKey: "hard" } });
+  const target = character("Soulrano", 1771, { serca: { modeKey: "hard" } });
   assert.equal(applyGoldReceive(target, { kind: "auto" }).changed, false);
 });
 
@@ -264,18 +262,18 @@ function exampleRoster() {
   const belgardinCleared = { modeKey: "normal", G1: { difficulty: "Normal", completedDate: 1 } };
   return makeRosterModel([
     { id: "c1", name: "Soulrano", class: "Destroyer", itemLevel: 1771, assignedRaids: {
-      armoche: { modeKey: "normal" }, kazeros: { modeKey: "normal" }, belgardin: { modeKey: "normal" },
+      serca: { modeKey: "normal" }, kazeros: { modeKey: "normal" }, belgardin: { modeKey: "normal" },
     } },
     { id: "c2", name: "Nailaduk", class: "Bard", itemLevel: 1772, assignedRaids: {
-      armoche: { modeKey: "normal" }, kazeros: kazerosCleared, belgardin: belgardinCleared,
+      serca: { modeKey: "normal" }, kazeros: kazerosCleared, belgardin: belgardinCleared,
     } },
     { id: "c3", name: "Priscilladuk", class: "Paladin", itemLevel: 1765, assignedRaids: {
-      armoche: { modeKey: "normal" }, kazeros: { modeKey: "normal" }, belgardin: { modeKey: "normal" },
+      serca: { modeKey: "normal" }, kazeros: { modeKey: "normal" }, belgardin: { modeKey: "normal" },
     } },
   ]);
 }
 
-const ACT_KAZ_BELG_HARD = parseGoldModeValues(["armoche::hard", "kazeros::hard", "belgardin::hard"]).decisions;
+const SERCA_KAZ_BELG_HARD = parseGoldModeValues(["serca::hard", "kazeros::hard", "belgardin::hard"]).decisions;
 
 test("saveBulkRaidModes applies every decision to every named character in one save", async () => {
   const { stats, doc, model } = exampleRoster();
@@ -285,7 +283,7 @@ test("saveBulkRaidModes applies every decision to every named character in one s
     discordId: "owner",
     targetAccountName: "Perfectwings",
     targetCharNames: ["Soulrano", "Nailaduk", "Priscilladuk"],
-    decisions: ACT_KAZ_BELG_HARD,
+    decisions: SERCA_KAZ_BELG_HARD,
   });
 
   assert.equal(stats.saves, 1);
@@ -295,9 +293,9 @@ test("saveBulkRaidModes applies every decision to every named character in one s
     Object.fromEntries(entry.outcomes.map((o) => [o.raidKey, o.outcome])),
   ]));
   assert.deepEqual(outcomes, {
-    Soulrano: { armoche: "immediate", kazeros: "immediate", belgardin: "immediate" },
-    Nailaduk: { armoche: "immediate", kazeros: "deferred", belgardin: "deferred" },
-    Priscilladuk: { armoche: "immediate", kazeros: "immediate", belgardin: "ineligible" },
+    Soulrano: { serca: "immediate", kazeros: "immediate", belgardin: "immediate" },
+    Nailaduk: { serca: "immediate", kazeros: "deferred", belgardin: "deferred" },
+    Priscilladuk: { serca: "immediate", kazeros: "immediate", belgardin: "ineligible" },
   });
   const belgardinNeed = result.results[2].outcomes.find((o) => o.raidKey === "belgardin");
   assert.equal(belgardinNeed.minItemLevel, 1770);
@@ -318,7 +316,7 @@ test("saveBulkRaidModes names a character missing from the fresh document", asyn
     discordId: "owner",
     targetAccountName: "Perfectwings",
     targetCharNames: ["Soulrano", "Ghost"],
-    decisions: ACT_KAZ_BELG_HARD,
+    decisions: SERCA_KAZ_BELG_HARD,
   });
   assert.equal(stats.saves, 1);
   assert.deepEqual(result.results.map((entry) => [entry.name, entry.missing]), [
@@ -335,7 +333,7 @@ test("saveBulkRaidModes saves nothing when every decision is a no-op or ineligib
     discordId: "owner",
     targetAccountName: "Perfectwings",
     targetCharNames: ["Priscilladuk"],
-    decisions: parseGoldModeValues(["belgardin::nightmare", "armoche::normal"]).decisions,
+    decisions: parseGoldModeValues(["belgardin::nightmare", "serca::normal"]).decisions,
   });
   assert.equal(stats.saves, 0);
   assert.equal(result.ok, false);
@@ -346,7 +344,13 @@ test("saveBulkGoldReceive reports changed, pinned and skipped per character", as
   const { stats, doc, model } = makeRosterModel([
     // Auto receives kazeros, serca, belgardin (the three largest unbound totals).
     { id: "c1", name: "AutoMatch", class: "Bard", itemLevel: 1771, assignedRaids: {} },
-    { id: "c2", name: "Lowbie", class: "Paladin", itemLevel: 1745, assignedRaids: {} },
+    {
+      id: "c2",
+      name: "Lowbie",
+      class: "Paladin",
+      itemLevel: 1745,
+      assignedRaids: { horizon: { modeKey: "hard", goldOverride: "include" } },
+    },
   ]);
   const result = await saveBulkGoldReceive({
     User: model,
@@ -361,15 +365,15 @@ test("saveBulkGoldReceive reports changed, pinned and skipped per character", as
   const [match, low] = result.results;
   assert.equal(match.status, "pinned");
   assert.deepEqual(match.kept, ["kazeros", "serca", "belgardin"]);
-  // Lowbie lacks Belgardin, so it keeps only Kazeros + Serca and drops Armoche.
+  // Lowbie lacks Belgardin, so it keeps Kazeros + Serca and drops Horizon.
   assert.equal(low.status, "changed");
   assert.deepEqual(low.added, []);
-  assert.deepEqual(low.removed, ["armoche"]);
+  assert.deepEqual(low.removed, ["horizon"]);
   assert.deepEqual(low.kept, ["kazeros", "serca"]);
   assert.deepEqual(low.skipped, ["belgardin"]);
   assert.deepEqual([match.className, low.className], ["Bard", "Paladin"]);
-  assert.equal(charsOf(doc)[0].assignedRaids.armoche.goldOverride, "exclude");
-  assert.equal(charsOf(doc)[1].assignedRaids.armoche.goldOverride, "exclude");
+  assert.equal(charsOf(doc)[0].assignedRaids.horizon.goldOverride, "exclude");
+  assert.equal(charsOf(doc)[1].assignedRaids.horizon.goldOverride, "exclude");
 });
 
 test("saveBulkGoldReceive does not save when nothing changes", async () => {
@@ -413,21 +417,20 @@ test("bulk writers report the outcomes of the attempt that saves, not the one th
     mode: {
       run: (options) => saveBulkRaidModes({
         ...options,
-        decisions: parseGoldModeValues(["armoche::hard"]).decisions,
+        decisions: parseGoldModeValues(["serca::hard"]).decisions,
       }),
-      beforeRace: { armoche: { modeKey: "normal" } },
-      afterRace: { armoche: { modeKey: "hard" } },
+      beforeRace: { serca: { modeKey: "normal" } },
+      afterRace: { serca: { modeKey: "hard" } },
       outcomeOf: (entry) => entry.outcomes[0].outcome,
       expected: "noop",
     },
     gold: {
-      run: (options) => saveBulkGoldReceive({ ...options, receive: { kind: "set", raidKeys: ["armoche"] } }),
+      run: (options) => saveBulkGoldReceive({ ...options, receive: { kind: "set", raidKeys: ["serca"] } }),
       beforeRace: {},
-      // A lone tick sets Armoche to include and excludes every other eligible raid.
+      // A lone tick sets Serca to include and excludes every other eligible raid.
       afterRace: {
-        armoche: { goldOverride: "include" },
         kazeros: { goldOverride: "exclude" },
-        serca: { goldOverride: "exclude" },
+        serca: { goldOverride: "include" },
       },
       outcomeOf: (entry) => entry.status,
       expected: "unchanged",
@@ -435,8 +438,8 @@ test("bulk writers report the outcomes of the attempt that saves, not the one th
   };
   for (const [label, writer] of Object.entries(writers)) {
     const { docs, model } = versionRaceModel(
-      { id: "c1", name: "Aki", class: "Bard", itemLevel: 1720, assignedRaids: writer.beforeRace },
-      { id: "c1", name: "Aki", class: "Bard", itemLevel: 1720, assignedRaids: writer.afterRace },
+      { id: "c1", name: "Aki", class: "Bard", itemLevel: 1730, assignedRaids: writer.beforeRace },
+      { id: "c1", name: "Aki", class: "Bard", itemLevel: 1730, assignedRaids: writer.afterRace },
     );
     const result = await writer.run({
       User: model,

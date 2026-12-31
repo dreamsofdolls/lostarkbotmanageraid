@@ -7,13 +7,13 @@ const {
   clearCharacterProgress,
 } = require("../bot/services/raid/schedulers/weekly-reset");
 
-function charWith(assignedRaids, itemLevel = 1720) {
+function charWith(assignedRaids, itemLevel = 1730) {
   return { itemLevel, assignedRaids, tasks: [] };
 }
 
 test("weekly reset applies a queued pending mode and clears the field", () => {
   const char = charWith({
-    armoche: {
+    serca: {
       modeKey: "normal",
       pendingModeKey: "hard",
       G1: { difficulty: "Normal", completedDate: 10 },
@@ -23,7 +23,7 @@ test("weekly reset applies a queued pending mode and clears the field", () => {
 
   clearCharacterProgress(char, { preserveSinceMs: null });
 
-  const raid = char.assignedRaids.armoche;
+  const raid = char.assignedRaids.serca;
   assert.equal(raid.modeKey, "hard");
   assert.equal(raid.pendingModeKey, undefined);
   assert.equal(raid.G1.difficulty, "Hard");
@@ -34,24 +34,24 @@ test("weekly reset applies a queued pending mode and clears the field", () => {
 
 test("weekly reset drops a pending mode the character no longer qualifies for", () => {
   const char = charWith({
-    armoche: {
+    serca: {
       modeKey: "normal",
       pendingModeKey: "hard",
       G1: {},
       G2: {},
     },
-  }, 1700);
+  }, 1710);
 
   clearCharacterProgress(char, { preserveSinceMs: null });
 
-  const raid = char.assignedRaids.armoche;
+  const raid = char.assignedRaids.serca;
   assert.equal(raid.modeKey, "normal");
   assert.equal(raid.pendingModeKey, undefined);
 });
 
 test("weekly reset does not relabel a preserved current-week clear into pending mode", () => {
   const char = charWith({
-    armoche: {
+    serca: {
       modeKey: "normal",
       pendingModeKey: "hard",
       G1: { difficulty: "Normal", completedDate: 5000 },
@@ -61,7 +61,7 @@ test("weekly reset does not relabel a preserved current-week clear into pending 
 
   clearCharacterProgress(char, { preserveSinceMs: 1000 });
 
-  const raid = char.assignedRaids.armoche;
+  const raid = char.assignedRaids.serca;
   assert.equal(raid.modeKey, "normal");
   assert.equal(raid.G1.difficulty, "Normal");
   assert.equal(raid.G1.completedDate, 5000);

@@ -152,8 +152,8 @@ function seedUser(docs, accounts, extra = {}) {
 
 const KAZEROS_HARD = RAID_REQUIREMENT_MAP.kazeros_hard;
 const KAZEROS_NORMAL = RAID_REQUIREMENT_MAP.kazeros_normal;
-const ARMOCHE_NORMAL = RAID_REQUIREMENT_MAP.armoche_normal;
-const ARMOCHE_SOLO = RAID_REQUIREMENT_MAP.armoche_solo;
+const SERCA_NORMAL = RAID_REQUIREMENT_MAP.serca_normal;
+const SERCA_SOLO = RAID_REQUIREMENT_MAP.serca_solo;
 
 function makeRaidSetInteraction(values, userId = "user-1", events = []) {
   const replies = [];
@@ -680,7 +680,7 @@ test("applyRaidSetForDiscordId: same-mode write preserves a queued pending mode"
       accountName: "Alpha",
       characters: [
         makeChar("Cyrano", 1730, {
-          armoche: {
+          serca: {
             modeKey: "normal",
             pendingModeKey: "hard",
             G1: { difficulty: "Normal", completedDate: null },
@@ -695,13 +695,13 @@ test("applyRaidSetForDiscordId: same-mode write preserves a queued pending mode"
     discordId: "user-1",
     characterName: "Cyrano",
     rosterName: "Alpha",
-    raidMeta: ARMOCHE_NORMAL,
+    raidMeta: SERCA_NORMAL,
     statusType: "process",
     effectiveGates: ["G1"],
   });
 
   assert.equal(result.updated, true);
-  const raid = docs.get("user-1").accounts[0].characters[0].assignedRaids.armoche;
+  const raid = docs.get("user-1").accounts[0].characters[0].assignedRaids.serca;
   assert.equal(raid.modeKey, "normal");
   assert.equal(raid.pendingModeKey, "hard");
   assert.equal(raid.G1.difficulty, "Normal");
@@ -836,7 +836,7 @@ test("applyRaidSetBatchForDiscordId: every changed character reaches the save of
     discordId: "user-1",
     entries: [
       batchEntry("Cyrano", KAZEROS_HARD),
-      batchEntry("Cyrano", RAID_REQUIREMENT_MAP.armoche_hard),
+      batchEntry("Cyrano", RAID_REQUIREMENT_MAP.serca_hard),
       batchEntry("Lyra", RAID_REQUIREMENT_MAP.serca_hard),
     ],
   });
@@ -845,7 +845,7 @@ test("applyRaidSetBatchForDiscordId: every changed character reaches the save of
   const cyrano = delta.$set["accounts.0.characters.0.assignedRaids"];
   const lyra = delta.$set["accounts.0.characters.1.assignedRaids"];
   assert.ok(Number(cyrano.kazeros.G1.completedDate) > 0);
-  assert.ok(Number(cyrano.armoche.G1.completedDate) > 0);
+  assert.ok(Number(cyrano.serca.G1.completedDate) > 0);
   assert.ok(Number(lyra.serca.G1.completedDate) > 0);
 });
 
@@ -920,7 +920,7 @@ test("applyRaidSetBatchForDiscordId: the save of a stored document carries the w
   const results = await factory.applyRaidSetBatchForDiscordId({
     discordId: "user-1",
     entries: [
-      batchEntry("Cyrano", RAID_REQUIREMENT_MAP.armoche_hard),
+      batchEntry("Cyrano", RAID_REQUIREMENT_MAP.serca_hard),
       batchEntry("Lyra", RAID_REQUIREMENT_MAP.serca_hard),
     ],
   });
@@ -934,7 +934,7 @@ test("applyRaidSetBatchForDiscordId: the save of a stored document carries the w
     assert.deepEqual([task.completions, task.completionDate], [0, null]);
   }
   assert.ok(!characters[0].assignedRaids.kazeros.G1.completedDate, "the stale raid clear is gone");
-  assert.ok(Number(characters[0].assignedRaids.armoche.G1.completedDate) > 0);
+  assert.ok(Number(characters[0].assignedRaids.serca.G1.completedDate) > 0);
   assert.ok(Number(characters[1].assignedRaids.serca.G1.completedDate) > 0);
 
   // Nothing set in memory, by the reset or the raid changes, may be missing
@@ -1044,7 +1044,7 @@ test("applyRaidSetForDiscordId: Solo companion requires auto-sync on the fresh u
   const result = await factory.applyRaidSetForDiscordId({
     discordId: "user-1",
     characterName: "Cyrano",
-    raidMeta: ARMOCHE_SOLO,
+    raidMeta: SERCA_SOLO,
     statusType: "process",
     effectiveGates: ["G1"],
     requiredCompanionScope: "solo",
@@ -1066,7 +1066,7 @@ test("applyRaidSetForDiscordId: Solo companion cannot write a non-Solo raid mode
   const result = await factory.applyRaidSetForDiscordId({
     discordId: "user-1",
     characterName: "Cyrano",
-    raidMeta: ARMOCHE_NORMAL,
+    raidMeta: SERCA_NORMAL,
     statusType: "process",
     effectiveGates: ["G1"],
     requiredCompanionScope: "solo",
@@ -1083,7 +1083,7 @@ test("applyRaidSetForDiscordId: Solo companion preserves positive progress in an
     [{
       accountName: "Roster",
       characters: [makeChar("Cyrano", 1730, {
-        armoche: {
+        serca: {
           modeKey: "normal",
           G1: { difficulty: "Normal", completedDate: Date.now() },
           G2: { difficulty: "Normal", completedDate: null },
@@ -1096,7 +1096,7 @@ test("applyRaidSetForDiscordId: Solo companion preserves positive progress in an
   const result = await factory.applyRaidSetForDiscordId({
     discordId: "user-1",
     characterName: "Cyrano",
-    raidMeta: ARMOCHE_SOLO,
+    raidMeta: SERCA_SOLO,
     statusType: "process",
     effectiveGates: ["G1", "G2"],
     requiredCompanionScope: "solo",
@@ -1104,7 +1104,7 @@ test("applyRaidSetForDiscordId: Solo companion preserves positive progress in an
 
   assert.equal(result.progressConflict, true);
   assert.equal(result.updated, false);
-  const raid = docs.get("user-1").accounts[0].characters[0].assignedRaids.armoche;
+  const raid = docs.get("user-1").accounts[0].characters[0].assignedRaids.serca;
   assert.equal(raid.modeKey, "normal");
   assert.ok(Number(raid.G1.completedDate) > 0);
 });
@@ -1117,7 +1117,7 @@ test("applyRaidSetForDiscordId: Solo companion ignores stale progress even when 
     [{
       accountName: "Roster",
       characters: [makeChar("Cyrano", 1730, {
-        armoche: {
+        serca: {
           modeKey: "normal",
           G1: { difficulty: "Normal", completedDate: currentWeekStartMs - 1 },
           G2: { difficulty: "Normal", completedDate: null },
@@ -1130,7 +1130,7 @@ test("applyRaidSetForDiscordId: Solo companion ignores stale progress even when 
   const result = await factory.applyRaidSetForDiscordId({
     discordId: "user-1",
     characterName: "Cyrano",
-    raidMeta: ARMOCHE_SOLO,
+    raidMeta: SERCA_SOLO,
     statusType: "process",
     effectiveGates: ["G1", "G2"],
     requiredCompanionScope: "solo",
@@ -1139,7 +1139,7 @@ test("applyRaidSetForDiscordId: Solo companion ignores stale progress even when 
 
   assert.equal(result.progressConflict, false);
   assert.equal(result.updated, true);
-  const raid = docs.get("user-1").accounts[0].characters[0].assignedRaids.armoche;
+  const raid = docs.get("user-1").accounts[0].characters[0].assignedRaids.serca;
   assert.equal(raid.modeKey, "solo");
   assert.ok(Number(raid.G1.completedDate) >= currentWeekStartMs);
   assert.ok(Number(raid.G2.completedDate) >= currentWeekStartMs);
@@ -1153,7 +1153,7 @@ test("applyRaidSetForDiscordId: same-mode stale gates do not short-circuit a cur
     [{
       accountName: "Roster",
       characters: [makeChar("Cyrano", 1730, {
-        armoche: {
+        serca: {
           modeKey: "solo",
           G1: { difficulty: "Solo", completedDate: currentWeekStartMs - 2 },
           G2: { difficulty: "Solo", completedDate: currentWeekStartMs - 1 },
@@ -1166,7 +1166,7 @@ test("applyRaidSetForDiscordId: same-mode stale gates do not short-circuit a cur
   const result = await factory.applyRaidSetForDiscordId({
     discordId: "user-1",
     characterName: "Cyrano",
-    raidMeta: ARMOCHE_SOLO,
+    raidMeta: SERCA_SOLO,
     statusType: "process",
     effectiveGates: ["G1", "G2"],
     requiredCompanionScope: "solo",
@@ -1175,7 +1175,7 @@ test("applyRaidSetForDiscordId: same-mode stale gates do not short-circuit a cur
 
   assert.equal(result.alreadyComplete, false);
   assert.equal(result.updated, true);
-  const raid = docs.get("user-1").accounts[0].characters[0].assignedRaids.armoche;
+  const raid = docs.get("user-1").accounts[0].characters[0].assignedRaids.serca;
   assert.ok(Number(raid.G1.completedDate) >= currentWeekStartMs);
   assert.ok(Number(raid.G2.completedDate) >= currentWeekStartMs);
 });
@@ -1327,25 +1327,23 @@ test("applyRaidSetForDiscordId: complete cumulative: process G2 marks G1 too via
 // ---------------------------------------------------------------------------
 
 test("normalizeAssignedRaid: auto-upgrades stale Normal stamp to Hard when iLvl now qualifies", () => {
-  // Bug surfaced by Traine: char crossed the 1720 Act 4 Hard threshold
-  // but Act 4 still rendered as Normal. Cause: a previous /raid-add-roster
-  // (or /raid-edit-roster Confirm) at sub-threshold iLvl stamped
-  // assignedRaids.armoche.G1.difficulty="Normal", and bible refresh's
-  // iLvl bump never recomputed assignedRaids. normalizeAssignedRaid
-  // had been preferring the stored G1.difficulty over the
-  // best-eligible fallback for the no-completion case, which made the
-  // upgrade impossible without manual /raid-set intervention. Pin the
-  // fix: with no completion stamped and stored mode below the best
-  // eligible mode, the canonical difficulty should auto-bump up to
-  // match the current iLvl tier.
+  // Bug surfaced by Traine: char crossed a Hard threshold while a previous
+  // /raid-add-roster (or /raid-edit-roster Confirm) at sub-threshold iLvl
+  // stamped G1.difficulty="Normal", and bible refresh's iLvl bump never
+  // recomputed assignedRaids. normalizeAssignedRaid had been preferring the
+  // stored G1.difficulty over the best-eligible fallback for the no-completion
+  // case, which made the upgrade impossible without manual /raid-set
+  // intervention. Pin the fix: with no completion stamped and stored mode
+  // below the best eligible mode, the canonical difficulty should auto-bump
+  // up to match the current iLvl tier.
   const stale = {
     G1: { difficulty: "Normal", completedDate: undefined },
     G2: { difficulty: "Normal", completedDate: undefined },
   };
-  // armoche Hard threshold = 1720 in RAID_REQUIREMENT_MAP. Pass "Hard"
+  // serca Hard threshold = 1730 in RAID_REQUIREMENT_MAP. Pass "Hard"
   // as the fallback (== best-eligible at this iLvl) and confirm both
   // gates flip to Hard.
-  const result = normalizeAssignedRaid(stale, "Hard", "armoche");
+  const result = normalizeAssignedRaid(stale, "Hard", "serca");
   assert.equal(result.G1.difficulty, "Hard");
   assert.equal(result.G2.difficulty, "Hard");
 });
@@ -1356,7 +1354,7 @@ test("normalizeAssignedRaid: raid-level modeKey preserves lower-mode preference 
     G1: { difficulty: "Normal", completedDate: null },
     G2: { difficulty: "Normal", completedDate: null },
   };
-  const result = normalizeAssignedRaid(preferredNormal, "Hard", "armoche");
+  const result = normalizeAssignedRaid(preferredNormal, "Hard", "serca");
   assert.equal(result.modeKey, "normal");
   assert.equal(result.G1.difficulty, "Normal");
   assert.equal(result.G2.difficulty, "Normal");
@@ -1369,7 +1367,7 @@ test("normalizeAssignedRaid: normalizes legacy goldDisabled to goldOverride excl
     G1: { difficulty: "Hard", completedDate: null },
     G2: { difficulty: "Hard", completedDate: null },
   };
-  const result = normalizeAssignedRaid(source, "Hard", "armoche");
+  const result = normalizeAssignedRaid(source, "Hard", "serca");
   assert.equal(result.goldOverride, "exclude");
   assert.equal(result.modeKey, "hard");
 });
@@ -1381,7 +1379,7 @@ test("normalizeAssignedRaid: preserves raid-level goldOverride include", () => {
     G1: { difficulty: "Hard", completedDate: null },
     G2: { difficulty: "Hard", completedDate: null },
   };
-  const result = normalizeAssignedRaid(source, "Hard", "armoche");
+  const result = normalizeAssignedRaid(source, "Hard", "serca");
   assert.equal(result.goldOverride, "include");
   assert.equal(result.modeKey, "hard");
 });
@@ -1389,7 +1387,7 @@ test("normalizeAssignedRaid: preserves raid-level goldOverride include", () => {
 test("clearCharacterProgress: preserves goldOverride across weekly reset and cleans legacy flags", () => {
   const character = {
     assignedRaids: {
-      armoche: {
+      serca: {
         goldOverride: "exclude",
         goldDisabled: true,
         goldForced: true,
@@ -1406,11 +1404,11 @@ test("clearCharacterProgress: preserves goldOverride across weekly reset and cle
   };
 
   clearCharacterProgress(character);
-  assert.equal(character.assignedRaids.armoche.goldOverride, "exclude");
-  assert.equal(character.assignedRaids.armoche.goldDisabled, undefined);
-  assert.equal(character.assignedRaids.armoche.goldForced, undefined);
-  assert.equal(character.assignedRaids.armoche.G1.completedDate, null);
-  assert.equal(character.assignedRaids.armoche.G2.completedDate, null);
+  assert.equal(character.assignedRaids.serca.goldOverride, "exclude");
+  assert.equal(character.assignedRaids.serca.goldDisabled, undefined);
+  assert.equal(character.assignedRaids.serca.goldForced, undefined);
+  assert.equal(character.assignedRaids.serca.G1.completedDate, null);
+  assert.equal(character.assignedRaids.serca.G2.completedDate, null);
   assert.equal(character.assignedRaids.horizon.goldOverride, "include");
   assert.equal(character.assignedRaids.horizon.G1.completedDate, null);
   assert.equal(character.assignedRaids.horizon.G2.completedDate, null);
@@ -1431,7 +1429,7 @@ for (const pendingModeKey of [undefined, "hard"]) {
           class: "Bard",
           itemLevel: 1730,
           assignedRaids: {
-            armoche: {
+            serca: {
               modeKey: "normal",
               ...(pendingModeKey ? { pendingModeKey } : {}),
               goldOverride: "exclude",
@@ -1447,7 +1445,7 @@ for (const pendingModeKey of [undefined, "hard"]) {
 
     clearCharacterProgress(doc.accounts[0].characters[0]);
 
-    const raid = doc.toObject().accounts[0].characters[0].assignedRaids.armoche;
+    const raid = doc.toObject().accounts[0].characters[0].assignedRaids.serca;
     assert.equal(raid.goldOverride, "exclude");
     assert.equal(raid.goldDisabled, undefined);
     assert.equal(raid.goldForced, undefined);
@@ -1468,7 +1466,7 @@ test("clearCharacterProgress keeps goldOverride in the save delta while dropping
         class: "Bard",
         itemLevel: 1730,
         assignedRaids: {
-          armoche: {
+          serca: {
             modeKey: "normal",
             goldOverride: "exclude",
             goldDisabled: true,
@@ -1484,7 +1482,7 @@ test("clearCharacterProgress keeps goldOverride in the save delta while dropping
 
   const sets = doc.$getChanges().$set || {};
   const raidPath = "accounts.0.characters.0.assignedRaids";
-  const written = sets[raidPath]?.armoche ?? sets[`${raidPath}.armoche`];
+  const written = sets[raidPath]?.serca ?? sets[`${raidPath}.serca`];
   assert.ok(written, "the save rewrites the raid so gate resets and legacy cleanup reach MongoDB");
   assert.equal(written.goldOverride, "exclude");
   assert.equal(written.goldDisabled, undefined);
@@ -1493,7 +1491,7 @@ test("clearCharacterProgress keeps goldOverride in the save delta while dropping
 
 test("normalizeAssignedRaid: preserves over-tier stamped difficulty (no auto-downgrade)", () => {
   // Inverse of the auto-upgrade case: an over-tier stored difficulty
-  // (e.g. Hard manually stamped via /raid-set on a 1700 char that
+  // (e.g. Hard manually stamped via /raid-set on a 1710 char that
   // wouldn't actually clear it in-game) may be a deliberate user
   // choice. Auto-downgrading it on every read would silently overwrite
   // intent. Only auto-promote, never auto-demote.
@@ -1501,7 +1499,7 @@ test("normalizeAssignedRaid: preserves over-tier stamped difficulty (no auto-dow
     G1: { difficulty: "Hard", completedDate: undefined },
     G2: { difficulty: "Hard", completedDate: undefined },
   };
-  const result = normalizeAssignedRaid(stale, "Normal", "armoche");
+  const result = normalizeAssignedRaid(stale, "Normal", "serca");
   assert.equal(result.G1.difficulty, "Hard");
   assert.equal(result.G2.difficulty, "Hard");
 });
@@ -1517,7 +1515,7 @@ test("normalizeAssignedRaid: in-progress completion locks mode against auto-upgr
     G1: { difficulty: "Normal", completedDate: 1700000000000 }, // done
     G2: { difficulty: "Normal", completedDate: undefined },
   };
-  const result = normalizeAssignedRaid(partiallyCleared, "Hard", "armoche");
+  const result = normalizeAssignedRaid(partiallyCleared, "Hard", "serca");
   assert.equal(result.G1.difficulty, "Normal", "completed Normal mode wins over Hard fallback");
   assert.equal(result.G2.difficulty, "Normal", "G2 inherits the canonical mode for coherence");
   assert.ok(Number(result.G1.completedDate) > 0, "G1 completion preserved");
@@ -1861,7 +1859,7 @@ test("normalizeAssignedRaid: empty stored difficulty falls back to best-eligible
   // Fresh char path: assignedRaid is `{}` (or missing G1/G2 difficulty
   // strings). With nothing to preserve, the best-eligible fallback is
   // the natural choice.
-  const result = normalizeAssignedRaid({}, "Hard", "armoche");
+  const result = normalizeAssignedRaid({}, "Hard", "serca");
   assert.equal(result.G1.difficulty, "Hard");
   assert.equal(result.G2.difficulty, "Hard");
 });

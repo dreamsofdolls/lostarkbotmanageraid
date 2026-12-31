@@ -21,14 +21,14 @@ function makeAccounts(character) {
 test("preview bucketing filters stale rows before choosing the highest gate", () => {
   const buckets = bucketizeCurrentWeekDeltas([
     {
-      boss: "Armoche, Sentinel of the Abyss",
+      boss: "Corvus Tul Rak",
       difficulty: "Normal",
       cleared: true,
       charName: "Aki",
       lastClearMs: 100,
     },
     {
-      boss: "Brelshaza, Ember in the Ashes",
+      boss: "Witch of Agony, Serca",
       difficulty: "Normal",
       cleared: true,
       charName: "Aki",
@@ -43,7 +43,7 @@ test("preview bucketing filters stale rows before choosing the highest gate", ()
 
 test("preview projection uses apply preflight for item level and stored Solo preference", () => {
   const buckets = bucketizeLocalSyncDeltas([{
-    boss: "Brelshaza, Ember in the Ashes",
+    boss: "Witch of Agony, Serca",
     difficulty: "Normal",
     cleared: true,
     charName: "Aki",
@@ -52,7 +52,7 @@ test("preview projection uses apply preflight for item level and stored Solo pre
   const tooLow = projectSummary(makeAccounts({
     name: "Aki",
     class: "Artist",
-    itemLevel: 1699,
+    itemLevel: 1709,
     assignedRaids: {},
   }), buckets, { currentWeekStartMs: 200 });
   assert.deepEqual(tooLow.changes, { chars: 0, raids: 0, gates: 0 });
@@ -62,10 +62,10 @@ test("preview projection uses apply preflight for item level and stored Solo pre
     name: "Aki",
     class: "Artist",
     itemLevel: 1750,
-    assignedRaids: { armoche: { modeKey: "solo" } },
+    assignedRaids: { serca: { modeKey: "solo" } },
   }), buckets, { currentWeekStartMs: 200 });
   assert.deepEqual(storedSolo.changeDetails[0].raids, [
-    { raidKey: "armoche", modeKey: "solo", gates: ["G1"] },
+    { raidKey: "serca", modeKey: "solo", gates: ["G1"] },
   ]);
 });
 
@@ -84,7 +84,7 @@ test("preview summary reads assigned raid difficulty from gate entries", () => {
   }), []);
 
   assert.deepEqual(summary.completion, {
-    totalRaids: 5,
+    totalRaids: 4,
     cleared: 0,
     projected: 0,
     percent: 0,
@@ -97,7 +97,6 @@ test("preview summary reads assigned raid difficulty from gate entries", () => {
       className: "Artist",
       itemLevel: 1750,
       raids: [
-        { raidKey: "armoche", modeKey: "hard", status: "pending", incoming: false },
         { raidKey: "kazeros", modeKey: "hard", status: "partial", incoming: false },
         { raidKey: "serca", modeKey: "nightmare", status: "pending", incoming: false },
         { raidKey: "horizon", modeKey: "nightmare", status: "pending", incoming: false },
@@ -136,7 +135,7 @@ test("preview summary calculates pending gates in the post-sync mode", () => {
   // there - still NOT a completed raid. So both percent and projected
   // percent stay at 0%.
   assert.deepEqual(summary.completion, {
-    totalRaids: 5,
+    totalRaids: 4,
     cleared: 0,
     projected: 0,
     percent: 0,
@@ -157,7 +156,6 @@ test("preview summary calculates pending gates in the post-sync mode", () => {
       className: "Artist",
       itemLevel: 1750,
       raids: [
-        { raidKey: "armoche", modeKey: "hard", status: "pending", incoming: false },
         { raidKey: "kazeros", modeKey: "hard", status: "pending", incoming: false },
         { raidKey: "serca", modeKey: "nightmare", status: "partial", incoming: true },
         { raidKey: "horizon", modeKey: "nightmare", status: "pending", incoming: false },
@@ -233,11 +231,11 @@ test("preview summary expands cumulative gates when only later gate is logged (L
   // Pre-sync: nothing cleared. Post-sync: kazeros fully cleared via the
   // G2-implies-G1 cumulative rule.
   assert.deepEqual(summary.completion, {
-    totalRaids: 5,
+    totalRaids: 4,
     cleared: 0,
     projected: 1,
     percent: 0,
-    projectedPercent: 20,
+    projectedPercent: 25,
   });
   // Gold credits BOTH gates (Kazeros Hard: G1=16000 + G2=32000) even
   // though only G2 was in the file. This preserves G1 gold for users who
@@ -252,7 +250,6 @@ test("preview summary expands cumulative gates when only later gate is logged (L
       className: "Artist",
       itemLevel: 1750,
       raids: [
-        { raidKey: "armoche", modeKey: "hard", status: "pending", incoming: false },
         { raidKey: "kazeros", modeKey: "hard", status: "done", incoming: true },
         { raidKey: "serca", modeKey: "nightmare", status: "pending", incoming: false },
         { raidKey: "horizon", modeKey: "nightmare", status: "pending", incoming: false },
@@ -363,7 +360,7 @@ test("preview summary marks fully-cleared raid as done", () => {
     itemLevel: 1750,
     isGoldEarner: true,
     assignedRaids: {
-      armoche: {
+      kazeros: {
         G1: { difficulty: "Hard", completedDate: 111 },
         G2: { difficulty: "Hard", completedDate: 222 },
       },
@@ -371,11 +368,11 @@ test("preview summary marks fully-cleared raid as done", () => {
   }), []);
 
   assert.deepEqual(summary.completion, {
-    totalRaids: 5,
+    totalRaids: 4,
     cleared: 1,
     projected: 1,
-    percent: 20,
-    projectedPercent: 20,
+    percent: 25,
+    projectedPercent: 25,
   });
   // The character still has other eligible raids pending, so it remains
   // in charsAfterSync with the completed raid shown as done.
@@ -386,8 +383,7 @@ test("preview summary marks fully-cleared raid as done", () => {
       className: "Artist",
       itemLevel: 1750,
       raids: [
-        { raidKey: "armoche", modeKey: "hard", status: "done", incoming: false },
-        { raidKey: "kazeros", modeKey: "hard", status: "pending", incoming: false },
+        { raidKey: "kazeros", modeKey: "hard", status: "done", incoming: false },
         { raidKey: "serca", modeKey: "nightmare", status: "pending", incoming: false },
         { raidKey: "horizon", modeKey: "nightmare", status: "pending", incoming: false },
         { raidKey: "belgardin", modeKey: "normal", status: "pending", incoming: false },
@@ -413,10 +409,6 @@ test("preview summary keeps fully done sync chars visible beside gold", () => {
     itemLevel: 1735,
     isGoldEarner: true,
     assignedRaids: {
-      armoche: {
-        G1: { difficulty: "Hard", completedDate: 111 },
-        G2: { difficulty: "Hard", completedDate: 222 },
-      },
       kazeros: {
         G1: { difficulty: "Hard", completedDate: 333 },
         G2: { difficulty: "Hard", completedDate: 444 },
@@ -431,11 +423,11 @@ test("preview summary keeps fully done sync chars visible beside gold", () => {
   }), buckets);
 
   assert.deepEqual(summary.completion, {
-    totalRaids: 4,
-    cleared: 2,
-    projected: 3,
-    percent: 50,
-    projectedPercent: 75,
+    totalRaids: 3,
+    cleared: 1,
+    projected: 2,
+    percent: 33,
+    projectedPercent: 67,
   });
   assert.equal(summary.goldDelta.total, 44000);
   assert.equal(summary.goldDelta.boundTotal, 0); // all-Hard clears = unbound
@@ -446,7 +438,6 @@ test("preview summary keeps fully done sync chars visible beside gold", () => {
       className: "Artist",
       itemLevel: 1735,
       raids: [
-        { raidKey: "armoche", modeKey: "hard", status: "done", incoming: false },
         { raidKey: "kazeros", modeKey: "hard", status: "done", incoming: false },
         { raidKey: "serca", modeKey: "hard", status: "done", incoming: true },
         { raidKey: "horizon", modeKey: "hard", status: "pending", incoming: false },
@@ -476,7 +467,7 @@ test("preview summary includes eligible chars with no assigned raid state", () =
 
   // No Horizon: below 1750 the default skips Level 1 and 2.
   assert.deepEqual(summary.completion, {
-    totalRaids: 3,
+    totalRaids: 2,
     cleared: 0,
     projected: 0,
     percent: 0,
@@ -489,7 +480,6 @@ test("preview summary includes eligible chars with no assigned raid state", () =
       className: "Artist",
       itemLevel: 1710,
       raids: [
-        { raidKey: "armoche", modeKey: "normal", status: "pending", incoming: false },
         { raidKey: "kazeros", modeKey: "normal", status: "pending", incoming: false },
         { raidKey: "serca", modeKey: "normal", status: "pending", incoming: false },
       ],
@@ -500,7 +490,7 @@ test("preview summary includes eligible chars with no assigned raid state", () =
 test("preview summary Solo scope contains only Solo-capable raid states", () => {
   const buckets = bucketizeLocalSyncDeltas([
     {
-      boss: "Armoche, Sentinel of the Abyss",
+      boss: "Corvus Tul Rak",
       difficulty: "Solo",
       cleared: true,
       charName: "Aki",
@@ -521,7 +511,7 @@ test("preview summary Solo scope contains only Solo-capable raid states", () => 
     itemLevel: 1750,
     isGoldEarner: true,
     assignedRaids: {
-      armoche: {
+      serca: {
         modeKey: "normal",
         G1: { difficulty: "Normal", completedDate: 1500 },
         G2: { difficulty: "Normal", completedDate: 1600 },
@@ -529,7 +519,7 @@ test("preview summary Solo scope contains only Solo-capable raid states", () => 
     },
   }), buckets, { scope: "solo", currentWeekStartMs: 1000 });
 
-  assert.equal(summary.completion.totalRaids, 4);
+  assert.equal(summary.completion.totalRaids, 3);
   assert.equal(summary.completion.cleared, 0, "stored Normal completion is not Solo progress");
   assert.equal(
     summary.completion.projected,
@@ -539,7 +529,7 @@ test("preview summary Solo scope contains only Solo-capable raid states", () => 
   assert.equal(summary.charsAfterSync.length, 1);
   assert.deepEqual(
     summary.charsAfterSync[0].raids.map((raid) => raid.raidKey),
-    ["armoche", "kazeros", "serca", "belgardin"]
+    ["kazeros", "serca", "belgardin"]
   );
   assert.ok(summary.charsAfterSync[0].raids.every((raid) => raid.modeKey === "solo"));
   assert.ok(summary.charsAfterSync[0].raids.every((raid) => raid.incoming === false));
@@ -548,7 +538,7 @@ test("preview summary Solo scope contains only Solo-capable raid states", () => 
 
 test("preview summary allows Solo after progress from a previous raid week", () => {
   const buckets = bucketizeLocalSyncDeltas([{
-    boss: "Armoche, Sentinel of the Abyss",
+    boss: "Corvus Tul Rak",
     difficulty: "Solo",
     cleared: true,
     charName: "Aki",
@@ -561,7 +551,7 @@ test("preview summary allows Solo after progress from a previous raid week", () 
     itemLevel: 1750,
     isGoldEarner: true,
     assignedRaids: {
-      armoche: {
+      serca: {
         modeKey: "normal",
         G1: { difficulty: "Normal", completedDate: 500 },
         G2: { difficulty: "Normal", completedDate: null },
@@ -571,7 +561,7 @@ test("preview summary allows Solo after progress from a previous raid week", () 
 
   assert.equal(summary.completion.projected, 1);
   assert.equal(
-    summary.charsAfterSync[0].raids.find((raid) => raid.raidKey === "armoche").incoming,
+    summary.charsAfterSync[0].raids.find((raid) => raid.raidKey === "serca").incoming,
     true
   );
 });
@@ -604,8 +594,8 @@ test("preview summary projects gold for at most 6 earners per roster", () => {
 
 test("preview summary keeps G2 Normal completion when newest-first deltas include an older G1 Hard clear", () => {
   const buckets = bucketizeLocalSyncDeltas([
-    { boss: "Armoche, Sentinel of the Abyss", difficulty: "Normal", cleared: true, charName: "Aki", lastClearMs: 2000 },
-    { boss: "Brelshaza, Ember in the Ashes", difficulty: "Hard", cleared: true, charName: "Aki", lastClearMs: 1000 },
+    { boss: "Corvus Tul Rak", difficulty: "Normal", cleared: true, charName: "Aki", lastClearMs: 2000 },
+    { boss: "Witch of Agony, Serca", difficulty: "Hard", cleared: true, charName: "Aki", lastClearMs: 1000 },
   ]);
 
   const summary = projectSummary(makeAccounts({
@@ -616,7 +606,7 @@ test("preview summary keeps G2 Normal completion when newest-first deltas includ
     assignedRaids: {},
   }), buckets, { currentWeekStartMs: 500 });
 
-  const armoche = summary.charsAfterSync[0].raids.find((raid) => raid.raidKey === "armoche");
-  assert.equal(armoche.modeKey, "normal");
-  assert.equal(armoche.status, "done");
+  const serca = summary.charsAfterSync[0].raids.find((raid) => raid.raidKey === "serca");
+  assert.equal(serca.modeKey, "normal");
+  assert.equal(serca.status, "done");
 });

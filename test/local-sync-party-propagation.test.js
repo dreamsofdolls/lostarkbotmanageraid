@@ -9,7 +9,7 @@ function makeCharacter(name, progress = null) {
     name,
     class: "Bard",
     itemLevel: 1750,
-    assignedRaids: progress ? { armoche: progress } : {},
+    assignedRaids: progress ? { serca: progress } : {},
   };
 }
 
@@ -25,7 +25,7 @@ function makeUser(discordId, characters, flags = {}) {
 
 function makePartyDelta(charName) {
   return {
-    boss: "Armoche, Sentinel of the Abyss",
+    boss: "Corvus Tul Rak",
     difficulty: "Hard",
     cleared: true,
     charName,
