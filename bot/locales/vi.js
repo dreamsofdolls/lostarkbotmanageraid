@@ -2531,19 +2531,19 @@ module.exports = {
     },
     "maintenance-countdown": {
       "T-15m": [
-        "15 phút cuối rồi đó các cậu~ Còn dở việc gì thì cố nốt đi nha, sắp tới giờ bảo trì rồi. Artist đếm ngược cùng các cậu đây, biển báo này 10 phút nữa cuỗm đi.",
-        "Một khắc đồng hồ nữa thôi là server tắt nhé~ Ai đang trong raid thì cố clear cho xong, không thì thoát game cho lành. Artist đếm ngược, biển báo 10 phút sau Artist cuỗm theo.",
-        "Còn 15 phút nữa thôi các cậu~ Sắp tới giờ rồi đó, gói gọn lại đi nhé. Artist đứng đếm ngược cùng các cậu, biển báo này Artist gói lại sau 10 phút.",
+        "15 phút cuối rồi đó các cậu~ Còn dở việc gì thì cố nốt đi nha, sắp tới giờ bảo trì rồi. Artist đếm ngược cùng các cậu đây, có biển báo mới là Artist cuỗm cái này đi.",
+        "Một khắc đồng hồ nữa thôi là server tắt nhé~ Ai đang trong raid thì cố clear cho xong, không thì thoát game cho lành. Artist đếm ngược, có biển báo mới là Artist cuỗm cái này theo.",
+        "Còn 15 phút nữa thôi các cậu~ Sắp tới giờ rồi đó, gói gọn lại đi nhé. Artist đứng đếm ngược cùng các cậu, có biển báo mới là Artist gói cái này lại.",
       ],
       "T-10m": [
-        "10 phút nữa thôi các cậu ơi~ Đang dở gì thì xong nốt nhanh đi nha, đừng để sát giờ. Artist đếm tiếp, biển báo 10 phút nữa cuỗm theo.",
-        "Còn 10 phút thôi đó~ Ai đang ở thành phố thì giờ cũng đừng vào raid mới làm gì, tốn tiền vào ra. Artist nhắc nhẹ, biển báo cuỗm sau 10 phút.",
-        "Đếm ngược 10 phút cuối nha các cậu. Sắp tới giờ Artist với server cùng nghỉ rồi đó. Biển báo này Artist mang theo sau 10 phút.",
+        "10 phút nữa thôi các cậu ơi~ Đang dở gì thì xong nốt nhanh đi nha, đừng để sát giờ. Artist đếm tiếp, có biển báo mới là cuỗm cái này theo.",
+        "Còn 10 phút thôi đó~ Ai đang ở thành phố thì giờ cũng đừng vào raid mới làm gì, tốn tiền vào ra. Artist nhắc nhẹ, có biển báo mới là cuỗm cái này.",
+        "Đếm ngược 10 phút cuối nha các cậu. Sắp tới giờ Artist với server cùng nghỉ rồi đó. Có biển báo mới là Artist mang cái này theo.",
       ],
       "T-5m": [
-        "5 phút cuối rồi nhé các cậu~ Đăng xuất gọn ghẽ thôi, đừng cố raid kẻo tự nhiên mất tiến độ giữa chừng. Artist đếm tiếp, biển báo 10 phút nữa cuỗm đi.",
-        "Còn 5 phút thôi đó~ Ai đang trong raid thì cứ thoát ra cho lành, vào dở mất công. Artist gần ngủ trưa rồi đây, biển báo cuỗm sau 10 phút.",
-        "Đếm ngược 5 phút cuối các cậu ơi! Server sắp tắt rồi nha, ai online thì chuẩn bị thoát game cho gọn. Biển báo này 10 phút nữa Artist mang đi.",
+        "5 phút cuối rồi nhé các cậu~ Đăng xuất gọn ghẽ thôi, đừng cố raid kẻo tự nhiên mất tiến độ giữa chừng. Artist đếm tiếp, có biển báo mới là cuỗm cái này đi.",
+        "Còn 5 phút thôi đó~ Ai đang trong raid thì cứ thoát ra cho lành, vào dở mất công. Artist gần ngủ trưa rồi đây, có biển báo mới là cuỗm cái này.",
+        "Đếm ngược 5 phút cuối các cậu ơi! Server sắp tắt rồi nha, ai online thì chuẩn bị thoát game cho gọn. Có biển báo mới là Artist mang cái này đi.",
       ],
       "T-1m": [
         "1 phút cuối rồi nha các cậu! Thoát game thôi cho lành, đang dở gì cũng đành dừng đây, server tắt là mất hết đấy. Hẹn gặp lại sau bảo trì nha~",

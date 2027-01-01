@@ -101,6 +101,7 @@ function createRaidSchedulerService({
     getAnnouncementsConfig,
     getGuildLanguage,
     postChannelAnnouncement,
+    deleteReplacedMessages: pendingMessageDeleteService.deleteReplacedMessages,
   });
 
   const autoManageDailyService = createAutoManageDailySchedulerService({

@@ -41,6 +41,7 @@ test("maintenance scheduler claims the matching group and posts to override chan
     },
   };
   const service = createMaintenanceSchedulerService({
+    deleteReplacedMessages: async () => {},
     GuildConfig,
     getAnnouncementsConfig: (doc) => doc.announcements,
     getGuildLanguage: async () => "vi",
@@ -71,6 +72,7 @@ test("the maintenance tick asks Mongo only for guilds where the group is on and 
   const now = new Date(Date.UTC(2026, 3, 22, 4, 0, 0, 0)); // Wed 11:00 VN = T-3h, early group
   let query = null;
   const service = createMaintenanceSchedulerService({
+    deleteReplacedMessages: async () => {},
     GuildConfig: { find: (filter) => { query = filter; return { lean: async () => [] }; } },
     getAnnouncementsConfig: (doc) => doc.announcements,
     getGuildLanguage: async () => "vi",
@@ -108,6 +110,7 @@ test("maintenance scheduler claims and posts a countdown slot under the countdow
     },
   };
   const service = createMaintenanceSchedulerService({
+    deleteReplacedMessages: async () => {},
     GuildConfig: {
       find: () => ({ lean: async () => [cfg] }),
       findOneAndUpdate: async (filter, update) => {
@@ -154,6 +157,7 @@ test("maintenance scheduler retries once then releases a failed announcement cla
     },
   };
   const service = createMaintenanceSchedulerService({
+    deleteReplacedMessages: async () => {},
     GuildConfig,
     getAnnouncementsConfig: (doc) => doc.announcements,
     getGuildLanguage: async () => "vi",
@@ -194,6 +198,7 @@ async function runMaintenanceTickFor(lang, now) {
     },
   };
   const service = createMaintenanceSchedulerService({
+    deleteReplacedMessages: async () => {},
     GuildConfig: {
       find: () => ({ lean: async () => [cfg] }),
       findOneAndUpdate: async (filter, update) => {

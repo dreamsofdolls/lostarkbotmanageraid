@@ -2501,19 +2501,19 @@ module.exports = {
     },
     "maintenance-countdown": {
       "T-15m": [
-        "15 minutes left. Wrap up whatever you're doing; maintenance is soon. Counting down with you. Reminder self-deletes in 10 minutes.",
-        "Quarter hour to server shutdown. If you're in a raid, finish it; otherwise log out. Counting down; reminder self-deletes in 10 minutes.",
-        "15 minutes to go. Wind it down. Counting down with you; reminder self-deletes in 10 minutes.",
+        "15 minutes left. Wrap up whatever you're doing; maintenance is soon. Counting down with you. This reminder goes when the next one comes.",
+        "Quarter hour to server shutdown. If you're in a raid, finish it; otherwise log out. Counting down; this reminder goes when the next one comes.",
+        "15 minutes to go. Wind it down. Counting down with you; this reminder goes when the next one comes.",
       ],
       "T-10m": [
-        "10 minutes left. Finish what you're doing, don't push to the wire. Counting down; reminder self-deletes in 10 minutes.",
-        "10 minutes only. If you're in town, don't start a new raid; it'll waste your entry. Quiet reminder, self-deletes in 10 minutes.",
-        "Final 10-minute countdown. Server and Artist about to rest. Reminder self-deletes in 10 minutes.",
+        "10 minutes left. Finish what you're doing, don't push to the wire. Counting down; this reminder goes when the next one comes.",
+        "10 minutes only. If you're in town, don't start a new raid; it'll waste your entry. Quiet reminder, gone when the next one comes.",
+        "Final 10-minute countdown. Server and Artist about to rest. This reminder goes when the next one comes.",
       ],
       "T-5m": [
-        "Final 5 minutes. Log out cleanly; don't try to squeeze in a raid and lose progress mid-fight. Reminder self-deletes in 10 minutes.",
-        "5 minutes only. If you're in a raid, exit cleanly; half-finished is wasted effort. Reminder self-deletes in 10 minutes.",
-        "Final 5-minute countdown. Server going down soon, prepare to log out. Reminder self-deletes in 10 minutes.",
+        "Final 5 minutes. Log out cleanly; don't try to squeeze in a raid and lose progress mid-fight. This reminder goes when the next one comes.",
+        "5 minutes only. If you're in a raid, exit cleanly; half-finished is wasted effort. This reminder goes when the next one comes.",
+        "Final 5-minute countdown. Server going down soon, prepare to log out. This reminder goes when the next one comes.",
       ],
       "T-1m": [
         "Final minute. Log out now; whatever's pending, drop it, because server going down means it's lost. See you after maintenance.",

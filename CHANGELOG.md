@@ -4,6 +4,11 @@ Dates use the local calendar of the commit. Structure loosely follows [Keep a Ch
 
 This file now favors high-signal, user-visible changes and major backend fixes. Deep implementation notes should live in commit messages or test files instead of bloating the changelog.
 
+## 2027-01-02
+
+### Changed
+- A new maintenance reminder takes the place of the one before it. The countdowns at 15, 10, 5 and 1 minutes used to stay up to ten minutes each, so two or three stood in the channel at once.
+
 ## 2027-01-01
 
 ### Changed

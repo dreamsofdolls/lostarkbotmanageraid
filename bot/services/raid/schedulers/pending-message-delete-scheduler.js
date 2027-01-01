@@ -213,6 +213,29 @@ function createPendingMessageDeleteService({
     return summary;
   }
 
+  /**
+   * Take down the earlier announcements that a newer one in the same channel
+   * replaces. They become due now and go with a sweep, so a delete that
+   * Discord refuses is tried again later.
+   * @param {object} client - Discord client
+   * @param {{ channelId: string, logTag: RegExp, keepMessageId: string }} replaced -
+   *   which records to take, and the newer message that stays
+   * @returns {Promise<void>}
+   */
+  async function deleteReplacedMessages(client, { channelId, logTag, keepMessageId }) {
+    if (!PendingMessageDelete) return;
+    try {
+      await PendingMessageDelete.updateMany(
+        { channelId, logTag, messageId: { $ne: keepMessageId } },
+        { $set: { deleteAt: new Date(nowMs()) } }
+      );
+    } catch (err) {
+      log.warn("[pending-delete] marking replaced messages failed:", err?.message || err);
+      return;
+    }
+    await sweepDuePendingDeletes(client);
+  }
+
   const runner = createNonOverlappingIntervalRunner({
     tickMs: PENDING_DELETE_TICK_MS,
     runTick: sweepDuePendingDeletes,
@@ -223,6 +246,7 @@ function createPendingMessageDeleteService({
   return {
     scheduleMessageDelete,
     sweepDuePendingDeletes,
+    deleteReplacedMessages,
     startPendingMessageDeleteScheduler: (client) => runner.start(client),
     getPendingMessageDeleteSchedulerStartedAtMs: runner.getStartedAtMs,
   };

@@ -16,6 +16,8 @@ const { sleep } = require("../../../utils/async/sleep");
 const { isDuringArtistSleep, toLocalClock } = require("../../../utils/raid/schedule/artist-clock");
 
 const MAINTENANCE_POST_RETRY_DELAY_MS = 1_000;
+// The log tag every reminder is posted and stored under, whatever its slot.
+const MAINTENANCE_LOG_TAG = /^maintenance /;
 
 const MAINTENANCE_GROUPS = {
   early: {
@@ -60,6 +62,7 @@ function createMaintenanceSchedulerService({
   getAnnouncementsConfig,
   getGuildLanguage,
   postChannelAnnouncement,
+  deleteReplacedMessages,
   nowDate = () => new Date(),
   waitBeforeRetry = sleep,
 }) {
@@ -109,14 +112,21 @@ function createMaintenanceSchedulerService({
       }
       if (!claimed) continue;
 
-      await sendClaimedPost({
-        send: () => postChannelAnnouncement(channel, content, slot.ttlMs, `maintenance ${slot.key}`),
+      let sent = null;
+      const posted = await sendClaimedPost({
+        send: async () => {
+          sent = await postChannelAnnouncement(channel, content, slot.ttlMs, `maintenance ${slot.key}`);
+          return sent;
+        },
         claim: { GuildConfig, guildId: cfg.guildId, claimedState: { [groupConfig.dedupField]: tickKey }, previousState: claimed },
         label: "[maintenance]",
         detail: `group=${group} slot=${slot.key} key=${tickKey}`,
         attempts: 2,
         waitBeforeRetry: () => waitBeforeRetry(MAINTENANCE_POST_RETRY_DELAY_MS),
       });
+      if (posted) {
+        await deleteReplacedMessages(client, { channelId: channel.id, logTag: MAINTENANCE_LOG_TAG, keepMessageId: sent.id });
+      }
     }
   }
 
