@@ -59,11 +59,13 @@ function offersControl(rows, action, value) {
 function createRaidLogCommand({
   EmbedBuilder, MessageFlags, UI, User, logCatalog, recentLogs,
   loadCaller = id => User.findOne({ discordId: id }).select(
-    "language accounts.accountName accounts.characters.name accounts.characters.class accounts.characters.itemLevel"
+    "language raidLogBracketed accounts.accountName accounts.characters.name accounts.characters.class accounts.characters.itemLevel"
     + " accounts.characters.bibleSerial accounts.characters.bibleCid accounts.characters.bibleRid"
     + " accounts.characters.publicLogDisabled accounts.characters.publicLogDisabledAt",
   ).lean(),
   resolveStoredLanguage = (id, userDoc) => getUserLanguage(id, { UserModel: User, userDoc }),
+  // Never creates the document: a first roster starts in Local Sync mode only while its owner has none.
+  saveScoreMode = (discordId, raidLogBracketed) => User.updateOne({ discordId }, { $set: { raidLogBracketed } }),
   sessionMs = 15 * 60_000, maxSessions = 64, now = Date.now, log = console,
 }) {
   const sessions = new Map();
@@ -119,7 +121,7 @@ function createRaidLogCommand({
       state = {
         id: randomBytes(8).toString("hex"), revision: 0, expires: now() + sessionMs, busy: true,
         guildId: interaction.guildId, channelId: interaction.channelId,
-        stage: "picker", ownerId: interaction.user.id, lang, page: 0, bracketed: true,
+        stage: "picker", ownerId: interaction.user.id, lang, page: 0, bracketed: userDoc?.raidLogBracketed !== false,
         choices: rosterChoices(userDoc?.accounts), rosterUnavailable,
       };
       remember(state);
@@ -170,9 +172,19 @@ function createRaidLogCommand({
     await advance(interaction, state, { stage: "recent", recent, runPage: 0 });
   }
 
+  // The mode the caller switches to opens their next card. A failed save costs only that memory.
+  const keepingMode = change => async (interaction, state, action) => {
+    await change(interaction, state, action);
+    try {
+      await saveScoreMode(state.ownerId, state.bracketed);
+    } catch (error) {
+      log.warn(`[raid-log] score mode not saved: ${error.message}`);
+    }
+  };
+
   const changeRecent = (interaction, state, action) => advance(interaction, state, RUN_CHANGES[action](state));
   const recentActions = {
-    picker: toPicker, prev: changeRecent, next: changeRecent, mode: changeRecent,
+    picker: toPicker, prev: changeRecent, next: changeRecent, mode: keepingMode(changeRecent),
     refresh: (interaction, state) => showRecent(interaction, state, true),
   };
 
@@ -195,7 +207,7 @@ function createRaidLogCommand({
     await advance(interaction, state, changes.value);
   }
   const listActions = {
-    picker: toPicker, prev: changeList, next: changeList, mode: changeList, raid: changeList,
+    picker: toPicker, prev: changeList, next: changeList, mode: keepingMode(changeList), raid: changeList,
     // Refresh reads the newest logs, which is the same check.
     refresh: async (interaction, state) => {
       const catalog = await logCatalog.refresh(state.catalog);

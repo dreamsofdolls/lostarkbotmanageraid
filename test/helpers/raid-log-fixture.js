@@ -41,11 +41,12 @@ const DEFAULT_LOGS = [logEntry("new", 1), logEntry("old", 2), logEntry("serca", 
 
 /**
  * The /raid-log handlers over a fake catalog and Discord message, with every call recorded in `events`.
+ * With a `User` model the handlers read and save the caller through it; else the fixture stands in for both.
  */
 function fixture({ lang = "vi", accounts = [], logs = DEFAULT_LOGS, profile = { name: "Qiylyn", className: "Aeromancer" }, hasMore = false,
-  sessionMs, maxSessions, now, logCatalog: catalogOverride, log = silentLog } = {}) {
+  sessionMs, maxSessions, now, logCatalog: catalogOverride, log = silentLog, User } = {}) {
   const events = [];
-  let payload, modal, openFailure, verifyFailure, beforeVerify, beforeOpen, loadFailure, recentResult;
+  let payload, modal, openFailure, verifyFailure, beforeVerify, beforeOpen, loadFailure, recentResult, modeFailure;
   let failEdit = false;
   let userDoc = { language: lang, accounts };
   const edits = [];
@@ -74,8 +75,11 @@ function fixture({ lang = "vi", accounts = [], logs = DEFAULT_LOGS, profile = { 
         return recentResult;
       },
     },
-    loadCaller: async id => { events.push(["load", id]); failWith(loadFailure); return userDoc; },
-    resolveStoredLanguage: async (id, doc) => { assert.equal(doc, userDoc); return lang; },
+    ...(User ? { User } : {
+      loadCaller: async id => { events.push(["load", id]); failWith(loadFailure); return userDoc; },
+      resolveStoredLanguage: async (id, doc) => { assert.equal(doc, userDoc); return lang; },
+      saveScoreMode: async () => failWith(modeFailure),
+    }),
   });
   const slash = { user: { id: "author" }, guildId: "guild", channelId: "channel",
     deferReply: async options => { assert.deepEqual(options, {}); events.push("ack"); }, editReply };
@@ -106,6 +110,7 @@ function fixture({ lang = "vi", accounts = [], logs = DEFAULT_LOGS, profile = { 
     set verifyFailure(error) { verifyFailure = error; }, set beforeVerify(fn) { beforeVerify = fn; },
     set failEdit(value) { failEdit = value; }, set beforeOpen(fn) { beforeOpen = fn; },
     set userDoc(value) { userDoc = value; }, set loadFailure(value) { loadFailure = value; },
+    set modeFailure(error) { modeFailure = error; },
   };
 }
 const control = (f, action) => f.payload.components.flatMap(row => row.toJSON().components).find(c => c.custom_id.endsWith(`:${action}`));

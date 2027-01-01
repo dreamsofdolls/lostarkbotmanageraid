@@ -6,6 +6,10 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ## 2027-01-01
 
+### Changed
+- `/raid-log` remembers the score mode (Bracketed or Normalized) each member picked last and opens the next card in it.
+- No maintenance reminders for Wednesday 20 January 2027: the servers are closed from the 18th for the change of publisher.
+
 ### Fixed
 - Weekly `T-1h` maintenance reminder now computes the shutdown hour from the slot's Pacific time start instead of printing fixed daylight-saving hours, so winter reminders show `08:00 UTC` (EN), `15:00` (VI), and `17:00` (JP).
 - Roster refresh and `/raid-edit-roster` keep a character's saved Combat Power when `lostark.bible` returns `"?"` or another value with no digits instead of overwriting it.

@@ -253,6 +253,9 @@ const userSchema = new mongoose.Schema(
     // pre-existing users see no behavior change after the i18n rollout;
     // they have to opt in via /raid-language to switch (e.g. "jp").
     language: { type: String, default: "vi" },
+    // Dealer score mode the next /raid-log card opens in: Bracketed, or
+    // Normalized when false. Written by the card's switch button.
+    raidLogBracketed: { type: Boolean, default: true },
   },
   {
     timestamps: true,
