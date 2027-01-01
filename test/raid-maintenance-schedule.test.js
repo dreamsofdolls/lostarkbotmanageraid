@@ -104,6 +104,21 @@ test("nextAnnouncementEligibleBoundaryMs maintenance-countdown uses the winter s
   assert.equal(next, Date.UTC(2026, 10, 4, 7, 45, 0, 0)); // T-15m = 14:45 VN
 });
 
+test("the Wednesday of the publisher handover has no reminders, the weeks around it do", () => {
+  // The servers close on 18 January 2027 and are expected back on the 20th.
+  const closedWednesday = Date.UTC(2027, 0, 20);
+  for (let minute = 0; minute < 24 * 60; minute += 1) {
+    const at = new Date(closedWednesday + minute * 60_000);
+    assert.equal(__test.getMaintenanceSlotForNow(at), null, at.toISOString());
+  }
+  assert.equal(__test.getMaintenanceSlotForNow(new Date(Date.UTC(2027, 0, 13, 5)))?.slot.key, "T-3h");
+  assert.equal(__test.getMaintenanceSlotForNow(new Date(Date.UTC(2027, 0, 27, 5)))?.slot.key, "T-3h");
+  for (const [type, hour, minute] of [["maintenance-early", 5, 0], ["maintenance-countdown", 7, 45]]) {
+    const next = __test.nextAnnouncementEligibleBoundaryMs(type, new Date(Date.UTC(2027, 0, 14)));
+    assert.equal(next, Date.UTC(2027, 0, 27, hour, minute), type);
+  }
+});
+
 test("getMaintenanceSlotForNow returns null on a non-Wednesday", () => {
   // Apr 23 2026 = Thursday in VN at any hour.
   const thuMidnightVn = new Date(Date.UTC(2026, 3, 22, 17, 0, 0, 0)); // 00:00 VN Thu

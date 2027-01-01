@@ -26,6 +26,9 @@ const MAINTENANCE_TIME_ZONE = "America/Los_Angeles";
 const MAINTENANCE_WEEKDAY = 3; // 0=Sun, 3=Wed, in MAINTENANCE_TIME_ZONE
 const MAINTENANCE_HOUR = 0;
 const MAINTENANCE_MINUTE = 0;
+// Weekly starts that do not happen: on Wednesday 20 January 2027 the servers
+// are already closed, from the 18th, for the change of publisher.
+const SKIPPED_MAINTENANCE_STARTS = new Set([Date.parse("2027-01-20T08:00:00Z")]);
 const MAINTENANCE_TICK_MS = 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 
@@ -56,19 +59,21 @@ function lookupMaintenanceVariants(slotKey, lang) {
 }
 
 /**
- * First maintenance start strictly after `after`, as UTC ms.
+ * First maintenance start strictly after `after`, as UTC ms, leaving out
+ * SKIPPED_MAINTENANCE_STARTS.
  * @param {Date|number} [after=new Date()] - reference instant
- * @returns {number} UTC ms of the next Wednesday 00:00 Pacific time
+ * @returns {number} UTC ms of a Wednesday 00:00 Pacific time
  */
 function nextMaintenanceStartMs(after = new Date()) {
   const afterMs = after instanceof Date ? after.getTime() : Number(after);
   const today = getZonedParts(new Date(afterMs), MAINTENANCE_TIME_ZONE);
-  // Days 0..7 cover today's start (if still ahead) and next week's.
-  for (let delta = 0; delta <= 7; delta += 1) {
+  // Days 0..14 cover today's start (if still ahead), next week's, and the one
+  // after a skipped week.
+  for (let delta = 0; delta <= 14; delta += 1) {
     const day = shiftLocalDate(today, delta);
     if (day.weekday !== MAINTENANCE_WEEKDAY) continue;
     const startMs = zonedDateTimeToUtcMs(day, MAINTENANCE_HOUR, MAINTENANCE_MINUTE, MAINTENANCE_TIME_ZONE);
-    if (startMs > afterMs) return startMs;
+    if (startMs > afterMs && !SKIPPED_MAINTENANCE_STARTS.has(startMs)) return startMs;
   }
   return null;
 }
