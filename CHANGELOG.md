@@ -8,6 +8,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 
 ### Changed
 - A new maintenance reminder takes the place of the one before it. The countdowns at 15, 10, 5 and 1 minutes used to stay up to ten minutes each, so two or three stood in the channel at once.
+- Cancel is grey in the cards of `/raid-add-roster`, `/raid-edit-roster` and `/raid-gold-earner`. Nothing is saved before Save, so the red said there was something to lose. Red stays on what cannot be undone.
 
 ## 2027-01-01
 

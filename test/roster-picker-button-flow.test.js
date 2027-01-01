@@ -217,6 +217,8 @@ test("buildFlipPickerComponents builds a placeholder select with no defaults", (
     "add-roster:confirm:sess",
     "add-roster:cancel:sess",
   ]);
+  // Nothing is saved before Save, so a red Cancel would warn of nothing.
+  assert.deepEqual(rows[1].components.map((button) => button.style), [ButtonStyle.Primary, ButtonStyle.Secondary]);
 });
 
 test("guardPickerConfirm clears the session synchronously before awaiting deferUpdate", async () => {

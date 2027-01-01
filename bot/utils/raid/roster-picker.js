@@ -58,7 +58,7 @@ function buildConfirmCancelRow({
   const cancelBtn = new ButtonBuilder()
     .setCustomId(`${customIdPrefix}:cancel:${session.sessionId}`)
     .setLabel(cancelLabel)
-    .setStyle(ButtonStyle.Danger);
+    .setStyle(ButtonStyle.Secondary);
 
   return new ActionRowBuilder().addComponents(confirmBtn, cancelBtn);
 }
