@@ -38,16 +38,17 @@ function pendingModel() {
   };
 }
 
-function setup() {
+function setup({ setTimeoutFn = () => null } = {}) {
   let now = START;
   let nextId = 0;
   const shown = [];
   const refuse = new Set();
+  const lateDeletes = [];
   const send = async ({ content }) => {
     if (refuse.has("send")) throw new Error("no connection");
     const id = `m${(nextId += 1)}`;
     shown.push({ id, content });
-    return { id, channelId: "raid", guildId: "g", delete: async () => {} };
+    return { id, channelId: "raid", guildId: "g", delete: async () => lateDeletes.push(id) };
   };
   const channel = {
     id: "raid",
@@ -65,7 +66,7 @@ function setup() {
   };
   const pending = pendingModel();
   const pendingDeletes = createPendingMessageDeleteService({
-    PendingMessageDelete: pending, nowMs: () => now, setTimeoutFn: () => null, log: silent,
+    PendingMessageDelete: pending, nowMs: () => now, setTimeoutFn, log: silent,
   });
   const post = createChannelAnnouncementPoster({ scheduleMessageDelete: pendingDeletes.scheduleMessageDelete });
   const cfg = {
@@ -86,7 +87,7 @@ function setup() {
     now = START - minutesBefore * MINUTE;
     return service.runMaintenanceTick(client);
   };
-  return { at, channel, client, pending, pendingDeletes, post, refuse, shown };
+  return { at, channel, client, lateDeletes, pending, pendingDeletes, post, refuse, shown };
 }
 
 test("each new maintenance reminder replaces the one before it", async () => {
@@ -125,4 +126,13 @@ test("an old reminder Discord would not delete goes with a later sweep", async (
   await at(4); // no slot: only the clock moves
   await pendingDeletes.sweepDuePendingDeletes(client);
   assert.deepEqual(shown.map(({ id }) => id), ["m2"]);
+});
+
+test("the timer of a replaced reminder is cancelled, the one on show keeps its own", async () => {
+  const soon = (run) => setTimeout(run, 20);
+  const { at, lateDeletes } = setup({ setTimeoutFn: soon });
+  await at(15);
+  await at(10);
+  await new Promise((resolve) => { setTimeout(resolve, 60); });
+  assert.deepEqual(lateDeletes, ["m2"]);
 });

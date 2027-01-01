@@ -1942,7 +1942,7 @@ module.exports = {
           label: "メンテ直前カウントダウン",
           trigger: "毎週水曜 0:00 PT メンテの T-15m / T-10m / T-5m / T-1m 前に発動しますわ。1分間隔チェックで検知しますの。",
           dedup: "サーバーごとに各枠1回 (`lastMaintenanceCountdownKey = 'YYYY-MM-DD:T-{15m|10m|5m|1m}'`)。",
-          messageTtl: "10分後に Artist が自動削除 (T-1m はサーバー停止直前のため短め)",
+          messageTtl: "次のお知らせが出たらすぐ削除、長くても10分 (T-1m はサーバー停止直前のため短め)",
           previewContent: "締切に向けて少しずつ急かすトーンでランダム選出。\nT-15m / T-10m / T-5m / T-1m: メンションなし、ログアウト案内カウントダウン。",
         },
       },

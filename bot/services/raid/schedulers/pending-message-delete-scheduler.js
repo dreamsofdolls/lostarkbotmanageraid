@@ -38,8 +38,13 @@ function createPendingMessageDeleteService({
   log = console,
 } = {}) {
   const inFlightIds = new Set();
+  // Local timers by message id, so that a message deleted early is not
+  // deleted a second time when its timer would have fired.
+  const timers = new Map();
 
   async function clearPendingRecord(messageId) {
+    clearTimeout(timers.get(messageId));
+    timers.delete(messageId);
     if (!PendingMessageDelete || !messageId) return;
     try {
       await PendingMessageDelete.deleteOne({ messageId });
@@ -119,6 +124,7 @@ function createPendingMessageDeleteService({
       })();
     }, ttlMs);
     timer?.unref?.();
+    if (messageId) timers.set(messageId, timer);
   }
 
   async function resolveTextChannel(client, channelId) {

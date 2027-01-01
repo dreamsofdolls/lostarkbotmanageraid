@@ -1941,7 +1941,7 @@ module.exports = {
           label: "Maintenance countdown",
           trigger: "Weekly at T-15m / T-10m / T-5m / T-1m before Wednesday 0:00 PT maintenance. 1-minute ticks catch each slot.",
           dedup: "1 post per slot per guild (`lastMaintenanceCountdownKey = 'YYYY-MM-DD:T-{15m|10m|5m|1m}'`).",
-          messageTtl: "Auto-deleted by Artist after 10 minutes (shorter on T-1m right before servers close)",
+          messageTtl: "Gone as soon as the next one is posted, 10 minutes at most (shorter on T-1m right before servers close)",
           previewContent: "Random pick per slot with rising urgency.\nT-15m / T-10m / T-5m / T-1m: no ping, counting down until servers go offline.",
         },
       },

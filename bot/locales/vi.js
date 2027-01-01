@@ -1961,7 +1961,7 @@ module.exports = {
           label: "Đếm ngược bảo trì",
           trigger: "Mỗi tuần T-15m / T-10m / T-5m / T-1m trước giờ bảo trì: 13:45 / 13:50 / 13:55 / 13:59 VN, giờ mùa đông Mỹ 14:45 / 14:50 / 14:55 / 14:59 VN. Nhịp 1 phút bắt mốc.",
           dedup: "1 post/slot/guild (`lastMaintenanceCountdownKey = 'YYYY-MM-DD:T-{15m|10m|5m|1m}'`).",
-          messageTtl: "10 phút rồi Artist tự xóa (mốc T-1m TTL ngắn hơn vì server sắp tắt)",
+          messageTtl: "Có tin nhắc mới là tin cũ mất ngay, lâu nhất 10 phút (mốc T-1m ngắn hơn vì server sắp tắt)",
           previewContent: "Random pick mỗi mốc, voice gấp gáp dần.\nT-15m / T-10m / T-5m / T-1m: không tag, giọng đếm ngược tới 'thoát game thôi'.",
         },
       },
