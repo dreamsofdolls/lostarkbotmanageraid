@@ -245,6 +245,16 @@ test("an old card does what its text says, also when the roster changed meanwhil
   assert.equal(reloads.length, 1);
 });
 
+test("a pick refused because the roster filled up meanwhile redraws the card from the fresh roster", async () => {
+  const { pick, doc, stats, state, followUps } = await openSession(roster(7, { C6: false, C7: false }));
+  doc.accounts[0].characters[5].isGoldEarner = true;
+  // The card still shows 5 of 6, so C7 looks free to add.
+  assert.deepEqual(await pick("on::C7"), { redraw: true });
+  assert.equal(stats.saves, 0);
+  assert.match(followUps[0].description, /\*\*7\*\*/);
+  assert.equal(countedGoldEarners(state.accounts[0].characters).size, 6);
+});
+
 test("a character that left the roster is skipped and the rest is saved", async () => {
   const { pick, flags, stats } = await openSession(roster(3));
   assert.deepEqual(await pick("off::Gone", "off::C3"), { redraw: true });

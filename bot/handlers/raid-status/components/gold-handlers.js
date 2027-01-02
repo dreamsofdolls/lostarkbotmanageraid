@@ -247,7 +247,9 @@ function createGoldComponentHandlers(ctx, writeHelpers) {
         write: (target) => saveGoldEarners({ ...target, earning }),
         onSaveError: saveFailedNotice("raid-status.goldView.saveFailedDescription"),
         summarize: (result) => ({
-          isStale: (entry) => entry.status !== "changed",
+          // Nothing written means the card was behind, or the fresh roster
+          // has no room: both are redrawn from that roster.
+          isStale: () => true,
           notice: result.overCap ? buildKeyedNotice({
             kind: NoticeKind.INPUT,
             keyBase: "raid-status.goldView.earnersOverCap",
