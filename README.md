@@ -221,7 +221,7 @@ LostArk_RaidManage/
 
 1. **Factory and dependency injection.** Every command and service exports `create<Name>(deps)`, so `bot/commands.js` wires the object graph once at boot and tests pass stubs.
 2. **One source of truth.** `ANNOUNCEMENT_REGISTRY`, `RAID_REQUIREMENTS` and `RAID_MANAGER_ID` each live in one place, read by help text and runtime alike.
-3. **Services orchestrate, utils calculate.** DB and Discord flows stay in `services/*`; raid math and view helpers in `utils/raid/*` are shared by `/raid-status`, `/raid-check`, `/raid-task`, the schedulers and Local Sync.
+3. **Services orchestrate, utils calculate.** DB and Discord flows stay in `services/*`; raid math and view helpers in `utils/raid/*` are shared by `/raid-status`, `/raid-check`, the schedulers and Local Sync.
 4. **Shared write paths.** `applyRaidSetForDiscordId` serves `/raid-set`, the text monitor and Local Sync. Task adds and removals share `handlers/raid/task/write-handler.js` (access checks, fresh reads, save retries, replies after commit), and auto-manage confirmations share `handlers/raid/auto-manage/core/confirmation.js`.
 
 The backend is CommonJS; `web/` keeps its own ES-module boundary.
