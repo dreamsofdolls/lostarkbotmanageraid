@@ -13,9 +13,12 @@ const {
 const { ensureFreshWeek } = require("../../../services/raid/schedulers/weekly-reset");
 const { findAccountByName } = require("../../../utils/user-doc");
 const {
+  GOLD_EARNER_CAP_PER_ACCOUNT,
   GOLD_RAID_CAP_PER_CHARACTER,
+  countedGoldEarners,
   getGoldOverride,
   getStatusRaidsForCharacter,
+  isGoldEarner,
 } = require("../../../utils/raid/common/character");
 
 const VALID_RAID_KEYS = new Set(RAID_ORDER);
@@ -23,6 +26,8 @@ const GOLD_RECEIVE_AUTO = "auto";
 const RAID_VISIBILITY_HIDE_ALL = "hide_all";
 const RAID_VISIBILITY_SHOW_ALL = "show_all";
 const MODE_CANCEL = "cancel";
+// What a pick in the gold-earner menu asks for, by the prefix of its value.
+const GOLD_EARNER_STATES = new Map([["on", true], ["off", false]]);
 
 // Persist a gold override onto a single assigned-raid entry. assignedRaids
 // subdocs use a strict:false Mongoose subschema, and `goldOverride` is a
@@ -396,6 +401,80 @@ async function saveBulkGoldReceive(options) {
 }
 
 /**
+ * The value of one gold-earner option. It carries the state the option's text
+ * promises, so a card drawn before another change cannot undo that change.
+ * @param {string} name - character name
+ * @param {boolean} earning - whether the character earns gold now
+ * @returns {string} `off::<name>` for an earner, `on::<name>` for any other
+ */
+function goldEarnerValue(name, earning) {
+  return `${earning ? "off" : "on"}::${name}`;
+}
+
+/**
+ * Parse the gold-earner select values.
+ * @param {string[]} values - submitted select values
+ * @returns {Map<string, boolean>|null} wanted state by character name, or null
+ *   when nothing was picked or any value is malformed
+ */
+function parseGoldEarnerValues(values) {
+  const earning = new Map();
+  for (const value of Array.isArray(values) ? values : []) {
+    const [, state, name] = /^(\w+)::(.+)$/.exec(String(value)) || [];
+    if (!GOLD_EARNER_STATES.has(state)) return null;
+    earning.set(name, GOLD_EARNER_STATES.get(state));
+  }
+  return earning.size > 0 ? earning : null;
+}
+
+/**
+ * Put characters of one roster on or off the gold earners in a single save.
+ * The flag is written on every character: one left on beyond the cap would
+ * take the place of an earner that is taken off. A result above the cap
+ * writes nothing.
+ * @param {object} options - User, saveWithRetry, discordId (roster owner),
+ *   targetAccountName, earning (from parseGoldEarnerValues), and optionally
+ *   canWrite (asked before every save attempt)
+ * @returns {Promise<{ok: boolean, denied: boolean, overCap: boolean, count: number, results: Array<{name: string, status: "changed"|"unchanged"|"missing"}>, userDoc: object|null}>}
+ *   count is the number of earners the pick asks for
+ */
+async function saveGoldEarners(options) {
+  const { earning } = options;
+  let results = [];
+  let count = 0;
+  const update = await updateGoldWriteTargets(
+    { ...options, targetCharNames: [...earning.keys()] },
+    ({ account, entries }) => {
+      const earners = countedGoldEarners(account?.characters);
+      results = entries.map(({ name, character }) => {
+        if (!character) return { name, status: "missing" };
+        const wanted = earning.get(name);
+        if (earners.has(character) === wanted) return { name, status: "unchanged" };
+        if (wanted) earners.add(character);
+        else earners.delete(character);
+        return { name, status: "changed" };
+      });
+      count = earners.size;
+      if (count > GOLD_EARNER_CAP_PER_ACCOUNT) return false;
+      if (!results.some((entry) => entry.status === "changed")) return false;
+      for (const character of account.characters) {
+        const earns = earners.has(character);
+        if (isGoldEarner(character) !== earns) character.isGoldEarner = earns;
+      }
+      return true;
+    }
+  );
+  return {
+    ok: update.saved,
+    denied: update.denied,
+    overCap: count > GOLD_EARNER_CAP_PER_ACCOUNT,
+    count,
+    results,
+    userDoc: update.userDoc,
+  };
+}
+
+/**
  * Parse the multi-select raid visibility values. Each submitted value is a
  * catalog raid key whose raid stays visible; omitting a raid hides it, an
  * empty array hides every eligible raid, and picking `hide_all` wins over any
@@ -518,12 +597,15 @@ module.exports = {
   RAID_VISIBILITY_SHOW_ALL,
   applyGoldReceive,
   applyModeDecision,
+  goldEarnerValue,
+  parseGoldEarnerValues,
   parseGoldModeValues,
   parseGoldReceiveValues,
   parseRaidVisibilityValues,
   saveBulkGoldReceive,
   saveBulkRaidModes,
   saveBulkRaidVisibility,
+  saveGoldEarners,
 };
 
 function getRaidModeKey(raidKey, raidData, character) {

@@ -1627,10 +1627,9 @@ test("buildAccountPageEmbed: per-character bound gold renders inline after the e
   assert.doesNotMatch(charField.value, /khóa/);
 });
 
-test("buildAccountPageEmbed: shows '/raid-gold-earner' hint when account has at least one eligible non-earner char", () => {
+test("buildAccountPageEmbed: shows the gold-earner hint when account has at least one eligible non-earner char", () => {
   // Mixed account: 1 earner, 1 non-earner. The non-earner is a candidate
-  // the user might want to flip - hint stays visible to advertise the
-  // command.
+  // the user might want to flip, so the hint says where that is done.
   const earner = makeChar("Earner", 1730, { isGoldEarner: true });
   const passive = makeChar("Passive", 1730, { isGoldEarner: false });
   const account = { accountName: "Alpha", characters: [earner, passive], lastRefreshedAt: 0 };
@@ -1642,7 +1641,7 @@ test("buildAccountPageEmbed: shows '/raid-gold-earner' hint when account has at 
     getStatusRaidsForCharacter
   );
   const desc = embed.toJSON().description || "";
-  assert.match(desc, /\/raid-gold-earner/);
+  assert.match(desc, /\*\*Char ăn gold\*\*/);
 });
 
 test("buildAccountPageEmbed: can suppress the gold-earner hint for raid-check", () => {

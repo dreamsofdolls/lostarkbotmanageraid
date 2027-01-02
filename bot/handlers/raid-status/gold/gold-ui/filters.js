@@ -2,6 +2,7 @@
 
 const { sameCharacterName } = require("../../state/character-filter");
 const { countedGoldEarners } = require("../../../../utils/raid/common/character");
+const { DISCORD_SELECT_OPTION_CAP } = require("./options");
 
 /**
  * Character selection of the gold view on the current page.
@@ -12,7 +13,7 @@ const { countedGoldEarners } = require("../../../../utils/raid/common/character"
  * @param {(page: number) => string[]|undefined} [deps.getVisibilityCharSelection] - stored names for visibility mode
  * @param {(character: object) => string} deps.getCharacterName - display name of a character
  * @param {(character: object) => object[]} deps.getRaidsFor - status raids of a character
- * @returns {{goldCharactersOnPage: () => object[], resolveGoldCharSelection: () => string[], selectedGoldCharacters: () => object[], visibilityCharactersOnPage: () => object[], resolveVisibilityCharSelection: () => string[], selectedVisibilityCharacters: () => object[]}}
+ * @returns {{earnerChoicesOnPage: () => {choices: Array<{character: object, earning: boolean}>, hiddenCount: number}, goldCharactersOnPage: () => object[], resolveGoldCharSelection: () => string[], selectedGoldCharacters: () => object[], visibilityCharactersOnPage: () => object[], resolveVisibilityCharSelection: () => string[], selectedVisibilityCharacters: () => object[]}}
  */
 function createGoldFilterState({
   getAccounts,
@@ -34,6 +35,29 @@ function createGoldFilterState({
       if (!counted.has(character)) return false;
       return getRaidsFor(character).length > 0;
     });
+  }
+
+  /**
+   * The characters offered as gold earners, highest item level first. When a
+   * roster outgrows the menu, the ones left out never earn gold.
+   * @returns {{choices: Array<{character: object, earning: boolean}>, hiddenCount: number}}
+   */
+  function earnerChoicesOnPage() {
+    const characters = currentAccountCharacters();
+    const earners = countedGoldEarners(characters);
+    const ranked = [...characters].sort(
+      (a, b) => (Number(b.itemLevel) || 0) - (Number(a.itemLevel) || 0)
+    );
+    const others = ranked
+      .filter((character) => !earners.has(character))
+      .slice(0, DISCORD_SELECT_OPTION_CAP - earners.size);
+    const offered = new Set([...earners, ...others]);
+    return {
+      choices: ranked
+        .filter((character) => offered.has(character))
+        .map((character) => ({ character, earning: earners.has(character) })),
+      hiddenCount: characters.length - offered.size,
+    };
   }
 
   function visibilityCharactersOnPage() {
@@ -79,6 +103,7 @@ function createGoldFilterState({
   }
 
   return {
+    earnerChoicesOnPage,
     goldCharactersOnPage,
     resolveGoldCharSelection,
     selectedGoldCharacters,

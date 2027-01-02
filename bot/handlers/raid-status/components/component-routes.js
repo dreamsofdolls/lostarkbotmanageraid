@@ -18,6 +18,8 @@ const STATUS_COMPONENT_ACTION = Object.freeze({
   goldMode: "goldMode",
   goldReset: "goldReset",
   goldSubView: "goldSubView",
+  goldEarnersView: "goldEarnersView",
+  goldEarners: "goldEarners",
   goldVisibilityChars: "goldVisibilityChars",
   goldVisibility: "goldVisibility",
   goldVisibilityHideAll: "goldVisibilityHideAll",
@@ -138,6 +140,18 @@ const STATUS_COMPONENT_ROUTES = Object.freeze([
   {
     customId: "status-gold:subview",
     action: STATUS_COMPONENT_ACTION.goldSubView,
+    editDriven: true,
+    redraw: true,
+  },
+  {
+    customId: "status-gold:earners",
+    action: STATUS_COMPONENT_ACTION.goldEarnersView,
+    editDriven: true,
+    redraw: true,
+  },
+  {
+    customId: "status-gold:earner-pick",
+    action: STATUS_COMPONENT_ACTION.goldEarners,
     editDriven: true,
     redraw: true,
   },

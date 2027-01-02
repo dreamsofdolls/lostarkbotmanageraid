@@ -251,6 +251,8 @@ function goldLayoutRows({ rosterCount, sharedFrom = null, goldSubView = "gold", 
         .addOptions([{ label: "gold", value: "gold" }])
     ),
     buildGoldCharsRow: ui.buildGoldCharsRow,
+    buildGoldEarnersButton: ui.buildGoldEarnersButton,
+    buildGoldEarnersRow: ui.buildGoldEarnersRow,
     buildGoldReceiveRow: ui.buildGoldReceiveRow,
     buildGoldModeRow: ui.buildGoldModeRow,
     buildGoldResetButton: ui.buildGoldResetButton,
@@ -270,19 +272,21 @@ function goldLayoutRows({ rosterCount, sharedFrom = null, goldSubView = "gold", 
 
 const idsOf = (components) => components.map((component) => component.custom_id);
 
-test("with several rosters the gold reset and sub-view buttons sit beside the page buttons", () => {
+test("with several rosters the gold buttons sit beside the page buttons", () => {
   const rows = goldLayoutRows({ rosterCount: 2 });
   assert.ok(rows.length <= 5);
-  assert.deepEqual(idsOf(rows[0]), ["status:prev", "status:next", "status-gold:reset", "status-gold:subview"]);
+  assert.deepEqual(idsOf(rows[0]), [
+    "status:prev", "status:next", "status-gold:earners", "status-gold:reset", "status-gold:subview",
+  ]);
   assert.deepEqual(rows.slice(1).map((row) => idsOf(row)[0]), [
     "status-view:toggle", "status-gold:chars", "status-gold:receive", "status-gold:mode",
   ]);
 });
 
-test("with one roster the gold reset and sub-view buttons share a row on top", () => {
+test("with one roster the gold buttons share a row on top", () => {
   const rows = goldLayoutRows({ rosterCount: 1 });
   assert.ok(rows.length <= 5);
-  assert.deepEqual(idsOf(rows[0]), ["status-gold:reset", "status-gold:subview"]);
+  assert.deepEqual(idsOf(rows[0]), ["status-gold:earners", "status-gold:reset", "status-gold:subview"]);
   assert.ok(idsOf(rows.flat()).includes("status-gold:mode"));
 });
 
@@ -292,6 +296,22 @@ test("a view-only share disables gold writes but keeps the visibility sub-view t
   const subView = rows[0].find((component) => component.custom_id === "status-gold:subview");
   assert.equal(reset.disabled, true);
   assert.equal(subView.disabled, false);
+});
+
+test("the earner page has one menu, which a view-only share may look at but not use", () => {
+  const earnerMenu = (rows) => rows.flat().find((component) => component.custom_id === "status-gold:earner-pick");
+  const own = goldLayoutRows({ rosterCount: 2, goldSubView: "earners" });
+  assert.deepEqual(own.map(idsOf), [
+    ["status:prev", "status:next", "status-gold:subview"],
+    ["status-view:toggle"],
+    ["status-gold:earner-pick"],
+  ]);
+  assert.equal(earnerMenu(own).disabled, false);
+
+  const viewOnly = { rosterCount: 2, sharedFrom: { accessLevel: "view" } };
+  const opener = goldLayoutRows(viewOnly)[0].find((component) => component.custom_id === "status-gold:earners");
+  assert.equal(opener.disabled, false);
+  assert.equal(earnerMenu(goldLayoutRows({ ...viewOnly, goldSubView: "earners" })).disabled, true);
 });
 
 test("visibility sub-view exposes show-all, hide-all, sub-view toggle, character select, and raid select with min_values=0", () => {

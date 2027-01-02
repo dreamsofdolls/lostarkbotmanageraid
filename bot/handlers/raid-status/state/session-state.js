@@ -1,6 +1,8 @@
 "use strict";
 
 const RAID_STATUS_INTERACTIVE_REFRESH_MAX_AGE_MS = 5000;
+// Pages inside the gold view; "gold" is the one it opens on.
+const GOLD_SUB_VIEWS = new Set(["gold", "visibility", "earners"]);
 
 function createRaidGetter({ getStatusRaidsForCharacter }) {
   const raidsCache = new Map();
@@ -226,7 +228,7 @@ async function createRaidStatusSessionState({
       return goldSubView;
     },
     set goldSubView(value) {
-      goldSubView = value === "visibility" ? "visibility" : "gold";
+      goldSubView = GOLD_SUB_VIEWS.has(value) ? value : "gold";
     },
     get localSyncSnapshot() {
       return localSyncSnapshot;

@@ -244,6 +244,8 @@ function createRaidStatusCommand(deps) {
     const {
       buildGoldViewEmbed,
       buildGoldCharsRow,
+      buildGoldEarnersButton,
+      buildGoldEarnersRow,
       buildGoldModeRow,
       buildGoldReceiveRow,
       buildGoldResetButton,
@@ -378,6 +380,8 @@ function createRaidStatusCommand(deps) {
       buildTaskCharFilterRow,
       buildTaskToggleRow,
       buildGoldCharsRow,
+      buildGoldEarnersButton,
+      buildGoldEarnersRow,
       buildGoldModeRow,
       buildGoldReceiveRow,
       buildGoldResetButton,

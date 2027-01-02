@@ -8,8 +8,8 @@ const { createGoldToggleRows } = require("./gold-ui/toggle-rows");
 
 /**
  * Gold view of /raid-status: its embed, its selects (gold set, difficulty,
- * and raid visibility), its reset/sub-view buttons and the selections the
- * gold handlers write to.
+ * gold earners and raid visibility), its buttons and the selections the gold
+ * handlers write to.
  * @param {object} deps - discord.js builders, UI, account and page getters,
  *   getGoldCharSelection, getVisibilityCharSelection, getGoldSubView,
  *   getRaidsFor, label/format helpers and lang
@@ -25,6 +25,8 @@ function createRaidStatusGoldUi(deps) {
   const filterState = createGoldFilterState(context);
   const {
     buildGoldCharsRow,
+    buildGoldEarnersButton,
+    buildGoldEarnersRow,
     buildGoldModeRow,
     buildGoldReceiveRow,
     buildGoldResetButton,
@@ -46,6 +48,8 @@ function createRaidStatusGoldUi(deps) {
       filterState,
     }),
     buildGoldCharsRow,
+    buildGoldEarnersButton,
+    buildGoldEarnersRow,
     buildGoldModeRow,
     buildGoldReceiveRow,
     buildGoldResetButton,

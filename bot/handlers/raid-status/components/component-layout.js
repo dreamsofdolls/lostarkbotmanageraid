@@ -11,6 +11,8 @@ function createRaidStatusComponentLayout({
   buildTaskCharFilterRow,
   buildTaskToggleRow,
   buildGoldCharsRow,
+  buildGoldEarnersButton,
+  buildGoldEarnersRow,
   buildGoldModeRow,
   buildGoldReceiveRow,
   buildGoldResetButton,
@@ -115,6 +117,13 @@ function createRaidStatusComponentLayout({
     const goldWriteDisabled = disabled || (!!sharedFrom && sharedFrom.accessLevel !== "edit");
     const subViewButton = buildGoldSubViewButton(disabled);
 
+    if (getGoldSubView() === "earners") {
+      addTopGoldButtons(rows, [subViewButton]);
+      const earnersRow = buildGoldEarnersRow(goldWriteDisabled);
+      if (earnersRow) rows.push(earnersRow);
+      return;
+    }
+
     if (getGoldSubView() === "visibility") {
       addTopGoldButtons(rows, [
         buildVisibilityResetButton(goldWriteDisabled),
@@ -130,7 +139,11 @@ function createRaidStatusComponentLayout({
 
     // Four selects leave one row: the top buttons join the page buttons,
     // or take a row of their own on top when a single roster has none.
-    addTopGoldButtons(rows, [buildGoldResetButton(goldWriteDisabled), subViewButton]);
+    addTopGoldButtons(rows, [
+      buildGoldEarnersButton(disabled),
+      buildGoldResetButton(goldWriteDisabled),
+      subViewButton,
+    ]);
 
     const charsRow = buildGoldCharsRow(disabled);
     if (charsRow) rows.push(charsRow);

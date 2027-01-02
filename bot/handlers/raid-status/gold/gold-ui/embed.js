@@ -2,6 +2,7 @@
 
 const { pack2Columns } = require("../../../../utils/raid/common/shared");
 const {
+  GOLD_EARNER_CAP_PER_ACCOUNT,
   GOLD_RAID_CAP_PER_CHARACTER,
   summarizeAccountGold,
   summarizeGlobalGold,
@@ -17,6 +18,7 @@ const { sameCharacterName } = require("../../state/character-filter");
 
 const PAGE_CHAR_CAP = 11;
 const GOLD_EDIT_MARK = "✏️";
+const NOT_EARNING_ICON = "⬜";
 
 function createGoldViewEmbedBuilder({
   EmbedBuilder,
@@ -34,6 +36,7 @@ function createGoldViewEmbedBuilder({
   filterState,
 }) {
   const {
+    earnerChoicesOnPage,
     goldCharactersOnPage,
     resolveGoldCharSelection,
     visibilityCharactersOnPage,
@@ -146,6 +149,14 @@ function createGoldViewEmbedBuilder({
     }
   }
 
+  // "Page 1/2", or nothing for a member with one roster.
+  function pageFooter() {
+    const total = getAccounts().length;
+    return total > 1
+      ? t("raid-status.taskView.footerPage", lang, { current: getCurrentPage() + 1, total })
+      : "";
+  }
+
   function buildVisibilityViewEmbed(account) {
     const accountName = String(account?.accountName || t("raid-status.filter.unnamedRoster", lang));
     const chars = visibilityCharactersOnPage();
@@ -181,20 +192,50 @@ function createGoldViewEmbedBuilder({
           })
         : t("raid-status.goldView.visibilityFooterAllShown", lang, { total: totalRaids }),
     ];
-    if (getAccounts().length > 1) {
-      footerParts.push(t("raid-status.taskView.footerPage", lang, {
-        current: getCurrentPage() + 1,
-        total: getAccounts().length,
-      }));
-    }
-    embed.setFooter({ text: footerParts.join(" \u00B7 ") });
+    embed.setFooter({ text: [...footerParts, pageFooter()].filter(Boolean).join(" \u00B7 ") });
     return embed;
   }
 
+  function formatEarnerLine({ character, earning }, index) {
+    const name = getCharacterName(character);
+    const classIcon = getClassEmoji(character.class || character.className);
+    return [
+      earning ? GOLD_RECEIVE_ICON : NOT_EARNING_ICON,
+      `**${index + 1}.**`,
+      classIcon,
+      `${earning ? `**${name}**` : name} \u00B7 ${Number(character.itemLevel) || 0}`,
+    ].filter(Boolean).join(" ");
+  }
+
+  function buildEarnersViewEmbed(account) {
+    const accountName = String(account?.accountName || t("raid-status.filter.unnamedRoster", lang));
+    const { choices, hiddenCount } = earnerChoicesOnPage();
+    const embed = new EmbedBuilder()
+      .setColor(UI.colors.progress)
+      .setTitle(t("raid-status.goldView.earnersTitle", lang, { accountName }))
+      .setDescription([
+        t("raid-status.goldView.earnersDescription", lang, {
+          count: choices.filter(({ earning }) => earning).length,
+          cap: GOLD_EARNER_CAP_PER_ACCOUNT,
+        }),
+        "",
+        ...choices.map(formatEarnerLine),
+        ...(hiddenCount > 0 ? [t("raid-status.goldView.earnersHidden", lang, { n: hiddenCount })] : []),
+      ].join("\n"))
+      .setTimestamp();
+    const page = pageFooter();
+    if (page) embed.setFooter({ text: page });
+    return embed;
+  }
+
+  const SUB_VIEW_BUILDERS = {
+    earners: buildEarnersViewEmbed,
+    visibility: buildVisibilityViewEmbed,
+  };
+
   return function buildGoldViewEmbed(account) {
-    if (getGoldSubView() === "visibility") {
-      return buildVisibilityViewEmbed(account);
-    }
+    const buildSubView = SUB_VIEW_BUILDERS[getGoldSubView()];
+    if (buildSubView) return buildSubView(account);
     const accountName = String(account?.accountName || t("raid-status.filter.unnamedRoster", lang));
     const accountGold = summarizeAccountGold(account, getRaidsFor);
     const globalGold = summarizeGlobalGold(getAccounts(), getRaidsFor);
@@ -246,13 +287,7 @@ function createGoldViewEmbedBuilder({
         bound: `${formatGold(accountGold.earnedBound)} / ${formatGold(accountGold.totalBound)}`,
       }));
     }
-    if (getAccounts().length > 1) {
-      footerParts.push(t("raid-status.taskView.footerPage", lang, {
-        current: getCurrentPage() + 1,
-        total: getAccounts().length,
-      }));
-    }
-    embed.setFooter({ text: footerParts.join(" \u00B7 ") });
+    embed.setFooter({ text: [...footerParts, pageFooter()].filter(Boolean).join(" \u00B7 ") });
     return embed;
   };
 }

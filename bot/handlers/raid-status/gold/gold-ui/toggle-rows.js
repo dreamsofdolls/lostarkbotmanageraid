@@ -17,7 +17,7 @@ const {
   rawGoldTotal,
 } = require("../gold-formatting");
 const { sameCharacterName } = require("../../state/character-filter");
-const { GOLD_RECEIVE_AUTO, RAID_VISIBILITY_HIDE_ALL } = require("../gold-actions");
+const { GOLD_RECEIVE_AUTO, RAID_VISIBILITY_HIDE_ALL, goldEarnerValue } = require("../gold-actions");
 const {
   DISCORD_SELECT_OPTION_CAP,
   computeBulkGoldModeOptions,
@@ -52,7 +52,7 @@ function toOptionEmoji(icon) {
 
 /**
  * Builders for the gold view's selects (characters, gold set, difficulty,
- * and raid visibility) and its reset/sub-view buttons. All read selection state
+ * gold earners and raid visibility) and its buttons. All read selection state
  * from filterState at build time.
  * @param {object} deps - discord.js builders, UI, label/format helpers, lang,
  *   t, getRaidsFor, getCharacterName, getGoldSubView and filterState (createGoldFilterState)
@@ -75,6 +75,7 @@ function createGoldToggleRows({
   filterState,
 }) {
   const {
+    earnerChoicesOnPage,
     goldCharactersOnPage,
     resolveGoldCharSelection,
     selectedGoldCharacters,
@@ -340,19 +341,53 @@ function createGoldToggleRows({
       .setDisabled(disabled);
   }
 
+  // Opens the raid visibility page; on any other page it leads back.
   function buildGoldSubViewButton(disabled) {
-    const isVisibility = getGoldSubView() === "visibility";
+    const onGoldPage = getGoldSubView() === "gold";
     return new ButtonBuilder()
       .setCustomId("status-gold:subview")
       .setLabel(t(
-        isVisibility
-          ? "raid-status.goldView.subViewGoldButton"
-          : "raid-status.goldView.subViewVisibilityButton",
+        onGoldPage
+          ? "raid-status.goldView.subViewVisibilityButton"
+          : "raid-status.goldView.subViewGoldButton",
         lang
       ))
-      .setEmoji(isVisibility ? "💰" : "⚙️")
+      .setEmoji(onGoldPage ? "⚙️" : GOLD_RECEIVE_ICON)
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(disabled);
+  }
+
+  function buildGoldEarnersButton(disabled) {
+    return new ButtonBuilder()
+      .setCustomId("status-gold:earners")
+      .setLabel(t("raid-status.goldView.earnersButton", lang))
+      .setEmoji(GOLD_RECEIVE_ICON)
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(disabled);
+  }
+
+  // Each pick flips a character, so nothing is pre-ticked and the numbers
+  // match the lines of the card.
+  function buildGoldEarnersRow(disabled) {
+    const { choices } = earnerChoicesOnPage();
+    if (choices.length === 0) return null;
+    const options = choices.map(({ character, earning }, index) => {
+      const name = getCharacterName(character);
+      const classEmoji = parseCustomEmoji(getClassEmoji(character.class || character.className));
+      return {
+        label: truncateText(`${index + 1}. ${name}`, 100),
+        description: t(`raid-status.goldView.${earning ? "earnerOptionOn" : "earnerOptionOff"}`, lang),
+        value: goldEarnerValue(name, earning),
+        ...(classEmoji ? { emoji: classEmoji } : {}),
+      };
+    });
+    return selectMenu({
+      customId: "status-gold:earner-pick",
+      placeholder: t("raid-status.goldView.earnersPlaceholder", lang),
+      disabled,
+      options,
+      maxValues: options.length,
+    });
   }
 
   function buildVisibilityCharsRow(disabled) {
@@ -478,6 +513,8 @@ function createGoldToggleRows({
 
   return {
     buildGoldCharsRow,
+    buildGoldEarnersButton,
+    buildGoldEarnersRow,
     buildGoldModeRow,
     buildGoldReceiveRow,
     buildGoldResetButton,

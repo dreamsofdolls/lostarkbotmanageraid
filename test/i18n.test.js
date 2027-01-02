@@ -91,11 +91,12 @@ test("raid-check user dropdown describes remaining raids in every language", () 
   );
 });
 
-test("vi gold-earner hint uses the current command wording", () => {
-  assert.equal(
-    TRANSLATIONS.vi["raid-status"].embed.goldEarnerHint,
-    "_💰 Bật gold-earner bằng `/raid-gold-earner roster:<name>`._"
-  );
+test("the gold-earner hint names the page and the button as the card does", () => {
+  for (const [lang, copy] of Object.entries(TRANSLATIONS)) {
+    const { embed, goldView } = copy["raid-status"];
+    assert.ok(embed.goldEarnerHint.includes(`**${goldView.subViewGoldButton}**`), lang);
+    assert.ok(embed.goldEarnerHint.includes(`**${goldView.earnersButton}**`), lang);
+  }
 });
 
 test("raid-check active sync badges are localized without ON/OFF wording", () => {
