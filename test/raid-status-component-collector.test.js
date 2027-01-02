@@ -185,6 +185,7 @@ test("a raid-status click whose defer fails is logged under its label and goes n
 function attachPagedCollector({ backgroundMs = [0, 60, 5] } = {}) {
   const listeners = new Map();
   const edits = [];
+  const picks = [];
   const pages = ["Alpha", "Bravo", "Charlie"];
   let page = 0;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -227,6 +228,9 @@ function attachPagedCollector({ backgroundMs = [0, 60, 5] } = {}) {
       next: async () => {
         page += 1;
       },
+      goldReceive: async () => {
+        picks.push(pages[page]);
+      },
     },
     refreshStateIfStale: async () => {},
   });
@@ -235,7 +239,7 @@ function attachPagedCollector({ backgroundMs = [0, 60, 5] } = {}) {
     user: { id: "owner" },
     deferUpdate: () => sleep(10),
   });
-  return { listeners, edits, click, sleep };
+  return { listeners, edits, picks, click, sleep };
 }
 
 test("two quick page clicks never leave one page's card with another page's controls", async () => {
@@ -247,6 +251,31 @@ test("two quick page clicks never leave one page's card with another page's cont
 
   for (const edit of edits) assert.equal(edit.card, edit.controls);
   assert.deepEqual(edits.at(-1), { card: "Charlie", controls: "Charlie", disabled: false });
+});
+
+test("presses are acted on in the order they were made, whichever acknowledgement returns first", async () => {
+  const { listeners, edits, picks, click, sleep } = attachPagedCollector();
+  const pick = listeners.get("collect")({
+    customId: "status-gold:receive", user: { id: "owner" }, deferUpdate: () => sleep(30),
+  });
+  await Promise.all([pick, click()]);
+
+  assert.deepEqual(picks, ["Alpha"]);
+  assert.equal(edits.at(-1).card, "Bravo");
+});
+
+test("a press whose acknowledgement fails does not hold back the one after it", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const { listeners, edits, picks, click, sleep } = attachPagedCollector();
+  const pick = listeners.get("collect")({
+    customId: "status-gold:receive",
+    user: { id: "owner" },
+    deferUpdate: () => sleep(30).then(() => { throw new Error("Unknown interaction"); }),
+  });
+  await Promise.all([pick, click()]);
+
+  assert.deepEqual(picks, []);
+  assert.equal(edits.at(-1).card, "Bravo");
 });
 
 test("a redraw that finishes after the session ended leaves the expired card", async () => {

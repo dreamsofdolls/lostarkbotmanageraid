@@ -2,6 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { setTimeout } = require("node:timers/promises");
 const {
   ActionRowBuilder,
   ButtonBuilder,
@@ -320,8 +321,9 @@ test("a character that left the roster is skipped and the rest is saved", async 
   assert.deepEqual(flags(), { C1: true, C2: true, C3: false });
 });
 
-test("the command carries a pick from its own menu to the database", async (context) => {
-  let stored = { discordId: "owner-1", language: "vi", accounts: [{ accountName: "Main", characters: roster(8) }] };
+/** The real command over stored rosters. `press` uses one control; its acknowledgement takes `ackMs`. */
+async function openCommand(context, accounts) {
+  let stored = { discordId: "owner-1", language: "vi", accounts };
   context.mock.method(User, "findOne", () => {
     const doc = structuredClone(stored);
     Object.defineProperties(doc, {
@@ -343,13 +345,32 @@ test("the command carries a pick from its own menu to the database", async (cont
   await command.handleStatusCommand({
     user, guildId: "guild", deferReply: async () => {}, editReply: async () => message,
   });
-  const press = (customId, ...values) => listeners.get("collect")({
-    user, customId, values, deferUpdate: async () => {}, followUp: async () => {},
-  });
-  await press("status-view:toggle", "gold");
+  return {
+    press: (customId, values = [], ackMs = 0) => listeners.get("collect")({
+      user, customId, values, deferUpdate: () => setTimeout(ackMs), followUp: async () => {},
+    }),
+    earners: (page) => [...countedGoldEarners(stored.accounts[page].characters)].map(getCharacterName),
+  };
+}
+
+test("the command carries a pick from its own menu to the database", async (context) => {
+  const { press, earners } = await openCommand(context, [{ accountName: "Main", characters: roster(8) }]);
+  await press("status-view:toggle", ["gold"]);
   await press("status-gold:earners");
-  await press("status-gold:earner-pick", "C1", "C2");
-  assert.deepEqual([...countedGoldEarners(stored.accounts[0].characters)].map(getCharacterName), ["C1", "C2"]);
+  await press("status-gold:earner-pick", ["C1", "C2"]);
+  assert.deepEqual(earners(0), ["C1", "C2"]);
+});
+
+test("a pick stays on its own roster when the next-page button follows at once", async (context) => {
+  const { press, earners } = await openCommand(context, [
+    { accountName: "One", characters: roster(8) },
+    { accountName: "Two", characters: roster(8) },
+  ]);
+  await press("status-view:toggle", ["gold"]);
+  await press("status-gold:earners");
+  await Promise.all([press("status-gold:earner-pick", ["C1"], 20), press("status:next")]);
+  assert.deepEqual(earners(0), ["C1"]);
+  assert.deepEqual(earners(1), ["C1", "C2", "C3", "C4", "C5", "C6"]);
 });
 
 test("a name the menu did not offer changes nothing", async () => {

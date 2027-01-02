@@ -59,12 +59,19 @@ function attachRaidStatusComponentCollector({
     isSessionEnded: () => collectorEnded,
   });
 
+  // Presses are acknowledged as they come and acted on in that order. Their
+  // acknowledgements can overtake each other, and "next" right after a menu
+  // pick would then move the page before the pick is read.
+  let lastAcknowledged = Promise.resolve();
+
   async function routeOwnerComponent(component) {
     const route = getStatusComponentRoute(component.customId || "");
     if (!route) return;
 
     if (route.editDriven) {
-      const deferred = await deferOrWarn("[raid-status component]", component.deferUpdate());
+      const acknowledged = deferOrWarn("[raid-status component]", component.deferUpdate());
+      lastAcknowledged = lastAcknowledged.then(() => acknowledged);
+      const deferred = await lastAcknowledged;
       if (!deferred) return;
     }
 

@@ -13,6 +13,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 - The gold and visibility pages of `/raid-status` open with one or two sentences instead of a paragraph.
 
 ### Fixed
+- On the `/raid-status` card, **Next** pressed right after a menu pick could send that pick to the next roster (raids that earn gold, difficulty, raid visibility). Presses are now acted on in the order they were made.
 - A page of lostark.bible without any roster data, such as a maintenance page, now counts as a failed read. `/raid-add-roster` used to answer that the roster does not exist and to ask for the name again, and a refresh took the roster for gone.
 - `/raid-log` says that Bible is down, blocking, or unreadable when the site answers with a server error or another page, instead of "unknown error".
 
