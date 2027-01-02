@@ -211,6 +211,11 @@ function createRosterFetchService({ bibleLimiter }) {
     return characters;
   }
 
+  // The data of a page holds a roster, a profile (a hidden roster), or an empty
+  // header (an unknown name). A page with none of these answers nothing about
+  // the character: a maintenance page, or one whose shape has changed.
+  const ROSTER_PAGE_DATA = /\bheader:(?:\{|void 0|null)|\broster:\[/;
+
   async function fetchRosterCharacters(seedCharacterName) {
     return bibleLimiter.run(() => fetchRosterCharactersRaw(seedCharacterName));
   }
@@ -263,6 +268,9 @@ function createRosterFetchService({ bibleLimiter }) {
       });
     }
 
+    if (characters.length === 0 && !ROSTER_PAGE_DATA.test(html)) {
+      throw new Error("lostark.bible returned a page without roster data");
+    }
     return mergeRosterPayload(characters, html, document);
   }
 

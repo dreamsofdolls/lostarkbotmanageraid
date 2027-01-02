@@ -128,3 +128,16 @@ test("a hidden-roster page with a header but no character cards still fetches no
 
   assert.deepEqual(characters, []);
 });
+
+// A maintenance page and a page whose shape has changed are no answer about
+// the character, so neither may read as "this roster does not exist".
+test("a page that carries no roster data is a failed read, not an empty roster", async (t) => {
+  await assert.rejects(
+    fetchRoster(t, "<html><head><title>Maintenance</title></head><body><h1>Back soon</h1></body></html>"),
+    /without roster data/
+  );
+});
+
+test("the page of an unknown name stays an empty roster", async (t) => {
+  assert.deepEqual(await fetchRoster(t, "<html><body><h1>Character Not Found</h1><script>data:{header:void 0}</script></body></html>"), []);
+});

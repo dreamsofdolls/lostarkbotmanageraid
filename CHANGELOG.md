@@ -10,6 +10,10 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 - A new maintenance reminder takes the place of the one before it. The countdowns at 15, 10, 5 and 1 minutes used to stay up to ten minutes each, so two or three stood in the channel at once.
 - Cancel is grey in the cards of `/raid-add-roster`, `/raid-edit-roster` and `/raid-gold-earner`. Nothing is saved before Save, so the red said there was something to lose. Red stays on what cannot be undone.
 
+### Fixed
+- A page of lostark.bible without any roster data, such as a maintenance page, now counts as a failed read. `/raid-add-roster` used to answer that the roster does not exist and to ask for the name again, and a refresh took the roster for gone.
+- `/raid-log` says that Bible is down, blocking, or unreadable when the site answers with a server error or another page, instead of "unknown error".
+
 ## 2027-01-01
 
 ### Changed

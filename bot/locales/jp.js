@@ -308,7 +308,7 @@ module.exports = {
       },
       unavailable: {
         title: "ログ一覧を読み込めませんでしたわ",
-        description: "Bible がリクエストを制限しているか、読み取れないデータが返ってきましたの。",
+        description: "Bible が停止中か、リクエストを制限しているか、読み取れないデータが返ってきましたの。",
         tip: "後でもう一度か、Bible で直接ご覧くださいませ",
       },
       failed: {

@@ -306,7 +306,7 @@ module.exports = {
       },
       unavailable: {
         title: "Couldn't load the log list",
-        description: "Bible is blocking requests, or it returned data I can't read.",
+        description: "Bible is down or blocking requests, or it returned data I can't read.",
         tip: "Try again later, or view it on Bible",
       },
       failed: {

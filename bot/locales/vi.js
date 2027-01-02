@@ -320,7 +320,7 @@ module.exports = {
       },
       unavailable: {
         title: "Chưa tải được danh sách log",
-        description: "Bible đang chặn yêu cầu, hoặc trả về dữ liệu tớ không đọc được.",
+        description: "Bible đang sập, đang chặn yêu cầu, hoặc trả về dữ liệu tớ không đọc được.",
         tip: "Thử lại sau, hoặc xem thẳng trên Bible",
       },
       failed: {

@@ -262,6 +262,12 @@ test("error mapping distinguishes unknown names, private logs, blocked access, t
   const backoff = Object.assign(new Error("HTTP 429"), { status: 429, retryAfterMs: 60_000 });
   await assert.rejects(openFixture({ logsError: backoff }).open("Saturnxd"), error => error === backoff);
   assert.equal(raidLogErrorCode(backoff), "rate_limited");
+  const down = Object.assign(new Error("Bible logs API returned HTTP 503 - closed"), { status: 503 });
+  await assert.rejects(openFixture({ logsError: down }).open("Saturnxd"), hasCode("unavailable"));
+  const changedPage = new Error('Could not parse bible profile for "Saturnxd" (page shape changed?)');
+  await assert.rejects(openFixture({ profileError: changedPage }).open("Saturnxd"), hasCode("unavailable"));
+  const notJson = await new Response("<html></html>").json().catch((error) => error);
+  await assert.rejects(openFixture({ logsError: notJson }).open("Saturnxd"), hasCode("unavailable"));
   assert.equal(raidLogErrorCode(new Error("Internal path")), "failed");
 });
 
