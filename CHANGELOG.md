@@ -9,12 +9,15 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 ### Changed
 - A new maintenance reminder takes the place of the one before it. The countdowns at 15, 10, 5 and 1 minutes used to stay up to ten minutes each, so two or three stood in the channel at once.
 - Cancel is grey in the cards of `/raid-add-roster`, `/raid-edit-roster` and `/raid-gold-earner`. Nothing is saved before Save, so the red said there was something to lose. Red stays on what cannot be undone.
+- The six gold earners of a roster are chosen inside `/raid-status` (`Gold & difficulty` -> **Gold earners**): one menu flips characters and saves at once, and a pick above 6 changes nothing. A roster shared with edit permission can be set there too.
+- The gold and visibility pages of `/raid-status` open with one or two sentences instead of a paragraph.
 
 ### Fixed
 - A page of lostark.bible without any roster data, such as a maintenance page, now counts as a failed read. `/raid-add-roster` used to answer that the roster does not exist and to ask for the name again, and a refresh took the roster for gone.
 - `/raid-log` says that Bible is down, blocking, or unreadable when the site answers with a server error or another page, instead of "unknown error".
 
 ### Removed
+- `/raid-gold-earner`, replaced by the **Gold earners** page inside `/raid-status`.
 - Side tasks: the Side tasks view of `/raid-status`, `/raid-task`, its help page and its line on the raid channel board. Tasks already saved stay in the database. The code behind them leaves with Part 2.
 
 ## 2027-01-01

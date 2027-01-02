@@ -48,7 +48,6 @@ const {
   RAID_CHECK_PAGINATION_SESSION_MS,
 } = require("./handlers/raid-check");
 const { createAddRosterCommand } = require("./handlers/roster/add");
-const { createRaidGoldEarnerCommand } = require("./handlers/roster/gold-earner");
 const { createRaidAuctionCommand } = require("./handlers/raid/auction");
 const { createRaidLogCommand } = require("./handlers/raid/log");
 const { createRaidLogCatalog } = require("./services/raid-log/catalog");
@@ -327,22 +326,6 @@ const {
   createCharacterId,
   isManagerId,
   getPrimaryManagerId,
-});
-
-const {
-  handleRaidGoldEarnerCommand,
-  handleRaidGoldEarnerAutocomplete,
-  handleRaidGoldEarnerButton,
-} = createRaidGoldEarnerCommand({
-  EmbedBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-  UI,
-  User,
-  saveWithRetry,
-  loadUserForAutocomplete: loadCachedUserForAutocomplete,
 });
 
 const { handleRaidAuctionCommand } = createRaidAuctionCommand({
@@ -855,7 +838,6 @@ const RAID_COMMAND_HANDLERS = Object.freeze({
   "raid-language": handleRaidLanguageCommand,
   "raid-help": handleRaidHelpCommand,
   "raid-remove-roster": handleRemoveRosterCommand,
-  "raid-gold-earner": handleRaidGoldEarnerCommand,
   "raid-channel": handleRaidChannelCommand,
   "raid-auto-manage": handleRaidAutoManageCommand,
   "raid-announce": handleRaidAnnounceCommand,
@@ -896,8 +878,6 @@ module.exports = {
   handleAddRosterButton,
   handleEditRosterAutocomplete,
   handleEditRosterButton,
-  handleRaidGoldEarnerAutocomplete,
-  handleRaidGoldEarnerButton,
   handleLocalSyncButton,
   handleLocalSyncRosterSelect,
   applyLocalSyncPreviewJob,

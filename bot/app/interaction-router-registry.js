@@ -25,7 +25,6 @@ const RAID_COMMAND_NAMES = Object.freeze([
   "raid-channel",
   "raid-auto-manage",
   "raid-announce",
-  "raid-gold-earner",
   "raid-share",
   "raid-language",
   "raid-auction",
@@ -64,7 +63,6 @@ function createRaidInteractionRouter({
       "raid-channel": handlers.handleRaidChannelAutocomplete,
       "raid-auto-manage": handlers.handleRaidAutoManageAutocomplete,
       "raid-task": handlers.handleRaidTaskAutocomplete,
-      "raid-gold-earner": handlers.handleRaidGoldEarnerAutocomplete,
       "raid-server": handlers.handleRaidServerAutocomplete,
     },
     modalRoutes: [
@@ -91,7 +89,6 @@ function createRaidInteractionRouter({
       { prefix: "add-roster:", handle: handlers.handleAddRosterButton },
       { prefix: "edit-roster:", handle: handlers.handleEditRosterButton },
       { prefix: "raid-task:", handle: handlers.handleRaidTaskButton },
-      { prefix: "gold-earner:", handle: handlers.handleRaidGoldEarnerButton },
     ],
   });
 }

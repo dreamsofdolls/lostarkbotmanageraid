@@ -619,65 +619,6 @@ module.exports = {
       tip: "Thử lại sau vài giây",
     },
   },
-  "raid-gold-earner": {
-    autocomplete: {
-      rosterChoice: "📁 {name} · {earners}/{total} nhân vật ăn gold",
-    },
-    notice: {
-      missingRosterTitle: "Cần option roster",
-      missingRosterDescription: "Tớ cần biết cậu muốn chỉnh roster nào, và cậu chỉ chỉnh được roster của chính cậu.",
-      missingRosterTip: "Gõ roster: rồi chọn tên từ gợi ý",
-      emptyTitle: "Roster trống",
-      emptyDescription: "Roster **{accountName}** chưa có char nào.",
-      emptyTip: "Thêm char bằng /raid-edit-roster rồi quay lại đây",
-      goneTitle: "Roster vừa đổi",
-      goneDescription: "Trong lúc cậu chọn, roster **{rosterName}** đã bị xoá hoặc đổi tên nên tớ chưa lưu gì.",
-      goneTip: "Gõ lại /raid-gold-earner rồi chọn roster từ gợi ý",
-    },
-    picker: {
-      title: "{checkIcon} Chọn gold-earner cho {accountName}",
-      rosterLine: "Roster: **{accountName}**",
-      headerLine: "Chọn tối đa **{cap}** char nhận gold tuần (giới hạn 6 char / account / tuần):",
-      selectingLine: "Đang chọn: **{selected}** / {cap}",
-      footerHint: "{iconInfo} Thẻ mở 5 phút, hết giờ tự đóng. Bấm **Lưu** để lưu, **Huỷ** để bỏ.{overflow}",
-      overflow: "\n{iconWarn} Có {count} char ngoài top {cap} không hiện ở đây (thiết lập nhận gold cũ của chúng vẫn giữ nguyên).",
-      footerText: "Card tự đóng sau 5 phút",
-      confirmLabel: "Lưu ({count})",
-      cancelLabel: "Huỷ",
-    },
-    expired: {
-      title: "{iconWarn} Phiên đã hết hạn",
-      description: "Roster **{accountName}**: phiên 5 phút đã hết, không có gì được lưu. Chạy lại `/raid-gold-earner` để làm lại.",
-      staleSessionTitle: "Card đã hết giờ",
-      staleSessionDescription: "Card này đã đóng, vì quá 5 phút hoặc bot vừa khởi động lại.",
-      staleSessionTip: "Gõ lại /raid-gold-earner để tớ mở card mới cho cậu",
-    },
-    cancelled: {
-      title: "{iconInfo} Đã huỷ",
-      description: "Roster **{accountName}**: không có gì được lưu. Chạy lại `/raid-gold-earner` khi cậu sẵn sàng.",
-    },
-    auth: {
-      notYourSessionTitle: "Card này không phải của cậu",
-      notYourSessionDescription: "Chỉ người gõ lệnh mới bấm được card này.",
-      notYourSessionTip: "Muốn chỉnh gold-earner của cậu thì gõ /raid-gold-earner riêng nhé",
-    },
-    capWarn: {
-      title: "Đủ {cap} char rồi",
-      description: "Lost Ark chỉ cho **{cap}** char nhận gold mỗi account mỗi tuần.",
-      tip: "Bỏ tick một char khác trước rồi mới tick char này",
-    },
-    saved: {
-      title: "{checkIcon} Đã lưu gold-earner",
-      description: "Roster **{accountName}**: {count}/{cap} char nhận gold tuần này. Mở `/raid-status` để xem tổng gold mới nha~",
-      charactersField: "Gold-earner ({count})",
-      noneSelected: "_Chưa chọn gold-earner nào._",
-    },
-    saveFail: {
-      title: "Chưa lưu được gold-earner",
-      description: "Tớ chưa lưu được lựa chọn gold-earner của cậu lần này.",
-      tip: "Thử lại sau vài giây",
-    },
-  },
   "raid-remove-roster": {
     invalid: {
       actionTitle: "Action không hợp lệ",
@@ -2110,14 +2051,14 @@ module.exports = {
         know: "Char giữ lại thì tiến độ không đổi.",
       },
       gold: {
-        brief: "chọn 6 char nhận gold",
-        lead: "Chọn char nhận gold, tối đa 6 mỗi roster.",
-        sample: "/raid-gold-earner roster:Qiylyn",
+        name: "Gold",
+        brief: "6 char, mỗi char 3 raid",
+        lead: "Tối đa 6 char mỗi roster nhận gold, mỗi char tối đa 3 raid mỗi tuần.",
         lines: [
-          "Char mới thêm được bật sẵn, alt thì vào đây tắt",
-          "Đủ 6 rồi thì bỏ một char trước",
+          "Mở `/raid-status`, sang trang **Gold & độ khó**, rồi bấm **Char ăn gold**",
+          "Char mới thêm được bật sẵn; muốn đổi thì tick cả char bỏ lẫn char thêm trong một lượt",
         ],
-        know: "Raid nào nhận gold thì chọn ở /raid-status, trang Gold & độ khó.",
+        know: "Raid nhận gold của từng char cũng chọn ngay trên trang Gold & độ khó.",
       },
       remove: {
         brief: "xóa roster hoặc char",

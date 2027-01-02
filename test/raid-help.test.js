@@ -184,6 +184,19 @@ test("a page picked under /raid-help replaces the card and keeps its language", 
   assert.equal(components[0].toJSON().components[0].custom_id, "raid-help:select:jp");
 });
 
+test("the gold help topic has no command and names the /raid-status gold page and earners button", () => {
+  assert.equal(HELP_PAGES.gold.command, undefined);
+  for (const lang of LANGUAGES) {
+    const text = textOf(buildHelpEmbed("gold", lang));
+    assert.ok(text.includes("/raid-status"), `${lang}: ${text}`);
+    assert.ok(text.includes(t("raid-status.goldView.subViewGoldButton", lang)), `${lang}: ${text}`);
+    assert.ok(text.includes(t("raid-status.goldView.earnersButton", lang)), `${lang}: ${text}`);
+    assert.match(text, /\b6\b/, `${lang}: ${text}`);
+    assert.match(text, /\b3\b/, `${lang}: ${text}`);
+    assert.doesNotMatch(text, /raid-gold-earner/, `${lang}: ${text}`);
+  }
+});
+
 test("a page picked on the channel board goes to the picker alone, in their language, and the menu is free again", async () => {
   const components = buildRaidChannelWelcomeComponents("en");
   const interaction = makeInteraction({ customId: RAID_BOARD_MENU_ID, values: ["post"], message: { components } });

@@ -599,65 +599,6 @@ module.exports = {
       tip: "Try again in a few seconds",
     },
   },
-  "raid-gold-earner": {
-    autocomplete: {
-      rosterChoice: "📁 {name} · {earners}/{total} gold earners",
-    },
-    notice: {
-      missingRosterTitle: "Need the roster option",
-      missingRosterDescription: "I need to know which roster to change, and you can only change your own.",
-      missingRosterTip: "Type roster: and pick the name from the suggestions",
-      emptyTitle: "Empty roster",
-      emptyDescription: "Roster **{accountName}** has no characters yet.",
-      emptyTip: "Add characters with /raid-edit-roster, then come back here",
-      goneTitle: "Roster changed",
-      goneDescription: "While you were picking, roster **{rosterName}** was removed or renamed, so I saved nothing.",
-      goneTip: "Run /raid-gold-earner again and pick the roster from the suggestions",
-    },
-    picker: {
-      title: "{checkIcon} Pick gold-earners for {accountName}",
-      rosterLine: "Roster: **{accountName}**",
-      headerLine: "Pick up to **{cap}** characters to earn weekly gold (6 per account per week):",
-      selectingLine: "Selected: **{selected}** / {cap}",
-      footerHint: "{iconInfo} This card closes after 5 minutes. Press **Save** to save, **Cancel** to discard.{overflow}",
-      overflow: "\n{iconWarn} {count} character(s) beyond the top {cap} are not listed here (their current gold-earner setting stays unchanged).",
-      footerText: "This card closes after 5 minutes",
-      confirmLabel: "Save ({count})",
-      cancelLabel: "Cancel",
-    },
-    expired: {
-      title: "{iconWarn} Session expired",
-      description: "Roster **{accountName}**: 5-minute session ended with nothing saved. Run `/raid-gold-earner` again to retry.",
-      staleSessionTitle: "This card has closed",
-      staleSessionDescription: "This card has closed, because 5 minutes passed or the bot restarted.",
-      staleSessionTip: "Run /raid-gold-earner again and I'll open a new card for you",
-    },
-    cancelled: {
-      title: "{iconInfo} Cancelled",
-      description: "Roster **{accountName}**: nothing was saved. Run `/raid-gold-earner` again whenever you're ready.",
-    },
-    auth: {
-      notYourSessionTitle: "This card isn't yours",
-      notYourSessionDescription: "Only the person who ran the command can use this card.",
-      notYourSessionTip: "To set your own gold-earners, run /raid-gold-earner yourself",
-    },
-    capWarn: {
-      title: "Already at {cap} characters",
-      description: "Lost Ark lets only **{cap}** characters per account earn gold each week.",
-      tip: "Untick another character first, then tick this one",
-    },
-    saved: {
-      title: "{checkIcon} Gold-earners saved",
-      description: "Roster **{accountName}**: {count}/{cap} characters earn gold this week. Open `/raid-status` to see the updated gold totals.",
-      charactersField: "Gold-earner ({count})",
-      noneSelected: "_No gold-earner selected._",
-    },
-    saveFail: {
-      title: "Gold-earners not saved",
-      description: "I couldn't save your gold-earner picks this time.",
-      tip: "Try again in a few seconds",
-    },
-  },
   "raid-remove-roster": {
     invalid: {
       actionTitle: "Invalid action",
@@ -2090,14 +2031,14 @@ module.exports = {
         know: "Characters you keep hold on to their progress.",
       },
       gold: {
-        brief: "pick 6 gold earners",
-        lead: "Picks who earns gold, up to 6 per roster.",
-        sample: "/raid-gold-earner roster:Qiylyn",
+        name: "Gold",
+        brief: "6 earners, 3 raids each",
+        lead: "Up to 6 characters per roster earn gold, on up to 3 raids each.",
         lines: [
-          "New characters start switched on; switch alts off here",
-          "With 6 picked, drop one before adding another",
+          "Open `/raid-status`, switch to **Gold & difficulty**, then press **Gold earners**",
+          "New characters start switched on; tick the ones to drop and add together in one pick",
         ],
-        know: "Which raids earn gold is set in /raid-status, Gold & difficulty.",
+        know: "Pick the gold raids of each character on the same Gold & difficulty page.",
       },
       remove: {
         brief: "delete a roster or character",

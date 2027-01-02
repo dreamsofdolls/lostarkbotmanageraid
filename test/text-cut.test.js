@@ -11,7 +11,7 @@ const {
   truncateText,
 } = require("../bot/utils/raid/common/shared");
 const { truncateChoice } = require("../bot/utils/raid/common/autocomplete");
-const { buildFlipPickerComponents, buildTogglePickerComponents } = require("../bot/utils/raid/roster-picker");
+const { buildFlipPickerComponents } = require("../bot/utils/raid/roster-picker");
 
 // `count` filler units, then an emoji whose two units sit at count + 1 and
 // count + 2, so a cut after count + 1 units would keep only its first half.
@@ -37,7 +37,7 @@ test("truncateChoice cuts a label and a value on a whole character", () => {
   assert.equal(choice.value, "x".repeat(99));
 });
 
-test("picker buttons and options never end their text on half an emoji", () => {
+test("picker options never end their text on half an emoji", () => {
   const base = {
     session: { sessionId: "s1", chars: [{}] },
     ActionRowBuilder,
@@ -47,13 +47,6 @@ test("picker buttons and options never end their text on half an emoji", () => {
     confirmLabel: "OK",
     cancelLabel: "No",
   };
-  const [buttons] = buildTogglePickerComponents({
-    ...base,
-    buttonsPerRow: 5,
-    describeButton: () => ({ label: straddling(76), selected: false }),
-  });
-  assert.equal(buttons.toJSON().components[0].label, `${"x".repeat(76)}...`);
-
   const [select] = buildFlipPickerComponents({
     ...base,
     StringSelectMenuBuilder,

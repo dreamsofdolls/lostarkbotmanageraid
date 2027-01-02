@@ -67,16 +67,20 @@ test("chunkLinesIntoFields returns no field for no lines", () => {
   assert.deepEqual(chunkLinesIntoFields([], "Character (0)"), []);
 });
 
-test("buildPickerClosedEmbed merges title vars and keeps the gold-earner shape", () => {
+test("buildPickerClosedEmbed merges title vars and keeps the expired and cancelled shapes", () => {
   const { EmbedBuilder } = require("discord.js");
   const { t } = require("../bot/services/i18n");
   const { buildPickerClosedEmbed } = require("../bot/handlers/roster/picker/render");
   const UI = { colors: { muted: 1 }, icons: { warn: "[warn]", info: "[info]" } };
 
-  const gold = buildPickerClosedEmbed({
-    EmbedBuilder, UI, t, keyPrefix: "raid-gold-earner", state: "expired", lang: "vi", vars: { accountName: "A" },
+  const expired = buildPickerClosedEmbed({
+    EmbedBuilder, UI, t, keyPrefix: "raid-edit-roster", state: "expired", lang: "vi",
+    vars: { rosterName: "A" }, titleVars: { rosterIcon: "❓", rosterName: "A" },
   }).toJSON();
-  assert.equal(gold.title, t("raid-gold-earner.expired.title", "vi", { iconWarn: "[warn]" }));
+  assert.equal(
+    expired.title,
+    t("raid-edit-roster.expired.title", "vi", { iconWarn: "[warn]", rosterIcon: "❓", rosterName: "A" })
+  );
 
   const roster = buildPickerClosedEmbed({
     EmbedBuilder, UI, t, keyPrefix: "raid-add-roster", state: "cancelled", lang: "vi",

@@ -44,7 +44,6 @@ Replies are private (ephemeral) unless a row says otherwise.
 | `/raid-set` | anyone (self); Raid Manager (rosters they registered) | Update one character: `complete` / `process <gate>` / `reset`. Rosters a manager registered show 👥 in autocomplete |
 | `/raid-check` | Raid Manager | Scan rosters for pending characters from iLvl 1720 up, with **Sync-check all** |
 | `/raid-auto-manage` | anyone (self) | `on` / `off` / `sync` / `status` for Bible auto-sync · `local-on` / `local-off` for Local Sync · `reset` your own progress and sync state (two-step confirm) |
-| `/raid-gold-earner` | anyone (self) | Choose which characters earn gold (6 per account per week) |
 | `/raid-auction` | anyone (self) | Bid calculator for 4- and 8-player parties; replies publicly, input errors stay private |
 | `/raid-log` | anyone | A character's public logs with scores and links to Bible ([Raid log lookup](#raid-log-lookup)) |
 | `/raid-share` | Raid Manager | `grant` / `revoke` / `list` sharing of all your rosters with another user |
@@ -68,8 +67,8 @@ and `/raid-share`.
   - the gold dropdown pins 1 to 3 gold raids and keeps the choice across weekly resets; 🔄 **Reset gold** returns them to automatic;
   - the difficulty dropdown is the sole place that changes a character's permanent weekly raid mode (applying at once before a raid has run and queuing for the next weekly reset after it ran); clearing a different difficulty during the week via sync or manual commands counts for that week only and automatically reverts on weekly reset (or immediately if all gates are manually reset back to 0), without adding an `after reset` suffix to the Raid tab;
   - each save posts one summary;
-  - ⚙️ **Raid visibility** opens a page where an unticked raid is hidden (💤) from the Raid tab and `/raid-check` while a shown one is marked 🔹; its gold is unchanged, the choice stays across weekly resets, and 🔄 **Show all** brings every raid back.
-- `/raid-gold-earner` pre-checks the top 6 by iLvl the first time for older data; new characters default to on.
+  - ⚙️ **Raid visibility** opens a page where an unticked raid is hidden (💤) from the Raid tab and `/raid-check` while a shown one is marked 🔹; its gold is unchanged, the choice stays across weekly resets, and 🔄 **Show all** brings every raid back;
+  - 💰 **Gold earners** opens a third page listing each character with 💰 or ⬜ (up to 6 per roster; new characters default to on), where one menu flips characters and saves at once.
 
 ### Sync
 

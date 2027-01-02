@@ -58,7 +58,6 @@ const RICH_CARD_FILES = new Set([
   "bot/handlers/raid-status/view/view.js",
   "bot/handlers/roster/add/view.js",
   "bot/handlers/roster/edit/edit-render.js",
-  "bot/handlers/roster/gold-earner/render.js",
   "bot/handlers/roster/picker/render.js",
   "bot/services/auto-manage/reports/embeds.js",
   "bot/services/help/pages.js",

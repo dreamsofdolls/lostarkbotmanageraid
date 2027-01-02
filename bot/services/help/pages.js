@@ -29,7 +29,7 @@ const HELP_PAGES = Object.freeze({
   auction: { icon: "auction", command: "/raid-auction" },
   rosteradd: { icon: "rosteradd", command: "/raid-add-roster" },
   rosteredit: { icon: "rosteredit", command: "/raid-edit-roster" },
-  gold: { icon: "gold", command: "/raid-gold-earner" },
+  gold: { icon: "gold" },
   remove: { icon: "remove", command: "/raid-remove-roster" },
   guild: { icon: "guild", command: "/raid-check", audience: "manager" },
   share: { icon: "share", command: "/raid-share", audience: "sharing" },

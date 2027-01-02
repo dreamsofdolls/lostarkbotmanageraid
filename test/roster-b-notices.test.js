@@ -1,7 +1,6 @@
 "use strict";
 
-// B notices on /raid-add-roster, /raid-edit-roster, /raid-remove-roster and
-// /raid-gold-earner.
+// B notices on /raid-add-roster, /raid-edit-roster and /raid-remove-roster.
 
 process.env.RAID_MANAGER_ID = "manager-1";
 
@@ -19,7 +18,6 @@ const {
 const { createAddRosterCommand } = require("../bot/handlers/roster/add");
 const { createEditRosterCommand } = require("../bot/handlers/roster/edit");
 const { createRemoveRosterCommand } = require("../bot/handlers/roster/remove");
-const { createRaidGoldEarnerCommand } = require("../bot/handlers/roster/gold-earner");
 const {
   UI,
   buildNoticeEmbed,
@@ -201,19 +199,6 @@ test("add-roster failure stays public and clears the picker", async () => {
   assert.ok(embed.title.startsWith(icon("failure")), embed.title);
   assert.doesNotMatch(embed.description, /write conflict/);
   assert.match(embed.fields?.find((field) => field.name === detailName)?.value || "", /write conflict on accounts\.3/);
-});
-
-test("gold-earner stale picker is expired", async () => {
-  clearUserLanguageCache();
-  const { handleRaidGoldEarnerButton } = createRaidGoldEarnerCommand(rosterDeps(userModel(null)));
-  const { calls, interaction } = recorder({ customId: "gold-earner:confirm:gone" });
-
-  await handleRaidGoldEarnerButton(interaction);
-
-  const embed = lastEmbed(calls);
-  assert.ok(embed.title.startsWith(icon("expired")), embed.title);
-  assert.equal(embed.color, UI.colors.muted);
-  assert.ok(embed.footer?.text.startsWith("💡 "), embed.footer?.text);
 });
 
 test("a picker pressed by someone else is guard with a tip", async () => {

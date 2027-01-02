@@ -1,8 +1,7 @@
 "use strict";
 
 const ROSTER_PICKER_ACTION = Object.freeze({
-  toggle: "toggle",
-  // The roster commands' dropdown: every picked option flips that character.
+  // The dropdown: every picked option flips that character.
   pick: "pick",
   cancel: "cancel",
   confirm: "confirm",
@@ -14,8 +13,6 @@ function parseRosterPickerCustomId(customId) {
     prefix: parts[0] || "",
     action: parts[1] || "",
     sessionId: parts[2] || "",
-    indexText: parts[3] || "",
-    parts,
   };
 }
 
@@ -28,22 +25,14 @@ function getRosterPickerRoute(customId, { prefix } = {}) {
     : null;
   if (!action) return null;
 
-  const route = {
+  return {
     prefix: parsed.prefix,
     action,
     sessionId: parsed.sessionId,
   };
-
-  if (action === ROSTER_PICKER_ACTION.toggle) {
-    const index = Number(parsed.indexText);
-    route.index = Number.isInteger(index) ? index : null;
-  }
-
-  return route;
 }
 
 module.exports = {
   ROSTER_PICKER_ACTION,
   getRosterPickerRoute,
-  parseRosterPickerCustomId,
 };

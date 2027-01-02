@@ -38,6 +38,32 @@ test("raid-sync is no longer registered as a standalone slash command", () => {
   assert.ok(!commandsTest.getRaidCommandDispatchNames().includes("raid-sync"));
 });
 
+test("/raid-gold-earner is retired: not registered, routed or dispatched", async () => {
+  const registeredCommandNames = commands.map((command) => command.toJSON().name);
+
+  assert.ok(!registeredCommandNames.includes("raid-gold-earner"));
+  assert.ok(!RAID_COMMAND_NAMES.includes("raid-gold-earner"));
+  assert.ok(!commandsTest.getRaidCommandDispatchNames().includes("raid-gold-earner"));
+
+  // Old cards with gold-earner: controls stay silent after retirement.
+  const reached = [];
+  const handlers = new Proxy({}, { get: (_, name) => async () => reached.push(name) });
+  const router = createRaidInteractionRouter({ MessageFlags: { Ephemeral: 64 }, handlers });
+  const is = (kind) => () => kind;
+  for (const customId of ["gold-earner:pick:s", "gold-earner:confirm:s"]) {
+    await router.handle({
+      id: customId,
+      customId,
+      isChatInputCommand: is(false),
+      isAutocomplete: is(false),
+      isStringSelectMenu: is(customId.includes(":pick:")),
+      isButton: is(customId.includes(":confirm:")),
+      isModalSubmit: is(false),
+    });
+  }
+  assert.deepEqual(reached, []);
+});
+
 test("interaction router allowlist includes every registered slash command", () => {
   const registeredCommandNames = commands.map((command) => command.toJSON().name);
   const missingFromRouter = registeredCommandNames.filter(
@@ -70,7 +96,6 @@ test("Local Sync confirmation buttons route globally outside raid-status collect
     handleRaidChannelAutocomplete: noop,
     handleRaidAutoManageAutocomplete: noop,
     handleRaidTaskAutocomplete: noop,
-    handleRaidGoldEarnerAutocomplete: noop,
     handleLocalSyncButton: async () => { localSyncCalls += 1; },
   };
   const router = createRaidInteractionRouter({
@@ -105,7 +130,6 @@ test("Local Sync roster selects route through the exported console handler", asy
       handleRaidChannelAutocomplete: noop,
       handleRaidAutoManageAutocomplete: noop,
       handleRaidTaskAutocomplete: noop,
-      handleRaidGoldEarnerAutocomplete: noop,
       handleLocalSyncRosterSelect: async () => { rosterSelectCalls += 1; },
     },
   });
@@ -158,7 +182,6 @@ test("roster picker selects route to the roster component handlers", async () =>
       handleRaidChannelAutocomplete: noop,
       handleRaidAutoManageAutocomplete: noop,
       handleRaidTaskAutocomplete: noop,
-      handleRaidGoldEarnerAutocomplete: noop,
       handleAddRosterButton: async () => { calls.add += 1; },
       handleEditRosterButton: async () => { calls.edit += 1; },
     },

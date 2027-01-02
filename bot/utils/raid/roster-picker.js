@@ -7,38 +7,6 @@ function newPickerSessionId() {
   return crypto.randomBytes(8).toString("hex");
 }
 
-function truncateButtonLabel(value) {
-  const text = String(value || "");
-  return text.length > 80 ? `${cutText(text, 77)}...` : text;
-}
-
-function buildToggleButtonRows({
-  session,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  customIdPrefix,
-  buttonsPerRow,
-  describeButton,
-}) {
-  const rows = [];
-  for (let rowStart = 0; rowStart < session.chars.length; rowStart += buttonsPerRow) {
-    const row = new ActionRowBuilder();
-    const rowEnd = Math.min(rowStart + buttonsPerRow, session.chars.length);
-    for (let index = rowStart; index < rowEnd; index += 1) {
-      const description = describeButton(session.chars[index], index, session);
-      const button = new ButtonBuilder()
-        .setCustomId(`${customIdPrefix}:toggle:${session.sessionId}:${index}`)
-        .setLabel(truncateButtonLabel(description.label))
-        .setStyle(description.selected ? ButtonStyle.Success : ButtonStyle.Secondary);
-      if (description.emoji) button.setEmoji(description.emoji);
-      row.addComponents(button);
-    }
-    rows.push(row);
-  }
-  return rows;
-}
-
 function buildConfirmCancelRow({
   session,
   ActionRowBuilder,
@@ -61,13 +29,6 @@ function buildConfirmCancelRow({
     .setStyle(ButtonStyle.Secondary);
 
   return new ActionRowBuilder().addComponents(confirmBtn, cancelBtn);
-}
-
-function buildTogglePickerComponents(options) {
-  return [
-    ...buildToggleButtonRows(options),
-    buildConfirmCancelRow(options),
-  ];
 }
 
 const SELECT_OPTION_TEXT_MAX = 100;
@@ -191,7 +152,6 @@ async function authorizePickerSession({
 module.exports = {
   newPickerSessionId,
   buildFlipPickerComponents,
-  buildTogglePickerComponents,
   resolveAdminMention,
   clearPickerSession,
   handlePickerSessionTimeout,

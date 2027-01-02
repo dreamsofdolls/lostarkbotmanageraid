@@ -77,9 +77,9 @@ const characterSchema = new mongoose.Schema(
     combatScore: { type: String, default: "" },
     // Default true: chars added via /raid-add-roster opt INTO the gold rollup
     // by default. The 6-gold-earner-per-account-per-week LA cap is enforced
-    // at the picker level in /raid-gold-earner, not here at the schema -
-    // the schema just decides what a freshly-saved char should look like
-    // when no explicit value was supplied. Existing docs saved before
+    // by the Gold earners page of /raid-status and countedGoldEarners, not here
+    // at the schema; the schema just decides what a freshly-saved char should
+    // look like when no explicit value was supplied. Existing docs saved before
     // this default flip retain whatever value they had stored (Mongoose
     // default only kicks in for missing fields at write time).
     isGoldEarner: { type: Boolean, default: true },

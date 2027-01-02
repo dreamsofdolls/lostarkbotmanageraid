@@ -6,18 +6,7 @@ const assert = require("node:assert/strict");
 const {
   ROSTER_PICKER_ACTION,
   getRosterPickerRoute,
-  parseRosterPickerCustomId,
 } = require("../bot/handlers/roster/picker/picker-routes");
-
-test("roster picker parser keeps prefix, action, session id, and index slots", () => {
-  assert.deepEqual(parseRosterPickerCustomId("gold-earner:toggle:sess1:6"), {
-    prefix: "gold-earner",
-    action: "toggle",
-    sessionId: "sess1",
-    indexText: "6",
-    parts: ["gold-earner", "toggle", "sess1", "6"],
-  });
-});
 
 test("roster picker routes classify common picker actions", () => {
   assert.deepEqual(getRosterPickerRoute("add-roster:cancel:abc", { prefix: "add-roster" }), {
@@ -32,16 +21,11 @@ test("roster picker routes classify common picker actions", () => {
   });
 });
 
-test("roster picker routes parse toggle index and reject bad prefixes/actions", () => {
-  assert.deepEqual(getRosterPickerRoute("gold-earner:toggle:sess1:6", { prefix: "gold-earner" }), {
-    prefix: "gold-earner",
-    action: ROSTER_PICKER_ACTION.toggle,
-    sessionId: "sess1",
-    index: 6,
-  });
-  assert.equal(getRosterPickerRoute("gold-earner:toggle:sess1:wat", { prefix: "gold-earner" }).index, null);
-  assert.equal(getRosterPickerRoute("edit-roster:toggle:sess1:0", { prefix: "gold-earner" }), null);
-  assert.equal(getRosterPickerRoute("gold-earner:nope:sess1", { prefix: "gold-earner" }), null);
+test("roster picker routes reject another picker's prefix and an unknown action", () => {
+  assert.equal(getRosterPickerRoute("edit-roster:pick:sess1", { prefix: "add-roster" }), null);
+  assert.equal(getRosterPickerRoute("edit-roster:nope:sess1", { prefix: "edit-roster" }), null);
+  // A button of the card from before the menu: its session is long closed.
+  assert.equal(getRosterPickerRoute("add-roster:toggle:sess1:6", { prefix: "add-roster" }), null);
 });
 
 test("roster picker routes parse the dropdown pick action", () => {

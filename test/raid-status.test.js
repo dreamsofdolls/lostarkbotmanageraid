@@ -1657,10 +1657,10 @@ test("buildAccountPageEmbed: can suppress the gold-earner hint for raid-check", 
     { showGoldEarnerHint: false }
   );
 
-  assert.doesNotMatch(embed.toJSON().description || "", /\/raid-gold-earner/);
+  assert.doesNotMatch(embed.toJSON().description || "", /Char ăn gold|Gold earners|受取キャラ|\/raid-gold-earner/);
 });
 
-test("buildAccountPageEmbed: omits '/raid-gold-earner' hint when every eligible char is already a gold-earner (no decision left)", () => {
+test("buildAccountPageEmbed: omits gold-earner hint when every eligible char is already a gold-earner (no decision left)", () => {
   // Cap-reached-or-below state: every eligible char in the account is
   // marked. Nothing for the user to flip via the picker, so the hint is
   // redundant. Covers both "5 chars all earner" (sub-cap) and "6 chars all
@@ -1676,10 +1676,10 @@ test("buildAccountPageEmbed: omits '/raid-gold-earner' hint when every eligible 
     getStatusRaidsForCharacter
   );
   const desc = embed.toJSON().description || "";
-  assert.doesNotMatch(desc, /\/raid-gold-earner/);
+  assert.doesNotMatch(desc, /Char ăn gold|Gold earners|受取キャラ|\/raid-gold-earner/);
 });
 
-test("buildAccountPageEmbed: omits '/raid-gold-earner' hint when non-earner chars are all sub-iLvl (cant earn anyway)", () => {
+test("buildAccountPageEmbed: omits gold-earner hint when non-earner chars are all sub-iLvl (cant earn anyway)", () => {
   // 1 earner at 1730 + 1 sub-1700 alt that's a non-earner. The alt has
   // zero eligible raids so it can't earn gold regardless of the flag -
   // doesn't count toward "decision pending". Hint should stay hidden.
@@ -1694,10 +1694,10 @@ test("buildAccountPageEmbed: omits '/raid-gold-earner' hint when non-earner char
     getStatusRaidsForCharacter
   );
   const desc = embed.toJSON().description || "";
-  assert.doesNotMatch(desc, /\/raid-gold-earner/);
+  assert.doesNotMatch(desc, /Char ăn gold|Gold earners|受取キャラ|\/raid-gold-earner/);
 });
 
-test("buildAccountPageEmbed: omits '/raid-gold-earner' hint on empty roster (no chars to mark)", () => {
+test("buildAccountPageEmbed: omits gold-earner hint on empty roster (no chars to mark)", () => {
   const account = { accountName: "Alpha", characters: [], lastRefreshedAt: 0 };
   const embed = buildAccountPageEmbed(
     account,
@@ -1707,7 +1707,7 @@ test("buildAccountPageEmbed: omits '/raid-gold-earner' hint on empty roster (no 
     NOOP_GET_RAIDS_FOR
   );
   const desc = embed.toJSON().description || "";
-  assert.doesNotMatch(desc, /\/raid-gold-earner/);
+  assert.doesNotMatch(desc, /Char ăn gold|Gold earners|受取キャラ|\/raid-gold-earner/);
 });
 
 test("buildAccountPageEmbed: per-character field omits the gold line when char has no eligible raids", () => {

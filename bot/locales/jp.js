@@ -600,65 +600,6 @@ module.exports = {
       tip: "数秒後にもう一度試してくださいね",
     },
   },
-  "raid-gold-earner": {
-    autocomplete: {
-      rosterChoice: "📁 {name} · ゴールド獲得 {earners}/{total}",
-    },
-    notice: {
-      missingRosterTitle: "roster オプションが必要ですわ",
-      missingRosterDescription: "どのロスターを調整するか教えてくださいね、調整できるのは自分のロスターだけですわ。",
-      missingRosterTip: "roster: を入力して候補から名前を選んでくださいね",
-      emptyTitle: "ロスターが空ですわ",
-      emptyDescription: "ロスター **{accountName}** にはまだキャラが居ませんわ。",
-      emptyTip: "先に /raid-edit-roster でキャラを追加してから戻って来てくださいね",
-      goneTitle: "ロスターが変わりましたわ",
-      goneDescription: "選んでいる間にロスター **{rosterName}** が削除されたか名前が変わったので、何も保存していませんわ。",
-      goneTip: "/raid-gold-earner をもう一度実行して、候補からロスターを選んでくださいね",
-    },
-    picker: {
-      title: "{checkIcon} {accountName} のゴールド受取キャラを選んでね",
-      rosterLine: "ロスター: **{accountName}**",
-      headerLine: "週間ゴールドを受け取るキャラを最大 **{cap}** 人選んでね (1アカウント週 6 人まで):",
-      selectingLine: "選択中: **{selected}** / {cap}",
-      footerHint: "{iconInfo} このカードは5分で閉じますわ。**確定** で保存、**キャンセル** で取り消しですの♪{overflow}",
-      overflow: "\n{iconWarn} 上位 {cap} 人を超える {count} キャラはここに表示されませんわ (いまのゴールド受取設定はそのまま残りますの)。",
-      footerText: "このカードは5分で閉じますわ",
-      confirmLabel: "確定 ({count})",
-      cancelLabel: "キャンセル",
-    },
-    expired: {
-      title: "{iconWarn} セッションが期限切れですわ",
-      description: "ロスター **{accountName}**: 5分セッションが終わって、何も保存されませんでしたわ。`/raid-gold-earner` をもう一度実行してくださいませ。",
-      staleSessionTitle: "カードは時間切れですわ",
-      staleSessionDescription: "5分経ったかボットが再起動したので、このカードは閉じましたわ。",
-      staleSessionTip: "/raid-gold-earner をもう一度実行すれば、新しいカードをお出ししますの",
-    },
-    cancelled: {
-      title: "{iconInfo} キャンセルしましたわ",
-      description: "ロスター **{accountName}**: 何も保存されませんでしたわ。準備できたら `/raid-gold-earner` をもう一度どうぞ♪",
-    },
-    auth: {
-      notYourSessionTitle: "このカードはあなたのものではありませんわ",
-      notYourSessionDescription: "コマンドを実行した人だけがこのカードを使えますわ。",
-      notYourSessionTip: "自分のゴールド受取キャラを選ぶなら /raid-gold-earner を実行してくださいね",
-    },
-    capWarn: {
-      title: "もう {cap} 人選び終わってますわ",
-      description: "Lost Ark では、ゴールドを受け取れるのはアカウントごとに週 **{cap}** 人までですの。",
-      tip: "先に他のキャラを 1 人外してから、このキャラを選んでくださいね",
-    },
-    saved: {
-      title: "{checkIcon} ゴールド受取キャラを保存しましたわ♪",
-      description: "ロスター **{accountName}**: 今週ゴールドを受け取るキャラ {count}/{cap} 人ですわ。`/raid-status` で新しい合計ゴールドを見てね～♪",
-      charactersField: "ゴールド受取キャラ ({count})",
-      noneSelected: "_ゴールド受取キャラが選ばれていませんわ。_",
-    },
-    saveFail: {
-      title: "ゴールド受取キャラを保存できませんでしたわ",
-      description: "今回はゴールド受取キャラの選択を保存できませんでしたわ。",
-      tip: "数秒待ってから、もう一度お試しくださいませ",
-    },
-  },
   "raid-remove-roster": {
     invalid: {
       actionTitle: "Action が無効ですわ",
@@ -2091,14 +2032,14 @@ module.exports = {
         know: "残したキャラの進捗はそのままですわ。",
       },
       gold: {
-        brief: "ゴールド受取の6キャラ",
-        lead: "ゴールドを受け取るキャラを、1ロスター6キャラまで選びますわ。",
-        sample: "/raid-gold-earner roster:Qiylyn",
+        name: "ゴールド",
+        brief: "6キャラ、各3レイド",
+        lead: "1ロスター6キャラまで、それぞれ最大3レイドのゴールドを受け取れますわ。",
         lines: [
-          "新しいキャラは最初からオン。サブはここでオフに",
-          "6キャラ揃っている時は、先に1キャラ外しますの",
+          "`/raid-status` の **ゴールド＆難易度** ページで **受取キャラ** を押しますの",
+          "新しいキャラは最初からオン。入れ替える時は外すキャラと加えるキャラを一緒に選びますわ",
         ],
-        know: "どのレイドで受け取るかは /raid-status の「ゴールド＆難易度」で。",
+        know: "どのレイドで受け取るかも、同じゴールド＆難易度ページで選べますわ。",
       },
       remove: {
         brief: "ロスターやキャラを削除",

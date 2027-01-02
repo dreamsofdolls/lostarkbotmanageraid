@@ -57,29 +57,6 @@ function createEditRosterCommandDefinition() {
   return editRosterCommand;
 }
 
-function createRaidGoldEarnerCommandDefinition() {
-  const raidGoldEarnerCommand = new SlashCommandBuilder()
-    .setName("raid-gold-earner")
-    .setDescription("Pick which characters in a roster earn weekly gold (LA cap 6/account)")
-    .setDescriptionLocalizations({
-      vi: "Chọn char nào trong roster ăn gold weekly (LA cap 6/account)",
-      ja: "ロスター内で週間ゴールドを得るキャラを選択（LA上限 6/アカウント）",
-    })
-    .addStringOption((option) =>
-      option
-        .setName("roster")
-        .setDescription("Roster (account) to configure - autocomplete")
-        .setDescriptionLocalizations({
-          vi: "Roster (account) cần cấu hình - autocomplete",
-          ja: "設定するロスター（アカウント）- オートコンプリート",
-        })
-        .setRequired(true)
-        .setAutocomplete(true)
-    );
-
-  return raidGoldEarnerCommand;
-}
-
 function createRemoveRosterCommandDefinition() {
   const removeRosterCommand = new SlashCommandBuilder()
     .setName("raid-remove-roster")
@@ -145,6 +122,5 @@ function createRemoveRosterCommandDefinition() {
 module.exports = {
   createAddRosterCommandDefinition,
   createEditRosterCommandDefinition,
-  createRaidGoldEarnerCommandDefinition,
   createRemoveRosterCommandDefinition,
 };

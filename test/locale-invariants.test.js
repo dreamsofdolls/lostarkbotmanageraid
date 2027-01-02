@@ -178,9 +178,6 @@ const FAILURE_KEYS = [
   "raid-edit-roster.expired.description",
   "raid-edit-roster.expired.staleSessionDescription",
   "raid-edit-roster.persistFail.description",
-  "raid-gold-earner.expired.description",
-  "raid-gold-earner.expired.staleSessionDescription",
-  "raid-gold-earner.saveFail.description",
   "raid-status.piggyback.failed",
   "raid-status.goldView.shareRevokedDescription",
   "raid-status.goldView.nothingChangedDescription",
@@ -268,9 +265,6 @@ const FAILURE_NOTICE_STEMS = [
   "raid-edit-roster.auth.notYourPicker",
   "raid-edit-roster.expired.staleSession",
   "raid-edit-roster.notice.gone",
-  "raid-gold-earner.auth.notYourSession",
-  "raid-gold-earner.expired.staleSession",
-  "raid-gold-earner.notice.gone",
   "common.notice.commandFailed",
 ];
 
@@ -313,8 +307,6 @@ const FAILURE_NOTICE_KEYS = [
   "raid-add-roster.persistFail.tip",
   "raid-edit-roster.persistFail.title",
   "raid-edit-roster.persistFail.tip",
-  "raid-gold-earner.saveFail.title",
-  "raid-gold-earner.saveFail.tip",
 ];
 
 // A variant pool flattens to `<key>.variants`.

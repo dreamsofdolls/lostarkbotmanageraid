@@ -3,7 +3,6 @@
 const {
   createAddRosterCommandDefinition,
   createEditRosterCommandDefinition,
-  createRaidGoldEarnerCommandDefinition,
   createRemoveRosterCommandDefinition,
 } = require("./roster");
 const {
@@ -36,7 +35,6 @@ function createRaidCommandDefinitions({
     createRaidSetCommandDefinition(),
     createStatusCommandDefinition(),
     createRaidHelpCommandDefinition(),
-    createRaidGoldEarnerCommandDefinition(),
     createRemoveRosterCommandDefinition(),
     createRaidChannelCommandDefinition(),
     createRaidAutoManageCommandDefinition(),

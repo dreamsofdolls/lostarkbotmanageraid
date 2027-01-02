@@ -72,10 +72,10 @@ function buildCharacterRecord(source, fallbackId) {
     itemLevel: Number(source?.itemLevel) || 0,
     // Default true on missing field: matches the schema default. A
     // freshly-built record from /raid-add-roster (where source has no
-    // isGoldEarner key) opts in by default; an explicit `false` (set via
-    // /raid-gold-earner) is preserved verbatim. Without the `!== false`
-    // guard, `Boolean(undefined)` would silently downgrade every new
-    // char to non-earner - the bug the previous default-false world had.
+    // isGoldEarner key) opts in by default; an explicit `false` (set on the
+    // Gold earners page of /raid-status) is preserved verbatim. Without the
+    // `!== false` guard, `Boolean(undefined)` would silently downgrade every
+    // new char to non-earner, the bug the previous default-false world had.
     isGoldEarner: source?.isGoldEarner !== false,
     combatScore: String(source?.combatScore || ""),
     assignedRaids: ensureAssignedRaids(source),
@@ -425,9 +425,9 @@ function isGoldEarner(character) {
 /**
  * The characters of one account whose raid gold counts: flagged earners, at
  * most GOLD_EARNER_CAP_PER_ACCOUNT, highest item level first (table order on
- * ties), the rule /raid-gold-earner preselects by. A roster added before
- * /raid-gold-earner ran has every character flagged, so the flag alone would
- * count more characters than the game pays.
+ * ties). A roster whose characters have never been pared down has every
+ * character flagged, so the flag alone would count more characters than the
+ * game pays.
  * @param {object[]} [characters]
  * @returns {Set<object>} the counted character objects
  */
