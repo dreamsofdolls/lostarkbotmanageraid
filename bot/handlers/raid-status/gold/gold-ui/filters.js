@@ -13,7 +13,7 @@ const { DISCORD_SELECT_OPTION_CAP } = require("./options");
  * @param {(page: number) => string[]|undefined} [deps.getVisibilityCharSelection] - stored names for visibility mode
  * @param {(character: object) => string} deps.getCharacterName - display name of a character
  * @param {(character: object) => object[]} deps.getRaidsFor - status raids of a character
- * @returns {{earnerChoicesOnPage: () => {choices: Array<{character: object, earning: boolean}>, hiddenCount: number}, goldCharactersOnPage: () => object[], resolveGoldCharSelection: () => string[], selectedGoldCharacters: () => object[], visibilityCharactersOnPage: () => object[], resolveVisibilityCharSelection: () => string[], selectedVisibilityCharacters: () => object[]}}
+ * @returns {{earnerChoicesOnPage: () => Array<{character: object, name: string, earning: boolean}>, goldCharactersOnPage: () => object[], resolveGoldCharSelection: () => string[], selectedGoldCharacters: () => object[], visibilityCharactersOnPage: () => object[], resolveVisibilityCharSelection: () => string[], selectedVisibilityCharacters: () => object[]}}
  */
 function createGoldFilterState({
   getAccounts,
@@ -40,7 +40,7 @@ function createGoldFilterState({
   /**
    * The characters offered as gold earners, highest item level first. When a
    * roster outgrows the menu, the ones left out never earn gold.
-   * @returns {{choices: Array<{character: object, earning: boolean}>, hiddenCount: number}}
+   * @returns {Array<{character: object, name: string, earning: boolean}>}
    */
   function earnerChoicesOnPage() {
     const characters = currentAccountCharacters();
@@ -52,12 +52,13 @@ function createGoldFilterState({
       .filter((character) => !earners.has(character))
       .slice(0, DISCORD_SELECT_OPTION_CAP - earners.size);
     const offered = new Set([...earners, ...others]);
-    return {
-      choices: ranked
-        .filter((character) => offered.has(character))
-        .map((character) => ({ character, earning: earners.has(character) })),
-      hiddenCount: characters.length - offered.size,
-    };
+    return ranked
+      .filter((character) => offered.has(character))
+      .map((character) => ({
+        character,
+        name: getCharacterName(character),
+        earning: earners.has(character),
+      }));
   }
 
   function visibilityCharactersOnPage() {

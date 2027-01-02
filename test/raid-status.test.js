@@ -1627,6 +1627,9 @@ test("buildAccountPageEmbed: per-character bound gold renders inline after the e
   assert.doesNotMatch(charField.value, /khóa/);
 });
 
+// The button the hint sends members to, by the name it carries.
+const GOLD_EARNER_HINT = new RegExp(translate("raid-status.goldView.earnersButton", "vi"));
+
 test("buildAccountPageEmbed: shows the gold-earner hint when account has at least one eligible non-earner char", () => {
   // Mixed account: 1 earner, 1 non-earner. The non-earner is a candidate
   // the user might want to flip, so the hint says where that is done.
@@ -1641,7 +1644,7 @@ test("buildAccountPageEmbed: shows the gold-earner hint when account has at leas
     getStatusRaidsForCharacter
   );
   const desc = embed.toJSON().description || "";
-  assert.match(desc, /\*\*Char ăn gold\*\*/);
+  assert.match(desc, GOLD_EARNER_HINT);
 });
 
 test("buildAccountPageEmbed: can suppress the gold-earner hint for raid-check", () => {
@@ -1657,7 +1660,7 @@ test("buildAccountPageEmbed: can suppress the gold-earner hint for raid-check", 
     { showGoldEarnerHint: false }
   );
 
-  assert.doesNotMatch(embed.toJSON().description || "", /Char ăn gold|Gold earners|受取キャラ|\/raid-gold-earner/);
+  assert.doesNotMatch(embed.toJSON().description || "", GOLD_EARNER_HINT);
 });
 
 test("buildAccountPageEmbed: omits gold-earner hint when every eligible char is already a gold-earner (no decision left)", () => {
@@ -1676,7 +1679,7 @@ test("buildAccountPageEmbed: omits gold-earner hint when every eligible char is 
     getStatusRaidsForCharacter
   );
   const desc = embed.toJSON().description || "";
-  assert.doesNotMatch(desc, /Char ăn gold|Gold earners|受取キャラ|\/raid-gold-earner/);
+  assert.doesNotMatch(desc, GOLD_EARNER_HINT);
 });
 
 test("buildAccountPageEmbed: omits gold-earner hint when non-earner chars are all sub-iLvl (cant earn anyway)", () => {
@@ -1694,7 +1697,7 @@ test("buildAccountPageEmbed: omits gold-earner hint when non-earner chars are al
     getStatusRaidsForCharacter
   );
   const desc = embed.toJSON().description || "";
-  assert.doesNotMatch(desc, /Char ăn gold|Gold earners|受取キャラ|\/raid-gold-earner/);
+  assert.doesNotMatch(desc, GOLD_EARNER_HINT);
 });
 
 test("buildAccountPageEmbed: omits gold-earner hint on empty roster (no chars to mark)", () => {
@@ -1707,7 +1710,7 @@ test("buildAccountPageEmbed: omits gold-earner hint on empty roster (no chars to
     NOOP_GET_RAIDS_FOR
   );
   const desc = embed.toJSON().description || "";
-  assert.doesNotMatch(desc, /Char ăn gold|Gold earners|受取キャラ|\/raid-gold-earner/);
+  assert.doesNotMatch(desc, GOLD_EARNER_HINT);
 });
 
 test("buildAccountPageEmbed: per-character field omits the gold line when char has no eligible raids", () => {

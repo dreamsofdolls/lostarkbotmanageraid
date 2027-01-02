@@ -26,8 +26,6 @@ const GOLD_RECEIVE_AUTO = "auto";
 const RAID_VISIBILITY_HIDE_ALL = "hide_all";
 const RAID_VISIBILITY_SHOW_ALL = "show_all";
 const MODE_CANCEL = "cancel";
-// What a pick in the gold-earner menu asks for, by the prefix of its value.
-const GOLD_EARNER_STATES = new Map([["on", true], ["off", false]]);
 
 // Persist a gold override onto a single assigned-raid entry. assignedRaids
 // subdocs use a strict:false Mongoose subschema, and `goldOverride` is a
@@ -401,40 +399,13 @@ async function saveBulkGoldReceive(options) {
 }
 
 /**
- * The value of one gold-earner option. It carries the state the option's text
- * promises, so a card drawn before another change cannot undo that change.
- * @param {string} name - character name
- * @param {boolean} earning - whether the character earns gold now
- * @returns {string} `off::<name>` for an earner, `on::<name>` for any other
- */
-function goldEarnerValue(name, earning) {
-  return `${earning ? "off" : "on"}::${name}`;
-}
-
-/**
- * Parse the gold-earner select values.
- * @param {string[]} values - submitted select values
- * @returns {Map<string, boolean>|null} wanted state by character name, or null
- *   when nothing was picked or any value is malformed
- */
-function parseGoldEarnerValues(values) {
-  const earning = new Map();
-  for (const value of Array.isArray(values) ? values : []) {
-    const [, state, name] = /^(\w+)::(.+)$/.exec(String(value)) || [];
-    if (!GOLD_EARNER_STATES.has(state)) return null;
-    earning.set(name, GOLD_EARNER_STATES.get(state));
-  }
-  return earning.size > 0 ? earning : null;
-}
-
-/**
  * Put characters of one roster on or off the gold earners in a single save.
  * The flag is written on every character: one left on beyond the cap would
  * take the place of an earner that is taken off. A result above the cap
  * writes nothing.
  * @param {object} options - User, saveWithRetry, discordId (roster owner),
- *   targetAccountName, earning (from parseGoldEarnerValues), and optionally
- *   canWrite (asked before every save attempt)
+ *   targetAccountName, earning (Map of character name to whether it is to
+ *   earn gold), and optionally canWrite (asked before every save attempt)
  * @returns {Promise<{ok: boolean, denied: boolean, overCap: boolean, count: number, results: Array<{name: string, status: "changed"|"unchanged"|"missing"}>, userDoc: object|null}>}
  *   count is the number of earners the pick asks for
  */
@@ -597,8 +568,6 @@ module.exports = {
   RAID_VISIBILITY_SHOW_ALL,
   applyGoldReceive,
   applyModeDecision,
-  goldEarnerValue,
-  parseGoldEarnerValues,
   parseGoldModeValues,
   parseGoldReceiveValues,
   parseRaidVisibilityValues,

@@ -68,7 +68,7 @@ and `/raid-share`.
   - the difficulty dropdown is the sole place that changes a character's permanent weekly raid mode (applying at once before a raid has run and queuing for the next weekly reset after it ran); clearing a different difficulty during the week via sync or manual commands counts for that week only and automatically reverts on weekly reset (or immediately if all gates are manually reset back to 0), without adding an `after reset` suffix to the Raid tab;
   - each save posts one summary;
   - ⚙️ **Raid visibility** opens a page where an unticked raid is hidden (💤) from the Raid tab and `/raid-check` while a shown one is marked 🔹; its gold is unchanged, the choice stays across weekly resets, and 🔄 **Show all** brings every raid back;
-  - 💰 **Gold earners** opens a third page listing each character with 💰 or ⬜ (up to 6 per roster; new characters default to on), where one menu flips characters and saves at once.
+  - 💰 **Gold earners** opens a third page with who earns gold beside who does not (up to 6 per roster; new characters default to on). Its menu has the current earners ticked and saves when it closes.
 
 ### Sync
 

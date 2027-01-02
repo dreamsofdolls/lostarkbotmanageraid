@@ -1,6 +1,7 @@
 "use strict";
 
 const {
+  GOLD_EARNER_CAP_PER_ACCOUNT,
   GOLD_RAID_CAP_PER_CHARACTER,
   summarizeCharacterGold,
 } = require("../../../../utils/raid/common/character");
@@ -17,7 +18,7 @@ const {
   rawGoldTotal,
 } = require("../gold-formatting");
 const { sameCharacterName } = require("../../state/character-filter");
-const { GOLD_RECEIVE_AUTO, RAID_VISIBILITY_HIDE_ALL, goldEarnerValue } = require("../gold-actions");
+const { GOLD_RECEIVE_AUTO, RAID_VISIBILITY_HIDE_ALL } = require("../gold-actions");
 const {
   DISCORD_SELECT_OPTION_CAP,
   computeBulkGoldModeOptions,
@@ -135,6 +136,8 @@ function createGoldToggleRows({
     customId,
     placeholder,
     disabled,
+    minValues,
+    maxValues = DISCORD_SELECT_OPTION_CAP,
   }) {
     const capped = candidates.slice(0, DISCORD_SELECT_OPTION_CAP);
     if (capped.length === 0) return null;
@@ -158,7 +161,8 @@ function createGoldToggleRows({
       placeholder,
       disabled,
       options,
-      maxValues: options.length,
+      minValues,
+      maxValues: Math.min(maxValues, options.length),
     });
   }
 
@@ -366,27 +370,18 @@ function createGoldToggleRows({
       .setDisabled(disabled);
   }
 
-  // Each pick flips a character, so nothing is pre-ticked and the numbers
-  // match the lines of the card.
+  // The earners stand ticked and Discord itself stops a seventh tick.
   function buildGoldEarnersRow(disabled) {
-    const { choices } = earnerChoicesOnPage();
-    if (choices.length === 0) return null;
-    const options = choices.map(({ character, earning }, index) => {
-      const name = getCharacterName(character);
-      const classEmoji = parseCustomEmoji(getClassEmoji(character.class || character.className));
-      return {
-        label: truncateText(`${index + 1}. ${name}`, 100),
-        description: t(`raid-status.goldView.${earning ? "earnerOptionOn" : "earnerOptionOff"}`, lang),
-        value: goldEarnerValue(name, earning),
-        ...(classEmoji ? { emoji: classEmoji } : {}),
-      };
-    });
-    return selectMenu({
+    const choices = earnerChoicesOnPage();
+    return buildCharacterSelectRow({
+      candidates: choices.map(({ character }) => character),
+      selected: choices.filter(({ earning }) => earning).map(({ name }) => name),
+      describeCharacter: (character) => String(Number(character.itemLevel) || 0),
       customId: "status-gold:earner-pick",
-      placeholder: t("raid-status.goldView.earnersPlaceholder", lang),
+      placeholder: t("raid-status.goldView.earnersPlaceholder", lang, { cap: GOLD_EARNER_CAP_PER_ACCOUNT }),
       disabled,
-      options,
-      maxValues: options.length,
+      minValues: 0,
+      maxValues: GOLD_EARNER_CAP_PER_ACCOUNT,
     });
   }
 

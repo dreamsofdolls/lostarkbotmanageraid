@@ -13,7 +13,6 @@ const {
   GOLD_RECEIVE_AUTO,
   RAID_VISIBILITY_HIDE_ALL,
   RAID_VISIBILITY_SHOW_ALL,
-  parseGoldEarnerValues,
   parseGoldModeValues,
   parseGoldReceiveValues,
   parseRaidVisibilityValues,
@@ -65,6 +64,7 @@ function createGoldComponentHandlers(ctx, writeHelpers) {
     discordId,
     lang,
     reloadViewerAccounts,
+    getGoldEarnerChoices = () => [],
     getGoldSelection = () => [],
     getVisibilitySelection = () => [],
     getClassEmoji = defaultGetClassEmoji,
@@ -237,10 +237,15 @@ function createGoldComponentHandlers(ctx, writeHelpers) {
       return redraw();
     },
 
-    // The redrawn card is the confirmation, so only a refused pick gets a notice.
+    // The menu opens with the earners ticked, so the difference to them is
+    // what the member changed. Only that is written: a change made elsewhere
+    // since the card was drawn stays. The redrawn card is the confirmation.
     [STATUS_COMPONENT_ACTION.goldEarners]: async (component) => {
-      const earning = parseGoldEarnerValues(selectValues(component));
-      if (!earning) return noRedraw();
+      const ticked = new Set(selectValues(component));
+      const earning = new Map(getGoldEarnerChoices()
+        .filter((choice) => choice.earning !== ticked.has(choice.name))
+        .map(({ name }) => [name, ticked.has(name)]));
+      if (earning.size === 0) return redraw();
       return runGoldBulkWrite(component, {
         logLabel: "raid-status gold earners",
         selection: [...earning.keys()].map((name) => ({ name })),

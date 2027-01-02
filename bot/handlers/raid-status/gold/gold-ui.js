@@ -59,6 +59,7 @@ function createRaidStatusGoldUi(deps) {
     buildVisibilityRaidsRow,
     buildVisibilityResetButton,
     // The gold handlers act on the same selection the rows render.
+    goldEarnerChoices: filterState.earnerChoicesOnPage,
     selectedGoldEntries: selectedEntries,
     selectedVisibilityEntries,
   };

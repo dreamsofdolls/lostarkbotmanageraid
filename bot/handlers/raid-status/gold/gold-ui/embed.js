@@ -18,7 +18,9 @@ const { sameCharacterName } = require("../../state/character-filter");
 
 const PAGE_CHAR_CAP = 11;
 const GOLD_EDIT_MARK = "✏️";
-const NOT_EARNING_ICON = "⬜";
+// Ten lines keep the card short and stay under a field's 1024 characters even
+// with the longest class icon. The menu lists the ones left out.
+const OTHERS_SHOWN = 10;
 
 function createGoldViewEmbedBuilder({
   EmbedBuilder,
@@ -196,32 +198,43 @@ function createGoldViewEmbedBuilder({
     return embed;
   }
 
-  function formatEarnerLine({ character, earning }, index) {
-    const name = getCharacterName(character);
+  function formatEarnerLine({ character, name, earning }) {
     const classIcon = getClassEmoji(character.class || character.className);
-    return [
-      earning ? GOLD_RECEIVE_ICON : NOT_EARNING_ICON,
-      `**${index + 1}.**`,
-      classIcon,
-      `${earning ? `**${name}**` : name} \u00B7 ${Number(character.itemLevel) || 0}`,
-    ].filter(Boolean).join(" ");
+    const line = `${earning ? `**${name}**` : name} \u00B7 ${Number(character.itemLevel) || 0}`;
+    return classIcon ? `${classIcon} ${line}` : line;
   }
 
   function buildEarnersViewEmbed(account) {
     const accountName = String(account?.accountName || t("raid-status.filter.unnamedRoster", lang));
-    const { choices, hiddenCount } = earnerChoicesOnPage();
+    const cap = GOLD_EARNER_CAP_PER_ACCOUNT;
+    const choices = earnerChoicesOnPage();
+    const receiving = choices.filter(({ earning }) => earning);
+    const others = choices.filter(({ earning }) => !earning);
+    const othersTotal = (account?.characters?.length || 0) - receiving.length;
+    const receivingLines = receiving.map(formatEarnerLine);
+    if (othersTotal > 0 && receiving.length < cap) {
+      receivingLines.push(t("raid-status.goldView.earnersFree", lang, { n: cap - receiving.length }));
+    }
+    const fields = [{
+      name: `${GOLD_RECEIVE_ICON} ${t("raid-status.goldView.earnersOn", lang)} \u00B7 ${receiving.length}/${cap}`,
+      value: receivingLines.join("\n") || t("raid-status.embed.noCharacters", lang),
+      inline: true,
+    }];
+    if (othersTotal > 0) {
+      const otherLines = others.slice(0, OTHERS_SHOWN).map(formatEarnerLine);
+      const left = othersTotal - otherLines.length;
+      if (left > 0) otherLines.push(t("raid-status.embed.moreCharacters", lang, { n: left }));
+      fields.push({
+        name: `${UI.icons.pending} ${t("raid-status.goldView.earnersOff", lang)} \u00B7 ${othersTotal}`,
+        value: otherLines.join("\n"),
+        inline: true,
+      });
+    }
     const embed = new EmbedBuilder()
       .setColor(UI.colors.progress)
       .setTitle(t("raid-status.goldView.earnersTitle", lang, { accountName }))
-      .setDescription([
-        t("raid-status.goldView.earnersDescription", lang, {
-          count: choices.filter(({ earning }) => earning).length,
-          cap: GOLD_EARNER_CAP_PER_ACCOUNT,
-        }),
-        "",
-        ...choices.map(formatEarnerLine),
-        ...(hiddenCount > 0 ? [t("raid-status.goldView.earnersHidden", lang, { n: hiddenCount })] : []),
-      ].join("\n"))
+      .setDescription(t("raid-status.goldView.earnersDescription", lang, { cap }))
+      .addFields(...fields)
       .setTimestamp();
     const page = pageFooter();
     if (page) embed.setFooter({ text: page });

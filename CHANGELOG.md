@@ -9,7 +9,7 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 ### Changed
 - A new maintenance reminder takes the place of the one before it. The countdowns at 15, 10, 5 and 1 minutes used to stay up to ten minutes each, so two or three stood in the channel at once.
 - Cancel is grey in the cards of `/raid-add-roster`, `/raid-edit-roster` and `/raid-gold-earner`. Nothing is saved before Save, so the red said there was something to lose. Red stays on what cannot be undone.
-- The six gold earners of a roster are chosen inside `/raid-status` (`Gold & difficulty` -> **Gold earners**): one menu flips characters and saves at once, and a pick above 6 changes nothing. A roster shared with edit permission can be set there too.
+- The six gold earners of a roster are chosen inside `/raid-status` (`Gold & difficulty` -> **Gold earners**): who earns gold stands beside who does not, and one menu with the current earners ticked saves when it closes. A roster shared with edit permission can be set there too. In Vietnamese the page is called "Danh sách nhận gold".
 - The gold and visibility pages of `/raid-status` open with one or two sentences instead of a paragraph.
 
 ### Fixed
