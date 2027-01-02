@@ -39,11 +39,12 @@ const MODE_DIRECTION_EMOJI = Object.freeze({
 
 // First match wins: a manual choice outranks the auto outcome it overrides.
 // The lock only marks roster-bound gold, as in the embed, so a raid excluded
-// by hand reads as not receiving rather than locked.
+// by hand reads as not receiving rather than locked. Beside the amount the lock
+// needs no words.
 const GOLD_STATUS_RULES = Object.freeze([
   { when: (raid) => raid.goldOverride === "include", icon: "receive", key: "toggleManualOn" },
   { when: (raid) => raid.goldDisabled, icon: "pending", key: "toggleManualOff" },
-  { when: (raid) => raid.goldExcludedReason === "bound", icon: "lock", key: "toggleAutoBound" },
+  { when: (raid) => raid.goldExcludedReason === "bound", icon: "lock" },
   { when: (raid) => raid.goldReceives, icon: "receive", key: "toggleAutoReceiving" },
   { when: () => true, icon: "pending", key: "toggleOutsideCap" },
 ]);
@@ -185,13 +186,14 @@ function createGoldToggleRows({
 
   function singleReceiveOption(option) {
     const rule = GOLD_STATUS_RULES.find((candidate) => candidate.when(option.raid));
-    const status = t(`raid-status.goldView.${rule.key}`, lang, {
+    const status = rule.key && t(`raid-status.goldView.${rule.key}`, lang, {
       rank: option.raid.goldSlotRank || "?",
     });
+    const gold = formatGold(rawGoldTotal(option.raid));
     return {
       emoji: toOptionEmoji(GOLD_STATUS_ICONS[rule.icon]),
       label: truncateText(localizedRaidLabel(option.raid, lang), 100),
-      description: truncateText(`${status} · ${formatGold(rawGoldTotal(option.raid))}`, 100),
+      description: truncateText(status ? `${status} · ${gold}` : gold, 100),
       value: option.value,
       default: option.default,
     };

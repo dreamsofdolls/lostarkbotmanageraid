@@ -68,13 +68,14 @@ function createGoldViewEmbedBuilder({
   function formatGoldRaidLine(raid) {
     const label = localizedRaidLabel(raid, lang);
     const pendingTail = goldPendingTail(raid);
+    const gold = formatGold(rawGoldTotal(raid));
     if (!raid.goldReceives) {
-      // Not receiving. The leading lock only means roster-bound gold; an
-      // unbound raid outside the cap stays neutral so lock never doubles as
-      // an "excluded" marker.
+      // Not receiving. The leading lock only means roster-bound gold, so with
+      // the amount it says enough; an unbound raid outside the cap stays
+      // neutral so lock never doubles as an "excluded" marker.
       let reason;
       if (raid.goldDisabled) reason = t("raid-status.goldView.manualOff", lang);
-      else if (raid.goldExcludedReason === "bound") reason = t("raid-status.goldView.autoBound", lang);
+      else if (raid.goldExcludedReason === "bound") reason = gold;
       else reason = t("raid-status.goldView.outsideCap", lang, { cap: GOLD_RAID_CAP_PER_CHARACTER });
       const icon = raid.goldBound ? UI.icons.lock : UI.icons.pending;
       return `${icon} ${label} - ${reason}${pendingTail}`;
@@ -84,8 +85,7 @@ function createGoldViewEmbedBuilder({
     // gets a lock next to the amount so forced bound slots still read as gold.
     const rank = Number(raid.goldSlotRank) || 0;
     const slot = rank > 0 ? `#${rank} ` : "";
-    const goldStr = formatGold(rawGoldTotal(raid));
-    const amount = raid.goldBound ? `${UI.icons.lock} ${goldStr}` : goldStr;
+    const amount = raid.goldBound ? `${UI.icons.lock} ${gold}` : gold;
     return `${GOLD_RECEIVE_ICON} ${slot}${label} - ${amount}${pendingTail}`;
   }
 

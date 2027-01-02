@@ -2135,10 +2135,8 @@ test("raid-status gold view renders auto-bound status and setup dropdowns", () =
   assert.match(goldField.value, /Serca Nightmare - 54,000G/);
   assert.doesNotMatch(goldField.value, /0G\s*\/\s*\d/);
   assert.doesNotMatch(goldField.value, /54,000G\s*\/\s*54,000G/);
-  assert.ok(
-    goldField.value.includes(`Horizon Level 3 - ${translate("raid-status.goldView.autoBound", "vi")}`),
-    goldField.value,
-  );
+  // The lock and the amount are enough for a raid the auto pick skips as bound.
+  assert.ok(goldField.value.split("\n").includes(`${UI.icons.lock} Horizon Level 3 - 50,000G`), goldField.value);
   assert.doesNotMatch(goldField.value, /gold bound/);
   assert.doesNotMatch(goldField.value, /auto bỏ qua vì/i);
 
@@ -2152,8 +2150,8 @@ test("raid-status gold view renders auto-bound status and setup dropdowns", () =
   );
   const receiveOptions = rows[1].toJSON().components[0].options;
   assert.equal(receiveOptions.length, 5, "four raids plus the auto option");
-  const autoBoundStatus = translate("raid-status.goldView.toggleAutoBound", "vi");
-  assert.ok(receiveOptions.some((option) => option.description.startsWith(`${autoBoundStatus} · `)));
+  const horizon = receiveOptions.find((option) => option.label === "Horizon Level 3");
+  assert.deepEqual([horizon.emoji.name, horizon.description], [UI.icons.lock, "50,000G"]);
 });
 
 test("raid-status gold view renders forced bound gold as a normal gold line with a lock before the amount", () => {
