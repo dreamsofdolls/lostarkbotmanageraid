@@ -877,7 +877,7 @@ module.exports = {
     },
     goldView: {
       embedTitle: "💰 ゴールド＆難易度 · {accountName}",
-      mainDescription: "おまかせでは取引できるゴールドがもらえるレイドだけを自動で選びますわ。全額帰属のレイド (Horizon など) はクリア済みでも自動で枠に入りませんの。ゴールド枠に入らないレイドは `/raid-check` にも出ないので、Horizon に行くなら手動で追加してくださいませ。ここで設定した難易度は毎週の基準になりますわ。今週だけ別の難易度でクリアしても (同期や手動記録を含む) 今週分だけ反映され、水曜リセット後には元の設定へ自動で戻りますの。上のメニューで変えたい子を選んで (カードに ✏️)、受取レイドか難易度を指定すると全員にまとめて反映しますわ♪",
+      mainDescription: "1キャラのゴールド枠は最大 {cap} レイドで、取引できるゴールドのレイドを自動で選びますわ。Horizon などの帰属ゴールドのレイドや難易度の変更は、下のメニューでキャラを選んで指定してくださいませ。",
       emptyDescription: "このアカウントには対象のゴールド獲得キャラがまだいません。\n\n先に `/raid-gold-earner roster:<name>` でゴールド獲得キャラを選んでください。現在の上限は **{cap} レイド / キャラ** です。",
       allAccounts: "🌐 全ロスター合計ゴールド: **{earned}** / **{total}**{boundTail}",
       accountLine: "💰 このアカウントのゴールド: **{earned}** / **{total}**{boundTail}",
@@ -942,7 +942,7 @@ module.exports = {
       subViewVisibilityButton: "レイド表示",
       subViewGoldButton: "ゴールド＆難易度",
       visibilityEmbedTitle: "⚙️ レイド表示 · {accountName}",
-      visibilityDescription: "キャラ選択メニューで調整したい子を選んで (カード上の ✏️)、レイド進捗に表示するレイドにチェックを入れてね (外すとカード・レイド絞り込みメニュー・未完了数からまとめて隠しておきますわ)。ゴールドや難易度とは別管理で、週次リセット後もそのまま残りますの♪",
+      visibilityDescription: "キャラを選んで (カード上の ✏️)、表示するレイドにチェックを入れてくださいませ。外したレイドはカード・絞り込みメニュー・件数から隠れますわ。ゴールドはそのままで、週次リセット後も残りますの。",
       visibilityEmptyDescription: "このアカウントにはレイド対象のキャラがまだ見当たりませんわ～",
       visibilityCharDesc: "{ilvl} · {visible}/{total} 表示",
       visibilityCharsPlaceholder: "表示レイドを調整するキャラを選んでね...",

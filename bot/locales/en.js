@@ -876,7 +876,7 @@ module.exports = {
     },
     goldView: {
       embedTitle: "💰 Gold & difficulty · {accountName}",
-      mainDescription: "Automatic mode only counts raids with tradeable gold by default; raids with 100% bound gold (like Horizon) won't take a slot on their own, even when cleared. Raids without a gold slot also stay off `/raid-check`, so pick Horizon by hand if your group runs it. Difficulties set here stay as your weekly default: clearing a different mode during the week (via sync or manual commands) counts for this week only and automatically returns to your saved difficulty after Wednesday reset. Tick the characters to update in the first dropdown (✏️ on the card), then pick their gold raids or difficulties: one choice applies to the whole selection.",
+      mainDescription: "Up to {cap} gold raids per character; I pick the ones that pay tradable gold. For bound-gold raids like Horizon, or another difficulty, choose a character below and tick.",
       emptyDescription: "No eligible gold-earner characters on this account yet.\n\nUse `/raid-gold-earner roster:<name>` to choose gold-earner characters first. The current raid-gold cap is **{cap} raids / character**.",
       allAccounts: "🌐 Total gold across all rosters: **{earned}** / **{total}**{boundTail}",
       accountLine: "💰 Gold on this account: **{earned}** / **{total}**{boundTail}",
@@ -941,7 +941,7 @@ module.exports = {
       subViewVisibilityButton: "Raid visibility",
       subViewGoldButton: "Gold & difficulty",
       visibilityEmbedTitle: "⚙️ Raid visibility · {accountName}",
-      visibilityDescription: "Pick the characters you want to adjust in the character dropdown (✏️ on the card), then tick the raids to show in raid progress (untick and I'll hide them from cards, the raid filter dropdown, and progress counts). This stays separate from gold & difficulty and carries over across weekly resets.",
+      visibilityDescription: "Pick characters (✏️ on the card), then tick the raids to show. Unticked raids leave the card, the raid filter and the counts. Gold stays the same, and weekly resets keep your choice.",
       visibilityEmptyDescription: "I don't see any raid-eligible characters on this account yet.",
       visibilityCharDesc: "{ilvl} · {visible}/{total} shown",
       visibilityCharsPlaceholder: "Pick characters to adjust raid visibility...",

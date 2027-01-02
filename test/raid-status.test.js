@@ -1140,7 +1140,6 @@ test("formatRaidStatusLine omits the pending-mode marker on Raid view for automa
   const goldEmbed = goldUi.buildGoldViewEmbed(accounts[0]).toJSON();
   const akiField = goldEmbed.fields.find((field) => /Aki/.test(field.name));
   assert.match(akiField.value, /Serca Hard - 44,000G -> Nightmare \(sau reset\)/);
-  assert.match(goldEmbed.description, /sau reset thứ 4 tớ tự trả về thiết lập cũ/);
 });
 
 test("compareRaidModeOrder: canonical raid progression + difficulty order", () => {

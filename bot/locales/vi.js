@@ -896,7 +896,7 @@ module.exports = {
     },
     goldView: {
       embedTitle: "💰 Gold & độ khó · {accountName}",
-      mainDescription: "Mặc định tớ chỉ chọn raid có gold giao dịch được; raid cho 100% gold khoá (như Horizon) sẽ không tự lấy slot, kể cả khi đã clear. Raid không nhận gold cũng sẽ ẩn khỏi `/raid-check`, nên nếu cậu chạy Horizon thì nhớ tick tay vào nha. Độ khó chỉnh ở đây là thiết lập cố định mỗi tuần: nếu tuần này cậu đi lệch độ khó (qua sync hay ghi tay), tuần đó vẫn tính theo độ khó vừa đi rồi sau reset thứ 4 tớ tự trả về thiết lập cũ. Cậu chọn các con cần chỉnh ở dropdown character (✏️ trên card), rồi chọn raid nhận gold hoặc độ khó: chọn một lần là áp dụng cho cả nhóm nhé~",
+      mainDescription: "Mỗi char tối đa {cap} raid gold, tớ tự chọn raid có gold giao dịch được. Muốn lấy raid gold khóa như Horizon hay đổi độ khó thì chọn char ở menu dưới rồi tick.",
       emptyDescription: "Chưa có character gold-earner đủ điều kiện trong account này.\n\nDùng `/raid-gold-earner roster:<tên>` để chọn character ăn gold trước nha. Cap gold raid hiện là **{cap} raid / character**.",
       allAccounts: "🌐 Tổng gold tất cả roster: **{earned}** / **{total}**{boundTail}",
       accountLine: "💰 Gold nhận account này: **{earned}** / **{total}**{boundTail}",
@@ -961,7 +961,7 @@ module.exports = {
       subViewVisibilityButton: "Hiển thị raid",
       subViewGoldButton: "Gold & độ khó",
       visibilityEmbedTitle: "⚙️ Hiển thị raid · {accountName}",
-      visibilityDescription: "Cậu tick các con cần chỉnh ở dropdown character (✏️ trên card), rồi chọn những raid muốn hiện ở tiến độ raid (bỏ tick là tớ ẩn khỏi card, dropdown lọc raid và số đếm luôn nha). Chỗ này tách riêng với gold & độ khó và tớ giữ nguyên qua các tuần reset nhé~",
+      visibilityDescription: "Chọn char (✏️ trên card) rồi tick raid muốn hiện. Bỏ tick là ẩn khỏi card, menu lọc và số đếm. Gold không đổi, reset tuần vẫn giữ.",
       visibilityEmptyDescription: "Tớ chưa thấy character nào đủ iLvl đi raid trong account này nha~",
       visibilityCharDesc: "{ilvl} · hiện {visible}/{total} raid",
       visibilityCharsPlaceholder: "Chọn character cậu muốn chỉnh hiển thị raid...",
