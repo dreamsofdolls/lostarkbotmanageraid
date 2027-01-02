@@ -35,6 +35,7 @@ function createRaidStatusGoldUi(deps) {
     buildVisibilityHideAllButton,
     buildVisibilityRaidsRow,
     buildVisibilityResetButton,
+    goldEarnerMenu,
     selectedEntries,
     selectedVisibilityEntries,
   } = createGoldToggleRows({
@@ -59,7 +60,7 @@ function createRaidStatusGoldUi(deps) {
     buildVisibilityRaidsRow,
     buildVisibilityResetButton,
     // The gold handlers act on the same selection the rows render.
-    goldEarnerChoices: filterState.earnerChoicesOnPage,
+    goldEarnerMenu,
     selectedGoldEntries: selectedEntries,
     selectedVisibilityEntries,
   };

@@ -1,5 +1,6 @@
 "use strict";
 
+const { createHash } = require("node:crypto");
 const {
   GOLD_EARNER_CAP_PER_ACCOUNT,
   GOLD_RAID_CAP_PER_CHARACTER,
@@ -56,7 +57,8 @@ function toOptionEmoji(icon) {
  * gold earners and raid visibility) and its buttons. All read selection state
  * from filterState at build time.
  * @param {object} deps - discord.js builders, UI, label/format helpers, lang,
- *   t, getRaidsFor, getCharacterName, getGoldSubView and filterState (createGoldFilterState)
+ *   t, getRaidsFor, getCharacterName, getCurrentPage, getGoldSubView and
+ *   filterState (createGoldFilterState)
  * @returns {object}
  */
 function createGoldToggleRows({
@@ -70,6 +72,7 @@ function createGoldToggleRows({
   truncateText,
   formatGold,
   getRaidsFor,
+  getCurrentPage,
   getGoldSubView = () => "gold",
   lang,
   t,
@@ -370,14 +373,27 @@ function createGoldToggleRows({
       .setDisabled(disabled);
   }
 
+  /**
+   * The gold-earner menu of this page. Its id carries a stamp of the page and
+   * of who earns gold on it: a pick says only who is ticked, so it can be read
+   * against no other list than the one it was made on.
+   * @returns {{customId: string, choices: Array<{character: object, name: string, earning: boolean}>}}
+   */
+  function goldEarnerMenu() {
+    const choices = earnerChoicesOnPage();
+    const list = choices.map(({ name, earning }) => `${name}:${earning}`).sort();
+    const stamp = createHash("sha256").update(JSON.stringify([getCurrentPage(), list])).digest("hex").slice(0, 16);
+    return { customId: `status-gold:earner-pick:${stamp}`, choices };
+  }
+
   // The earners stand ticked and Discord itself stops a seventh tick.
   function buildGoldEarnersRow(disabled) {
-    const choices = earnerChoicesOnPage();
+    const { customId, choices } = goldEarnerMenu();
     return buildCharacterSelectRow({
       candidates: choices.map(({ character }) => character),
       selected: choices.filter(({ earning }) => earning).map(({ name }) => name),
       describeCharacter: (character) => String(Number(character.itemLevel) || 0),
-      customId: "status-gold:earner-pick",
+      customId,
       placeholder: t("raid-status.goldView.earnersPlaceholder", lang, { cap: GOLD_EARNER_CAP_PER_ACCOUNT }),
       disabled,
       minValues: 0,
@@ -518,6 +534,7 @@ function createGoldToggleRows({
     buildVisibilityHideAllButton,
     buildVisibilityRaidsRow,
     buildVisibilityResetButton,
+    goldEarnerMenu,
     selectedEntries,
     selectedVisibilityEntries,
   };

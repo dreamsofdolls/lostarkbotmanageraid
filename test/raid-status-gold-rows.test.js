@@ -299,12 +299,12 @@ test("a view-only share disables gold writes but keeps the visibility sub-view t
 });
 
 test("the earner page has one menu, which a view-only share may look at but not use", () => {
-  const earnerMenu = (rows) => rows.flat().find((component) => component.custom_id === "status-gold:earner-pick");
+  const earnerMenu = (rows) => rows.flat().find((component) => component.custom_id.startsWith("status-gold:earner-pick:"));
   const own = goldLayoutRows({ rosterCount: 2, goldSubView: "earners" });
   assert.deepEqual(own.map(idsOf), [
     ["status:prev", "status:next", "status-gold:subview"],
     ["status-view:toggle"],
-    ["status-gold:earner-pick"],
+    [earnerMenu(own).custom_id],
   ]);
   assert.equal(earnerMenu(own).disabled, false);
 

@@ -27,7 +27,6 @@ const {
   buildModeSummaryNotice,
   buildVisibilitySummaryNotice,
 } = require("../gold/gold-summary");
-const { GOLD_EARNER_CAP_PER_ACCOUNT } = require("../../../utils/raid/common/character");
 const { getClassEmoji: defaultGetClassEmoji } = require("../../../models/Class");
 const {
   NoticeKind,
@@ -64,7 +63,7 @@ function createGoldComponentHandlers(ctx, writeHelpers) {
     discordId,
     lang,
     reloadViewerAccounts,
-    getGoldEarnerChoices = () => [],
+    getGoldEarnerMenu,
     getGoldSelection = () => [],
     getVisibilitySelection = () => [],
     getClassEmoji = defaultGetClassEmoji,
@@ -90,6 +89,14 @@ function createGoldComponentHandlers(ctx, writeHelpers) {
       description: t(descriptionKey, lang),
       tip: t("raid-status.goldView.saveFailedTip", lang),
     };
+  }
+
+  function earnersChangedNotice() {
+    return buildKeyedNotice({
+      kind: NoticeKind.EXPIRED,
+      keyBase: "raid-status.goldView.earnersChanged",
+      lang,
+    });
   }
 
   async function followUpGoldNotice(component, notice) {
@@ -238,11 +245,16 @@ function createGoldComponentHandlers(ctx, writeHelpers) {
     },
 
     // The menu opens with the earners ticked, so the difference to them is
-    // what the member changed. Only that is written: a change made elsewhere
-    // since the card was drawn stays. The redrawn card is the confirmation.
+    // what the member changed. Only that is written: a change this card has
+    // not read yet stays. The redrawn card is the confirmation.
     [STATUS_COMPONENT_ACTION.goldEarners]: async (component) => {
+      const { customId, choices } = getGoldEarnerMenu();
+      if (component.customId !== customId) {
+        await followUpGoldNotice(component, earnersChangedNotice());
+        return redraw();
+      }
       const ticked = new Set(selectValues(component));
-      const earning = new Map(getGoldEarnerChoices()
+      const earning = new Map(choices
         .filter((choice) => choice.earning !== ticked.has(choice.name))
         .map(({ name }) => [name, ticked.has(name)]));
       if (earning.size === 0) return redraw();
@@ -255,12 +267,7 @@ function createGoldComponentHandlers(ctx, writeHelpers) {
           // Nothing written means the card was behind, or the fresh roster
           // has no room: both are redrawn from that roster.
           isStale: () => true,
-          notice: result.overCap ? buildKeyedNotice({
-            kind: NoticeKind.INPUT,
-            keyBase: "raid-status.goldView.earnersOverCap",
-            lang,
-            vars: { cap: GOLD_EARNER_CAP_PER_ACCOUNT, count: result.count },
-          }) : null,
+          notice: result.overCap ? earnersChangedNotice() : null,
         }),
       });
     },

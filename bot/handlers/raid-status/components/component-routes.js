@@ -193,7 +193,8 @@ function getStatusComponentRoute(customId) {
       redraw: true,
     });
   }
-  return ROUTES_BY_CUSTOM_ID.get(id) || null;
+  // A third part says what the control was drawn from; only its handler reads it.
+  return ROUTES_BY_CUSTOM_ID.get(id.split(":", 2).join(":")) || null;
 }
 
 module.exports = {

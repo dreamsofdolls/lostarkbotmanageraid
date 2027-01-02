@@ -148,11 +148,13 @@ async function openSession(characters, { session: sessionOverride, ...overrides 
     formatNextCooldownRemaining,
     getAutoManageCooldownMs: () => 60_000,
     isReplyPrivate: () => true,
-    getGoldEarnerChoices: ui.goldEarnerChoices,
+    getGoldEarnerMenu: ui.goldEarnerMenu,
     ...overrides,
   });
-  // Closes the menu with these characters ticked.
+  // Closes the menu, as it was drawn when the card opened, with these characters ticked.
+  const { custom_id: customId } = menuOf(ui);
   const submit = (...names) => handlers[STATUS_COMPONENT_ACTION.goldEarners]({
+    customId,
     values: names,
     followUp: async (payload) => followUps.push(payload.embeds[0].toJSON()),
   });
@@ -197,7 +199,7 @@ test("the page that chooses characters names no gold amount, on the card or in t
 test("the menu opens with the earners ticked and holds no more than six", () => {
   const { ui } = earnerPage(roster(8));
   const menu = menuOf(ui);
-  assert.equal(menu.custom_id, "status-gold:earner-pick");
+  assert.match(menu.custom_id, /^status-gold:earner-pick:\w+$/);
   assert.deepEqual([menu.min_values, menu.max_values], [0, 6]);
   assert.deepEqual(menu.options.map((option) => option.value), ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8"]);
   assert.deepEqual(menu.options.filter((option) => option.default).map((option) => option.value), [
@@ -309,8 +311,24 @@ test("a pick for which the roster has no room left is refused, and the card is r
   assert.deepEqual(await submit("C1", "C2", "C3", "C4", "C5", "C7"), { redraw: true });
   assert.equal(stats.saves, 0);
   assert.equal(followUps.length, 1);
-  assert.match(followUps[0].description, /\*\*7\*\*/);
   assert.equal(countedGoldEarners(state.accounts[0].characters).size, 6);
+});
+
+test("a pick made on a list that has changed on the card since writes nothing and says so", async () => {
+  const changes = {
+    "renamed by a sync": (characters) => { characters[0].name = "C1New"; },
+    "chosen in another window": (characters) => { characters[1].isGoldEarner = false; },
+  };
+  for (const [change, apply] of Object.entries(changes)) {
+    const { submit, doc, flags, stats, state, followUps } = await openSession(roster(8));
+    apply(doc.accounts[0].characters);
+    await state.reloadViewerAccounts(doc.toObject());
+    const before = flags();
+    assert.deepEqual(await submit("C1", "C2", "C3", "C4", "C5"), { redraw: true }, change);
+    assert.equal(stats.saves, 0, change);
+    assert.deepEqual(flags(), before, change);
+    assert.equal(followUps.length, 1, change);
+  }
 });
 
 test("a character that left the roster is skipped and the rest is saved", async () => {
@@ -321,7 +339,7 @@ test("a character that left the roster is skipped and the rest is saved", async 
   assert.deepEqual(flags(), { C1: true, C2: true, C3: false });
 });
 
-/** The real command over stored rosters. `press` uses one control; its acknowledgement takes `ackMs`. */
+/** The real command over stored rosters. `press` uses a control the card shows; its acknowledgement takes `ackMs`. */
 async function openCommand(context, accounts) {
   let stored = { discordId: "owner-1", language: "vi", accounts };
   context.mock.method(User, "findOne", () => {
@@ -342,13 +360,20 @@ async function openCommand(context, accounts) {
   const user = { id: "owner-1" };
   const command = createRaidStatusCommand(createStatusCommandDeps({ collectStaleAccountRefreshes: async () => [] }));
   context.after(() => listeners.get("end")?.());
-  await command.handleStatusCommand({
-    user, guildId: "guild", deferReply: async () => {}, editReply: async () => message,
-  });
+  let card;
+  const editReply = async (payload) => {
+    card = payload;
+    return message;
+  };
+  await command.handleStatusCommand({ user, guildId: "guild", deferReply: async () => {}, editReply });
   return {
-    press: (customId, values = [], ackMs = 0) => listeners.get("collect")({
-      user, customId, values, deferUpdate: () => setTimeout(ackMs), followUp: async () => {},
-    }),
+    press: (id, values = [], ackMs = 0) => {
+      const controls = card.components.flatMap((row) => row.toJSON().components);
+      const { custom_id: customId } = controls.find((control) => control.custom_id.startsWith(id));
+      return listeners.get("collect")({
+        user, customId, values, deferUpdate: () => setTimeout(ackMs), followUp: async () => {},
+      });
+    },
     earners: (page) => [...countedGoldEarners(stored.accounts[page].characters)].map(getCharacterName),
   };
 }
@@ -371,6 +396,17 @@ test("a pick stays on its own roster when the next-page button follows at once",
   await Promise.all([press("status-gold:earner-pick", ["C1"], 20), press("status:next")]);
   assert.deepEqual(earners(0), ["C1"]);
   assert.deepEqual(earners(1), ["C1", "C2", "C3", "C4", "C5", "C6"]);
+});
+
+test("a pick on a card whose page has already turned writes to neither roster", async (context) => {
+  const { press, earners } = await openCommand(context, [
+    { accountName: "One", characters: roster(8) },
+    { accountName: "Two", characters: roster(8) },
+  ]);
+  await press("status-view:toggle", ["gold"]);
+  await press("status-gold:earners");
+  await Promise.all([press("status:next"), press("status-gold:earner-pick", ["C1"])]);
+  for (const page of [0, 1]) assert.deepEqual(earners(page), ["C1", "C2", "C3", "C4", "C5", "C6"]);
 });
 
 test("a name the menu did not offer changes nothing", async () => {

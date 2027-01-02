@@ -254,7 +254,7 @@ function createRaidStatusCommand(deps) {
       buildVisibilityHideAllButton,
       buildVisibilityRaidsRow,
       buildVisibilityResetButton,
-      goldEarnerChoices,
+      goldEarnerMenu,
       selectedGoldEntries,
       selectedVisibilityEntries,
     } = createRaidStatusGoldUi({
@@ -473,7 +473,7 @@ function createRaidStatusCommand(deps) {
       refreshLocalSyncSnapshot,
       runLocalSyncAction,
       isReplyPrivate: () => replyIsPrivate,
-      getGoldEarnerChoices: goldEarnerChoices,
+      getGoldEarnerMenu: goldEarnerMenu,
       getGoldSelection: selectedGoldEntries,
       getVisibilitySelection: selectedVisibilityEntries,
     });

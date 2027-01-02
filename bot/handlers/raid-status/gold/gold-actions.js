@@ -406,13 +406,12 @@ async function saveBulkGoldReceive(options) {
  * @param {object} options - User, saveWithRetry, discordId (roster owner),
  *   targetAccountName, earning (Map of character name to whether it is to
  *   earn gold), and optionally canWrite (asked before every save attempt)
- * @returns {Promise<{ok: boolean, denied: boolean, overCap: boolean, count: number, results: Array<{name: string, status: "changed"|"unchanged"|"missing"}>, userDoc: object|null}>}
- *   count is the number of earners the pick asks for
+ * @returns {Promise<{ok: boolean, denied: boolean, overCap: boolean, results: Array<{name: string, status: "changed"|"unchanged"|"missing"}>, userDoc: object|null}>}
  */
 async function saveGoldEarners(options) {
   const { earning } = options;
   let results = [];
-  let count = 0;
+  let overCap = false;
   const update = await updateGoldWriteTargets(
     { ...options, targetCharNames: [...earning.keys()] },
     ({ account, entries }) => {
@@ -425,9 +424,8 @@ async function saveGoldEarners(options) {
         else earners.delete(character);
         return { name, status: "changed" };
       });
-      count = earners.size;
-      if (count > GOLD_EARNER_CAP_PER_ACCOUNT) return false;
-      if (!results.some((entry) => entry.status === "changed")) return false;
+      overCap = earners.size > GOLD_EARNER_CAP_PER_ACCOUNT;
+      if (overCap || !results.some((entry) => entry.status === "changed")) return false;
       for (const character of account.characters) {
         const earns = earners.has(character);
         if (isGoldEarner(character) !== earns) character.isGoldEarner = earns;
@@ -438,8 +436,7 @@ async function saveGoldEarners(options) {
   return {
     ok: update.saved,
     denied: update.denied,
-    overCap: count > GOLD_EARNER_CAP_PER_ACCOUNT,
-    count,
+    overCap,
     results,
     userDoc: update.userDoc,
   };
