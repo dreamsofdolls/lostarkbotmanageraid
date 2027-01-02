@@ -805,7 +805,6 @@ const {
 });
 
 const {
-  handleRaidTaskCommand,
   handleRaidTaskAutocomplete,
   handleRaidTaskButton,
 } = createRaidTaskCommand({
@@ -860,7 +859,6 @@ const RAID_COMMAND_HANDLERS = Object.freeze({
   "raid-channel": handleRaidChannelCommand,
   "raid-auto-manage": handleRaidAutoManageCommand,
   "raid-announce": handleRaidAnnounceCommand,
-  "raid-task": handleRaidTaskCommand,
   "raid-auction": handleRaidAuctionCommand,
   "raid-log": handleRaidLogCommand,
   "raid-server": handleRaidServerCommand,

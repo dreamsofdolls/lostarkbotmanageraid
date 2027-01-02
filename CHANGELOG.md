@@ -14,6 +14,9 @@ This file now favors high-signal, user-visible changes and major backend fixes. 
 - A page of lostark.bible without any roster data, such as a maintenance page, now counts as a failed read. `/raid-add-roster` used to answer that the roster does not exist and to ask for the name again, and a refresh took the roster for gone.
 - `/raid-log` says that Bible is down, blocking, or unreadable when the site answers with a server error or another page, instead of "unknown error".
 
+### Removed
+- Side tasks: the Side tasks view of `/raid-status`, `/raid-task`, its help page and its line on the raid channel board. Tasks already saved stay in the database. The code behind them leaves with Part 2.
+
 ## 2027-01-01
 
 ### Changed

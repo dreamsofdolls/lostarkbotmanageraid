@@ -13,7 +13,7 @@ or the clear logs, shows who still owes which raid, and resets the guild every W
 
 It also ships a **zero-upload Local Reader** that reads `encounters.db` on the user's device and
 writes new clears when they press Sync on the page; the raw database never leaves the browser.
-Side tasks, weekly gold and an auction-bid calculator round out the raid week.
+Weekly gold and an auction-bid calculator round out the raid week.
 
 **Contents:** [Features](#features) · [Commands](#commands) · [How it works](#how-it-works) ·
 [Text monitor](#text-monitor) · [Raid log lookup](#raid-log-lookup) · [Data](#data) ·
@@ -24,7 +24,6 @@ Side tasks, weekly gold and an auction-bid calculator round out the raid week.
 - **Rosters** from `lostark.bible`, picked character by character (up to 20 per roster), refreshed daily.
 - **Progress** per character and gate in `/raid-status`, with a Raid Manager scan in `/raid-check`.
 - **Four ways to record clears**: chat posts in the monitor channel, `/raid-set`, Bible clear-log auto-sync, or the Local Reader.
-- **Side tasks** per character and shared tasks per roster, reset daily and weekly.
 - **Gold**: weekly gold per character and account with the bound/unbound split, and the six gold earners per account.
 - **Auction calculator**: bids for 4- and 8-player parties from one listing price.
 - **Public log lookup**: `/raid-log` lists a character's public logs with scores, and the newest logs of a whole roster.
@@ -41,11 +40,10 @@ Replies are private (ephemeral) unless a row says otherwise.
 | `/raid-add-roster` | anyone (self); Raid Manager (`target:` for others) | Fetch a roster from `lostark.bible` and pick the characters to save (up to 20; the picker session lasts 5 minutes) |
 | `/raid-edit-roster` | anyone (self) | Re-fetch a saved roster and add or drop characters in one picker (✅/🆕/➖/⬜); raid progress is kept |
 | `/raid-remove-roster` | anyone (self) | Remove a roster or one character from it |
-| `/raid-status` | anyone (self) | Progress card with four views: 📋 Raid · 📝 Side tasks · 💰 Gold & difficulty · 🗃️ Local Sync |
+| `/raid-status` | anyone (self) | Progress card with three views: 📋 Raid · 💰 Gold & difficulty · 🗃️ Local Sync |
 | `/raid-set` | anyone (self); Raid Manager (rosters they registered) | Update one character: `complete` / `process <gate>` / `reset`. Rosters a manager registered show 👥 in autocomplete |
 | `/raid-check` | Raid Manager | Scan rosters for pending characters from iLvl 1720 up, with **Sync-check all** |
 | `/raid-auto-manage` | anyone (self) | `on` / `off` / `sync` / `status` for Bible auto-sync · `local-on` / `local-off` for Local Sync · `reset` your own progress and sync state (two-step confirm) |
-| `/raid-task` | anyone (self) | Side tasks per character and shared tasks per roster |
 | `/raid-gold-earner` | anyone (self) | Choose which characters earn gold (6 per account per week) |
 | `/raid-auction` | anyone (self) | Bid calculator for 4- and 8-player parties; replies publicly, input errors stay private |
 | `/raid-log` | anyone | A character's public logs with scores and links to Bible ([Raid log lookup](#raid-log-lookup)) |
@@ -100,13 +98,6 @@ roster. Characters sit in their natural iLvl bucket (Serca Normal `[1710,1730)`,
 `[1730,1740)`, Nightmare `1740+`), and an explicit clear also shows on the mode it was cleared
 in, marked when seen from another bucket, e.g. `2/2 (Normal Clear)`.
 
-### Side tasks
-
-- **Per character**: daily and weekly tasks (up to 3 daily + 5 weekly); `add` with `action:single` or `all`, `remove`, `clear`.
-- **Shared per roster**: Event Shop or custom presets (up to 5 daily + 5 weekly); `shared-add all_rosters:true` adds to every saved roster; `expires_at:YYYY-MM-DD` hides an expired event shop.
-- Ticked in `/raid-status` → 📝 Side tasks. They reset at 17:00 VN daily and Wednesday 17:00 VN weekly.
-- Writes to a shared roster recheck edit access before each save attempt and stay bound to the original owner, so a revoked grant cannot finish a pending retry.
-
 ### Schedules and announcements
 
 - **Weekly reset**, Wednesday 17:00 VN: checked every 30 minutes (Wednesday ≥ 10:00 UTC), once per user through `weeklyResetKey` (ISO week); a bot that was offline through the window resets on its next check.
@@ -122,7 +113,7 @@ Enter the listing price as it is: the 5% sell fee is already in the formula
 
 ### Access and sharing
 
-- **`/raid-share grant target:@user`** (default `permission:edit`): the grantee reads and writes the manager's rosters in `/raid-status`, `/raid-set`, `/raid-task` and the text monitor. Adding, editing and removing rosters and `/raid-auto-manage` stay with the owner. Revocable any time.
+- **`/raid-share grant target:@user`** (default `permission:edit`): the grantee reads and writes the manager's rosters in `/raid-status`, `/raid-set` and the text monitor. Adding, editing and removing rosters and `/raid-auto-manage` stay with the owner. Revocable any time.
 - **`/raid-server`** is for the Discord application owner and shown only to admins. `leave` asks for confirmation on a card (60 s); the `server` option suggests server names; the home server (`GUILD_ID`) is refused, and nothing saved about a server is deleted. It is not listed in `/raid-help`.
 
 ## Text monitor

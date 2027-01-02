@@ -22,13 +22,6 @@ function createViewToggleRow({
             default: getCurrentView() === "raid",
           },
           {
-            label: t("raid-status.taskView.viewToggleTaskLabel", lang),
-            description: t("raid-status.taskView.viewToggleTaskDescription", lang),
-            value: "task",
-            emoji: "\uD83D\uDCDD",
-            default: getCurrentView() === "task",
-          },
-          {
             label: t("raid-status.taskView.viewToggleGoldLabel", lang),
             description: t("raid-status.taskView.viewToggleGoldDescription", lang),
             value: "gold",

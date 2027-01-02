@@ -23,7 +23,6 @@ const {
   createRaidAnnounceCommandDefinition,
   createRaidServerCommandDefinition,
 } = require("./admin");
-const { createRaidTaskCommandDefinition } = require("./task");
 const { createRaidLogCommandDefinition } = require("./public-log");
 
 function createRaidCommandDefinitions({
@@ -45,7 +44,6 @@ function createRaidCommandDefinitions({
       announcementTypeKeys,
       announcementTypeEntry,
     }),
-    createRaidTaskCommandDefinition(),
     createRaidShareCommandDefinition(),
     createRaidLanguageCommandDefinition(),
     createRaidAuctionCommandDefinition(),

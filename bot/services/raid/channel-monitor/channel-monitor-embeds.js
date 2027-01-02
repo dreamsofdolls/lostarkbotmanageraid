@@ -31,7 +31,7 @@ const { classifyRaidChannelResult } = require("./channel-monitor-results");
 
 const RECEIPT_TEXT_LIMIT = 200;
 const RAID_BOARD_MENU_ID = "raid-board:select";
-const BOARD_PAGES = ["post", "voice", "auto", "status", "task", "gold"];
+const BOARD_PAGES = ["post", "voice", "auto", "status", "gold"];
 
 /** The post as typed, on one line and safe inside a code span. */
 function formatReceiptText(text) {

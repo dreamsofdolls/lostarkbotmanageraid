@@ -53,7 +53,7 @@ test("raid channel board: its menu opens help pages in the language of the board
   const [menu] = buildRaidChannelWelcomeComponents("jp")[0].toJSON().components;
   assert.equal(menu.custom_id, RAID_BOARD_MENU_ID);
   assert.equal(menu.placeholder, "もっと見る...");
-  assert.deepEqual(menu.options.map(({ value }) => value), ["post", "voice", "auto", "status", "task", "gold"]);
+  assert.deepEqual(menu.options.map(({ value }) => value), ["post", "voice", "auto", "status", "gold"]);
 });
 
 test("raid channel board: Artist's face and the difficulty tags stay within Discord's limits once uploaded", (t) => {

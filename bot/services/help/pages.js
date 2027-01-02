@@ -25,7 +25,6 @@ const HELP_PAGES = Object.freeze({
   status: { icon: "status", command: "/raid-status" },
   set: { icon: "set", command: "/raid-set" },
   auto: { icon: "auto", command: "/raid-auto-manage" },
-  task: { icon: "task", command: "/raid-task" },
   log: { icon: "log", command: "/raid-log" },
   auction: { icon: "auction", command: "/raid-auction" },
   rosteradd: { icon: "rosteradd", command: "/raid-add-roster" },
@@ -40,7 +39,7 @@ const HELP_PAGES = Object.freeze({
 
 const HELP_GROUPS = Object.freeze({
   start: ["start", "post", "voice"],
-  daily: ["status", "set", "auto", "task", "log", "auction"],
+  daily: ["status", "set", "auto", "log", "auction"],
   roster: ["rosteradd", "rosteredit", "gold", "remove"],
   manage: ["guild", "share", "channel", "announce"],
 });

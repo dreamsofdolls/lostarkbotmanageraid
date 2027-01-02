@@ -25,7 +25,6 @@ const RAID_COMMAND_NAMES = Object.freeze([
   "raid-channel",
   "raid-auto-manage",
   "raid-announce",
-  "raid-task",
   "raid-gold-earner",
   "raid-share",
   "raid-language",
