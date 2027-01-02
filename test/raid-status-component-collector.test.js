@@ -182,7 +182,7 @@ test("a raid-status click whose defer fails is logged under its label and goes n
 
 // A collector whose card and controls both name the page they were built
 // for. Page 1's background is slow (a first Mongo read), page 2's is fast.
-function attachPagedCollector({ backgroundMs = [0, 60, 5] } = {}) {
+function attachPagedCollector({ backgroundMs = [0, 60, 5], refreshMs = 0 } = {}) {
   const listeners = new Map();
   const edits = [];
   const picks = [];
@@ -190,7 +190,11 @@ function attachPagedCollector({ backgroundMs = [0, 60, 5] } = {}) {
   let page = 0;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   attachRaidStatusComponentCollector({
-    EmbedBuilder: { from: (embed) => ({ ...embed, setFooter() { this.expired = true; } }) },
+    EmbedBuilder: class extends EmbedBuilder {
+      static from(embed) {
+        return { ...embed, setFooter() { this.expired = true; } };
+      }
+    },
     User: {},
     interaction: {
       user: { id: "owner" },
@@ -228,11 +232,17 @@ function attachPagedCollector({ backgroundMs = [0, 60, 5] } = {}) {
       next: async () => {
         page += 1;
       },
+      goldReset: () => {
+        throw new Error("broken before its first await");
+      },
+      // Reads its page at the start, then works on.
       goldReceive: async () => {
         picks.push(pages[page]);
+        await sleep(40);
+        picks.push(`saved, card on ${pages[page]}`);
       },
     },
-    refreshStateIfStale: async () => {},
+    refreshStateIfStale: () => sleep(refreshMs),
   });
   const click = () => listeners.get("collect")({
     customId: "status:next",
@@ -260,19 +270,31 @@ test("presses are acted on in the order they were made, whichever acknowledgemen
   });
   await Promise.all([pick, click()]);
 
-  assert.deepEqual(picks, ["Alpha"]);
+  // The page turns while the pick is still being saved: only the start is waited for.
+  assert.deepEqual(picks, ["Alpha", "saved, card on Bravo"]);
   assert.equal(edits.at(-1).card, "Bravo");
 });
 
-test("a press whose acknowledgement fails does not hold back the one after it", async (t) => {
-  t.mock.method(console, "warn", () => {});
-  const { listeners, edits, picks, click, sleep } = attachPagedCollector();
-  const pick = listeners.get("collect")({
-    customId: "status-gold:receive",
-    user: { id: "owner" },
-    deferUpdate: () => sleep(30).then(() => { throw new Error("Unknown interaction"); }),
+test("a press waits for the fresh snapshot the one before it reads", async () => {
+  const { listeners, picks, click } = attachPagedCollector({ refreshMs: 30 });
+  const turn = click();
+  await listeners.get("collect")({
+    customId: "status-gold:receive", user: { id: "owner" }, deferUpdate: async () => {},
   });
-  await Promise.all([pick, click()]);
+  await turn;
+
+  assert.equal(picks[0], "Bravo");
+});
+
+test("a press that fails before its handler is under way does not hold back the one after it", async (t) => {
+  for (const name of ["warn", "error"]) t.mock.method(console, name, () => {});
+  const { listeners, edits, picks, click, sleep } = attachPagedCollector();
+  const press = (customId, deferUpdate) => listeners.get("collect")({
+    customId, user: { id: "owner" }, deferUpdate, deferred: true, followUp: async () => {},
+  });
+  const unanswered = press("status-gold:receive", () => sleep(30).then(() => { throw new Error("Unknown interaction"); }));
+  const broken = press("status-gold:reset", async () => {});
+  await Promise.all([unanswered, broken, click()]);
 
   assert.deepEqual(picks, []);
   assert.equal(edits.at(-1).card, "Bravo");

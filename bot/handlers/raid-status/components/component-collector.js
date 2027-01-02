@@ -59,21 +59,14 @@ function attachRaidStatusComponentCollector({
     isSessionEnded: () => collectorEnded,
   });
 
-  // Presses are acknowledged as they come and acted on in that order. Their
-  // acknowledgements can overtake each other, and "next" right after a menu
-  // pick would then move the page before the pick is read.
-  let lastAcknowledged = Promise.resolve();
+  // A press is acknowledged as it comes, and its handler starts once the one
+  // before it has started. Otherwise "next" could move the page before the
+  // menu pick just before it is read, or a button could act on the character
+  // chosen earlier. Nobody waits for a save, a sync or a redraw.
+  let lastStart = Promise.resolve();
 
-  async function routeOwnerComponent(component) {
-    const route = getStatusComponentRoute(component.customId || "");
-    if (!route) return;
-
-    if (route.editDriven) {
-      const acknowledged = deferOrWarn("[raid-status component]", component.deferUpdate());
-      lastAcknowledged = lastAcknowledged.then(() => acknowledged);
-      const deferred = await lastAcknowledged;
-      if (!deferred) return;
-    }
+  async function startHandler(route, component, acknowledged) {
+    if (!(await acknowledged)) return null;
 
     // Navigation and read-only filters should render from a recent Mongo
     // snapshot. Refresh only on interaction, with session-level TTL and
@@ -88,9 +81,26 @@ function attachRaidStatusComponentCollector({
     }
 
     const handler = componentRouteHandlers[route.action];
-    if (!handler) return;
+    // Wrapped, since awaiting the start must not await the work.
+    return handler ? { work: handler(component) } : null;
+  }
 
-    const result = await handler(component);
+  function queueStart(route, component) {
+    // These answer Discord themselves, within its three seconds: they cannot wait.
+    if (!route.editDriven) return startHandler(route, component, true);
+    const acknowledged = deferOrWarn("[raid-status component]", component.deferUpdate());
+    const start = lastStart.then(() => startHandler(route, component, acknowledged));
+    lastStart = start.catch(() => {});
+    return start;
+  }
+
+  async function routeOwnerComponent(component) {
+    const route = getStatusComponentRoute(component.customId || "");
+    if (!route) return;
+    const started = await queueStart(route, component);
+    if (!started) return;
+
+    const result = await started.work;
     if (!route.redraw || result?.redraw === false) return;
 
     await redrawCard().catch((err) => {
